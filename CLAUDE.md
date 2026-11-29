@@ -635,3 +635,18 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
 - `app.js` (`sinRecargar`): F5, Ctrl + F5 y Ctrl + R no recargan en Vender, Compras y Entradas y salidas
   (`PANTALLAS_DE_CARGA`), ni en ningún lado con algo sin guardar, y avisa por qué. Con algo sin guardar, `beforeunload` hace
   que el navegador pregunte "¿Salir del sitio?" (botón recargar, cerrar la pestaña, "Actualizar").
+
+## Módulos por negocio (negocios.modulos)
+- La misma app se entrega según el tipo de negocio. **Lo de siempre** (mostrador: vender, caja, stock, clientes, compras…) lo tienen
+  todos; los **módulos** suman secciones y funciones solo a quien los tiene: `reparto` (recorridos, pedidos fijos, rendición de
+  repartidores: sodería, agua, gas, bebidas) y `envases` (retornables: comodato, depósito o venta). Un módulo nuevo se agrega al
+  `check` de `negocios.modulos` (migración nueva), a `MODULOS` de ajustes.js y a esta lista.
+- **Los activa solo CarMa-Soft** desde el editor SQL: `select public.admin_modulos('<id del negocio>', '{reparto,envases}');` (deja
+  exactamente esos; `'{}'` los saca todos). El dueño los ve en Ajustes → Módulos, sin poder cambiarlos.
+- `datos_inicio()` trae `negocio.modulos`. Una sección del menú con `modulo: 'reparto'` (SECCIONES de app.js) solo se ve y se abre si el
+  negocio lo tiene (`seVe`). Cada función de la base de un módulo empieza con `perform public.requiere_modulo('reparto');` (corta con
+  42501 si no lo tiene); `tiene_modulo(p)` sirve para reglas y para la app. tests/45.
+- Plan del reparto, por etapas (un PR cada una): **envases** (tipos de envase, saldo por cliente, comodato/depósito/venta en Vender),
+  **clientes de reparto** (dirección, zona, días de visita, orden en el recorrido), **pedidos fijos** (abonos que generan los pedidos
+  del día), **hoja de ruta en el celular del repartidor** (entregado / no estaba, cobrar, envases, sin señal) y **rendición** (lo que
+  cobró y los envases que trajo, contra lo que salió).

@@ -43,6 +43,8 @@ const SECCIONES = [
   { ruta: '#/ajustes', nombre: 'Ajustes', ico: '⚙️', grupo: 'admin', fn: pantallaAjustes, admin: true },
   { ruta: '#/ayuda', nombre: 'Ayuda', fn: pantallaAyuda, aparte: true },   // en el bloque del usuario (no es un bloque del menú)
 ];
+// Una sección con modulo: solo para los negocios que tienen ese módulo (los activa CarMa-Soft: negocios.modulos)
+const seVe = (s, yo) => (!s.admin || yo.rol === 'admin') && (!s.modulo || (datos?.negocio?.modulos || []).includes(s.modulo));
 const GRUPOS = ['dia', 'mercaderia', 'numeros', 'admin'];   // admin (Usuarios y Ajustes) va abajo, pegado al bloque del usuario
 const CLAVE_COLAPSADO = 'menu-colapsado';                   // cada PC recuerda si el menú de la izquierda está colapsado
 
@@ -279,7 +281,7 @@ function menuPorGrupos(yo) {
   const enlace = s => `<a href="${s.ruta}" data-ruta="${s.ruta}" title="${esc(s.nombre)}" class="${s.ruta === '#/vender' ? 'menu-vender' : ''}">
       <span class="menu-ico" aria-hidden="true">${s.ico}</span><span class="menu-txt">${esc(s.nombre)}</span></a>`;
   const bloque = g => {
-    const lista = SECCIONES.filter(s => s.grupo === g && !s.aparte && (!s.admin || yo.rol === 'admin'));
+    const lista = SECCIONES.filter(s => s.grupo === g && !s.aparte && seVe(s, yo));
     return lista.length ? `<div class="menu-grupo">${lista.map(enlace).join('')}</div>` : '';
   };
   const quien = `${yo.nombre} · ${ROL[yo.rol]}`;
@@ -397,7 +399,7 @@ function abrirMenu(abrir) {
 
 async function mostrarSeccion() {
   const yo = datos.yo;
-  let s = SECCIONES.find(x => x.ruta === location.hash && (!x.admin || yo.rol === 'admin'));
+  let s = SECCIONES.find(x => x.ruta === location.hash && seVe(x, yo));
   if (!s) { s = SECCIONES[0]; history.replaceState(null, '', s.ruta); }
   $$('nav a').forEach(a => a.classList.toggle('activa', a.dataset.ruta === s.ruta));
   $('#seccion-actual').textContent = s.nombre;
