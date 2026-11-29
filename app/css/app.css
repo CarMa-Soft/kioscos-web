@@ -668,7 +668,15 @@ details.pagadas summary h3 { display: inline-block; }
 /* Reparto: hoja de ruta en el celular */
 .rp-hoy.rendida { background: var(--suave); }
 .rp-hoy.falta { background: #b54708; }
-.rp-falta { color: #b54708; font-weight: 600; margin-right: auto; }.rp-sin-rendir { background: #fffaeb; border: 1px solid #fedf89; border-radius: 8px; padding: .5rem .7rem; margin: .5rem 0; }
+.rp-falta { color: #b54708; font-weight: 600; margin-right: auto; }
+.rp-juntas { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem; background: #fffaeb; border: 1px solid #fedf89; border-radius: 10px; padding: .6rem .9rem; margin-top: .8rem; }
+.rp-grupo { border: 1px solid var(--borde); border-radius: 10px; padding: .6rem .9rem; margin: 0 0 .8rem; }
+.rp-grupo legend { font-weight: 700; padding: 0 .3rem; }
+.rp-hoja-ch input { width: auto; margin: 0; }
+.form label.rp-hoja-ch, .rp-hoja-ch { display: flex; flex-direction: row; align-items: center; gap: .6rem; padding: .3rem 0; border-bottom: 1px dashed var(--borde); }
+.rp-hoja-ch > span:nth-child(2) { flex: 1; }
+.rp-otro { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .8rem; margin-bottom: 1.5rem; }
+.rp-sin-rendir { background: #fffaeb; border: 1px solid #fedf89; border-radius: 8px; padding: .5rem .7rem; margin: .5rem 0; }
 .rp-salida.abierta { border-color: var(--info); }
 .rp-paradas { list-style: none; padding: 0; margin: 1rem 0; display: grid; gap: .6rem; }
 .rp-parada { background: #fff; border: 1px solid var(--borde); border-left: 5px solid var(--borde); border-radius: 10px; padding: .7rem .9rem; display: grid; gap: .25rem; }

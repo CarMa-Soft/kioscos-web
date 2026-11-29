@@ -745,3 +745,7 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
   `parada` (el estado de su parada) y dice "entregado · falta rendir", sin Cambiar/Cancelar ni otro botón; la tarjeta de la
   hoja de ruta abierta tiene "Abrir ›" y, con todo marcado, "✔ Todo marcado: falta rendir"; la ficha del cliente muestra lo entregado
   sin rendir (`reparto_sin_rendir`: qué, cuánto y cuánto a cuenta).
+  **Rendir juntas** (base 61, tests/58): con 2 o más hojas con todo marcado, "Rendirlas juntas ›" en Reparto. Se agrupan por
+  repartidor y se cuenta el efectivo de cada uno una vez: `rendir_salidas({ grupos: [{ ids, efectivo_contado }], notas })`, todo o
+  nada; reparte lo contado entre sus hojas en orden (a cada una lo suyo mientras alcance, el resto a la última) y llama a
+  `rendir_salida` por cada una. "+ Sumar un cliente a esta hoja de ruta" (`agregar_parada`) está al pie de la hoja, no junto a Rendir.

@@ -30,6 +30,7 @@ export async function pantallaReparto(vista, ctx) {
   const hoy = hoyDia();
   const deHoy = lista.filter(r => r.dias.includes(hoy));
   const salidaDe = id => sal.hoy.find(h => h.id === id)?.salida_id;
+  const listas = sal.salidas.filter(s => s.estado === 'abierta' && s.paradas && !s.pendientes);   // todo marcado: falta rendir
   vista.innerHTML = `<div class="cabecera"><div><h2>Reparto</h2>
       <p class="muted">Hoy es ${DIAS[hoy].toLowerCase()}: ${deHoy.length ? `toca${deHoy.length === 1 ? '' : 'n'} <b>${deHoy.map(r => esc(r.nombre)).join(', ')}</b>` : 'no toca ningún recorrido'}.
         Para salir a repartir, tocá <b>Salir</b>: se arma la hoja de ruta con los clientes en orden y lo que se lleva a cada uno.</p></div>
@@ -42,7 +43,11 @@ export async function pantallaReparto(vista, ctx) {
         <div class="muted chico">${p.primero ? '🚀 el primero que salga' : `${p.fecha ? fechaCorta(p.fecha) : 'próximo reparto'} · ${esc(p.recorrido)}`}</div>
         <div class="rp-det">📦 ${esc(textoPedido(p.items))}</div>${p.nota ? `<div class="muted chico">📝 ${esc(p.nota)}</div>` : ''}
         ${marcado(p) ? '' : `<div class="fila"><button class="btn chico" data-ed-pedido="${p.id}">Cambiar</button><button class="btn chico peligro" data-cancelar-pedido="${p.id}">Cancelar</button></div>`}</div>`).join('')}</div>` : ''}
-    ${sal.salidas.length ? `<h3>Hojas de ruta</h3><div class="rp-lista">${sal.salidas.map(s => {
+    ${sal.salidas.length ? `<h3>Hojas de ruta</h3>
+      ${admin && listas.length > 1 ? `<div class="rp-juntas"><span>📋 <b>${listas.length} hojas de ruta para rendir</b>
+        <span class="muted">(${esc([...new Set(listas.map(s => s.repartidor || 'sin repartidor'))].join(', '))})</span></span>
+        <button class="btn primario" id="rp-rendir-juntas">Rendirlas juntas ›</button></div>` : ''}
+      <div class="rp-lista">${sal.salidas.map(s => {
       const listo = s.estado === 'abierta' && s.paradas && !s.pendientes;
       return `<div class="rp-tarjeta rp-salida ${s.estado}" data-salida="${s.id}">
         <div class="rp-cab"><span class="rp-nombre">${s.envio ? '🚚 Envío' : esc(s.recorrido || 'Salida')}</span>${s.estado === 'rendida' ? '<span class="rp-hoy rendida">rendida</span>' : listo ? '<span class="rp-hoy falta">falta rendir</span>' : ''}</div>
@@ -66,6 +71,10 @@ export async function pantallaReparto(vista, ctx) {
   $$('.rp-tarjeta[data-id]', vista).forEach(el => tarjeta(el, () => abrir(+el.dataset.id)));
   $$('.rp-salida', vista).forEach(el => tarjeta(el, () => hoja(+el.dataset.salida)));
   $$('[data-ir-salida]', vista).forEach(b => b.onclick = () => hoja(+b.dataset.irSalida));
+  if ($('#rp-rendir-juntas')) $('#rp-rendir-juntas').onclick = () => {
+    if (cola().length) return aviso('Este celular tiene paradas marcadas sin señal: esperá a que se suban (o tocá "Subir ahora")');
+    formRendirJuntas(listas, ctx.recargar);
+  };
   $$('[data-salir]', vista).forEach(b => b.onclick = () => correr(async () => {
     const s = await llamar('crear_salida', { p: { recorrido_id: +b.dataset.salir } });
     guardarSalida(s); hoja(s.id);
@@ -464,7 +473,6 @@ async function hojaDeRuta(vista, ctx, id, volver) {
         <p class="muted">${esc(s.repartidor || '')} · ${t.hechas} de ${s.paradas.length} paradas · cobrado ${plata(t.efectivo)} en efectivo${t.transferencia ? ` y ${plata(t.transferencia)} por transferencia` : ''}
           ${abierta ? '' : ' · <b>rendida</b>'}</p></div>
         ${abierta ? `<div class="acciones"><a class="btn" id="rp-ruta" target="_blank" rel="noopener" ${rutaGoogle(s) ? `href="${rutaGoogle(s)}"` : 'hidden'} title="Abre Google Maps con las paradas que faltan, en orden (hasta 10)">🗺️ Ruta</a>
-          <button class="btn" id="rp-otro">+ Cliente fuera del recorrido</button>
           ${ctx.yo.rol === 'admin' ? `<button class="btn primario" id="rp-rendir">Rendir</button>${s.paradas.some(p => p.estado === 'entregado') ? '' : '<button class="btn peligro" id="rp-anular">Anular salida</button>'}` : ''}</div>`
           : '<div class="acciones"><button class="btn" id="rp-ver-rendicion">Ver la rendición</button></div>'}</div>
       <div id="rp-cola"></div>
@@ -484,7 +492,9 @@ async function hojaDeRuta(vista, ctx, id, volver) {
         ${abierta ? `<div class="fila rp-p-acc">${p.estado === 'pendiente' ? `<button class="btn primario" data-entregar="${p.id}">Entregado</button>
           <button class="btn" data-marcar="${p.id}" data-estado="no_estaba">No estaba</button><button class="btn" data-marcar="${p.id}" data-estado="no_quiso">No quiso</button>`
           : `<button class="btn chico" data-entregar="${p.id}">Cambiar</button>${p.estado !== 'entregado' ? '' : ''}<button class="btn chico" data-marcar="${p.id}" data-estado="pendiente">Volver a pendiente</button>`}</div>` : ''}
-      </li>`; }).join('')}</ol>`;
+      </li>`; }).join('')}</ol>
+      ${abierta ? `<div class="rp-otro"><button class="btn" id="rp-otro">+ Sumar un cliente a esta hoja de ruta</button>
+        <span class="muted chico">Si en el camino alguien pide algo y no estaba en la lista.</span></div>` : ''}`;
     pintarCola($('#rp-cola'));
     $('#volver').onclick = volver;
     if (!abierta) { $('#rp-ver-rendicion').onclick = () => formRendir(s, ctx, null); return; }
@@ -575,6 +585,53 @@ function formRendir(s, ctx, alRendir) {
       m.cerrar();
       aviso(`Rendida: ${r.ventas} venta${r.ventas === 1 ? '' : 's'} por ${plata(r.total_ventas)}${Math.abs(+r.diferencia) > 0.004 ? ` · ${+r.diferencia > 0 ? 'sobraron' : 'faltaron'} ${plata(Math.abs(r.diferencia))}` : ''}`, 'ok');
       alRendir(r.salida);
+    });
+  };
+}
+
+// Rendir varias hojas de ruta de una vez: agrupadas por repartidor, el efectivo de cada uno se cuenta una sola vez.
+// Todo o nada (rendir_salidas). El detalle de cada hoja (mercadería, envases) se ve rindiéndola sola.
+function formRendirJuntas(listas, despues) {
+  const grupos = new Map();
+  for (const s of listas) { const k = s.repartidor || 'Sin repartidor'; if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(s); }
+  const hora = s => s.envio && s.creado ? ' ' + new Date(s.creado).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) + ' hs' : '';
+  const gs = [...grupos.entries()];
+  const m = modal('Rendir hojas de ruta', `<form class="form" id="f-juntas">
+    ${gs.map(([rep, ss], g) => `<fieldset class="rp-grupo" data-g="${g}"><legend>🧑 ${esc(rep)}</legend>
+      ${ss.map(s => `<label class="rp-hoja-ch"><input type="checkbox" data-id="${s.id}" data-ef="${+s.efectivo}" checked>
+        <span>${s.envio ? '🚚 Envío' : esc(s.recorrido || 'Salida')} <span class="muted chico">${fechaCorta(s.fecha)}${hora(s)} · ${s.paradas} parada${s.paradas === 1 ? '' : 's'}</span></span>
+        <span class="num">${plata(s.efectivo)}</span></label>`).join('')}
+      <p>Tiene que entregar: <b class="rp-esp"></b></p>
+      <label>Efectivo que entregó ${esc(rep)}<input class="input grande" data-contado inputmode="decimal"></label>
+      <p class="rp-dif chico"></p></fieldset>`).join('')}
+    <label>Nota <span class="muted">(opcional, va en cada hoja)</span><input class="input" name="notas" maxlength="500"></label>
+    <p class="muted chico">Cada entrega se registra como venta del cliente (lo que quedó a cuenta, como fiado) y la plata entra a la caja de tu turno.
+      Para ver la mercadería y los envases de una hoja, rendila sola desde su tarjeta.</p>
+    <div class="fila fin"><button type="button" class="btn" data-cerrar>Cancelar</button><button class="btn primario" id="rj-ok">Rendir</button></div></form>`, { ancho: true });
+  const f = $('#f-juntas', m.el);
+  const elegidas = fs => $$('input[type=checkbox]:checked', fs);
+  const esperado = fs => r2(elegidas(fs).reduce((a, c) => a + +c.dataset.ef, 0));
+  const dif = fs => {
+    const d = r2((numero($('[data-contado]', fs).value) || 0) - esperado(fs));
+    $('.rp-dif', fs).innerHTML = !elegidas(fs).length ? '' : Math.abs(d) < 0.005 ? '✅ Justo' : d > 0 ? `Sobran <b>${plata(d)}</b>` : `<span class="mal">Faltan <b>${plata(-d)}</b></span>`;
+  };
+  const total = () => { const n = $$('input[type=checkbox]:checked', f).length; $('#rj-ok', m.el).textContent = `Rendir ${n} hoja${n === 1 ? '' : 's'}`; $('#rj-ok', m.el).disabled = !n; };
+  for (const fs of $$('.rp-grupo', f)) {
+    const ini = () => { $('.rp-esp', fs).textContent = plata(esperado(fs)); $('[data-contado]', fs).value = esperado(fs); dif(fs); total(); };
+    $$('input[type=checkbox]', fs).forEach(c => c.onchange = ini);
+    $('[data-contado]', fs).oninput = () => dif(fs);
+    ini();
+  }
+  f.onsubmit = ev => {
+    ev.preventDefault();
+    const grupos = $$('.rp-grupo', f).map(fs => ({ ids: elegidas(fs).map(c => +c.dataset.id), efectivo_contado: numero($('[data-contado]', fs).value) || 0 })).filter(g => g.ids.length);
+    if (!grupos.length) return;
+    correr(async () => {
+      const r = await llamar('rendir_salidas', { p: { grupos, notas: f.notas.value } });
+      m.cerrar();
+      aviso(`Rendidas ${r.hojas} hojas: ${r.ventas} venta${r.ventas === 1 ? '' : 's'} por ${plata(r.total_ventas)}${Math.abs(+r.diferencia) > 0.004 ? ` · ${+r.diferencia > 0 ? 'sobraron' : 'faltaron'} ${plata(Math.abs(r.diferencia))}` : ''}`, 'ok');
+      for (const g of grupos) for (const id of g.ids) escribir(claveSalida(id), null);
+      despues();
     });
   };
 }
