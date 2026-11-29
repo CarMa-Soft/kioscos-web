@@ -749,3 +749,8 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
   repartidor y se cuenta el efectivo de cada uno una vez: `rendir_salidas({ grupos: [{ ids, efectivo_contado }], notas })`, todo o
   nada; reparte lo contado entre sus hojas en orden (a cada una lo suyo mientras alcance, el resto a la última) y llama a
   `rendir_salida` por cada una. "+ Sumar un cliente a esta hoja de ruta" (`agregar_parada`) está al pie de la hoja, no junto a Rendir.
+  **En la calle** (base 62, tests/59): Reparto separa las hojas abiertas en "🛵 En la calle ahora" (con paradas sin marcar) y "Para
+  rendir". "+ Sumarle un pedido" (o, en "+ Pedido", la opción "🛵 … En la calle ahora") llama a `sumar_pedido_a_salida`: crea el pedido
+  "para el primero que salga" y lo mete ya en esa hoja (agrega la parada al final si no estaba; si ya pasó por ese cliente, no). La hoja
+  de ruta abierta se vuelve a leer cada 45 s (con señal y sin ventana abierta, respetando la cola) y lo nuevo se resalta (🆕) y se avisa:
+  en pantalla, vibración y, si se dio permiso ("🔔 Avisarme"), notificación del celular (por el service worker).

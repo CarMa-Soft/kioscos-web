@@ -31,6 +31,17 @@ export async function pantallaReparto(vista, ctx) {
   const deHoy = lista.filter(r => r.dias.includes(hoy));
   const salidaDe = id => sal.hoy.find(h => h.id === id)?.salida_id;
   const listas = sal.salidas.filter(s => s.estado === 'abierta' && s.paradas && !s.pendientes);   // todo marcado: falta rendir
+  const calle = sal.salidas.filter(s => s.estado === 'abierta' && !listas.includes(s));          // el repartidor está repartiendo
+  const otras = sal.salidas.filter(s => s.estado !== 'abierta');                                   // rendidas (las últimas)
+  const tarjetaSalida = s => {
+    const listo = listas.includes(s);
+    return `<div class="rp-tarjeta rp-salida ${s.estado}" data-salida="${s.id}">
+        <div class="rp-cab"><span class="rp-nombre">${s.envio ? '🚚 Envío' : esc(s.recorrido || 'Salida')}</span>${s.estado === 'rendida' ? '<span class="rp-hoy rendida">rendida</span>' : listo ? '<span class="rp-hoy falta">falta rendir</span>' : '<span class="rp-hoy">en la calle</span>'}</div>
+        <div class="muted chico">${fechaCorta(s.fecha)}${s.envio && s.creado ? ' · ' + new Date(s.creado).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) + ' hs' : ''}${s.repartidor ? ` · ${esc(s.repartidor)}` : ''}</div>
+        <div class="rp-det"><span>📍 ${s.paradas - s.pendientes} de ${s.paradas} paradas</span><span>💵 ${plata(s.efectivo)} en efectivo</span></div>
+        ${s.estado === 'abierta' ? `<div class="fila rp-pie">${listo ? '<span class="rp-falta">✔ Todo marcado</span>' : `<button class="btn chico" data-sumar="${s.id}" title="Un pedido que llegó mientras reparte: le aparece en la hoja de ruta">+ Sumarle un pedido</button>`}
+          <button class="btn chico ${listo ? 'primario' : ''}" data-ir-salida="${s.id}">${listo && admin ? 'Abrir y rendir ›' : 'Abrir ›'}</button></div>` : ''}</div>`;
+  };
   vista.innerHTML = `<div class="cabecera"><div><h2>Reparto</h2>
       <p class="muted">Hoy es ${DIAS[hoy].toLowerCase()}: ${deHoy.length ? `toca${deHoy.length === 1 ? '' : 'n'} <b>${deHoy.map(r => esc(r.nombre)).join(', ')}</b>` : 'no toca ningún recorrido'}.
         Para salir a repartir, tocá <b>Salir</b>: se arma la hoja de ruta con los clientes en orden y lo que se lleva a cada uno.</p></div>
@@ -43,19 +54,13 @@ export async function pantallaReparto(vista, ctx) {
         <div class="muted chico">${p.primero ? '🚀 el primero que salga' : `${p.fecha ? fechaCorta(p.fecha) : 'próximo reparto'} · ${esc(p.recorrido)}`}</div>
         <div class="rp-det">📦 ${esc(textoPedido(p.items))}</div>${p.nota ? `<div class="muted chico">📝 ${esc(p.nota)}</div>` : ''}
         ${marcado(p) ? '' : `<div class="fila"><button class="btn chico" data-ed-pedido="${p.id}">Cambiar</button><button class="btn chico peligro" data-cancelar-pedido="${p.id}">Cancelar</button></div>`}</div>`).join('')}</div>` : ''}
-    ${sal.salidas.length ? `<h3>Hojas de ruta</h3>
+    ${calle.length ? `<h3>🛵 En la calle ahora</h3><div class="rp-lista">${calle.map(tarjetaSalida).join('')}</div>` : ''}
+    ${listas.length ? `<h3>Para rendir</h3>
       ${admin && listas.length > 1 ? `<div class="rp-juntas"><span>📋 <b>${listas.length} hojas de ruta para rendir</b>
         <span class="muted">(${esc([...new Set(listas.map(s => s.repartidor || 'sin repartidor'))].join(', '))})</span></span>
         <button class="btn primario" id="rp-rendir-juntas">Rendirlas juntas ›</button></div>` : ''}
-      <div class="rp-lista">${sal.salidas.map(s => {
-      const listo = s.estado === 'abierta' && s.paradas && !s.pendientes;
-      return `<div class="rp-tarjeta rp-salida ${s.estado}" data-salida="${s.id}">
-        <div class="rp-cab"><span class="rp-nombre">${s.envio ? '🚚 Envío' : esc(s.recorrido || 'Salida')}</span>${s.estado === 'rendida' ? '<span class="rp-hoy rendida">rendida</span>' : listo ? '<span class="rp-hoy falta">falta rendir</span>' : ''}</div>
-        <div class="muted chico">${fechaCorta(s.fecha)}${s.envio && s.creado ? ' · ' + new Date(s.creado).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) + ' hs' : ''}${s.repartidor ? ` · ${esc(s.repartidor)}` : ''}</div>
-        <div class="rp-det"><span>📍 ${s.paradas - s.pendientes} de ${s.paradas} paradas</span><span>💵 ${plata(s.efectivo)} en efectivo</span></div>
-        ${s.estado === 'abierta' ? `<div class="fila rp-pie">${listo ? '<span class="rp-falta">✔ Todo marcado</span>' : ''}
-          <button class="btn chico ${listo ? 'primario' : ''}" data-ir-salida="${s.id}">${listo && admin ? 'Abrir y rendir ›' : 'Abrir ›'}</button></div>` : ''}</div>`;
-    }).join('')}</div>` : ''}
+      <div class="rp-lista">${listas.map(tarjetaSalida).join('')}</div>` : ''}
+    ${otras.length ? `<h3>Hojas de ruta</h3><div class="rp-lista">${otras.map(tarjetaSalida).join('')}</div>` : ''}
     <h3>Recorridos</h3>
     <div class="rp-lista">${lista.length ? lista.map(r => `<div class="rp-tarjeta ${r.dias.includes(hoy) ? 'hoy' : ''}" data-id="${r.id}">
         <div class="rp-nombre">${esc(r.nombre)}${r.dias.includes(hoy) ? ' <span class="rp-hoy">hoy</span>' : ''}</div>
@@ -71,6 +76,7 @@ export async function pantallaReparto(vista, ctx) {
   $$('.rp-tarjeta[data-id]', vista).forEach(el => tarjeta(el, () => abrir(+el.dataset.id)));
   $$('.rp-salida', vista).forEach(el => tarjeta(el, () => hoja(+el.dataset.salida)));
   $$('[data-ir-salida]', vista).forEach(b => b.onclick = () => hoja(+b.dataset.irSalida));
+  $$('[data-sumar]', vista).forEach(b => b.onclick = () => formPedidoReparto(null, ctx, ctx.recargar, null, +b.dataset.sumar));
   if ($('#rp-rendir-juntas')) $('#rp-rendir-juntas').onclick = () => {
     if (cola().length) return aviso('Este celular tiene paradas marcadas sin señal: esperá a que se suban (o tocá "Subir ahora")');
     formRendirJuntas(listas, ctx.recargar);
@@ -257,15 +263,18 @@ export async function repartoDelCliente(cont, cliente, ctx, alCambiar) {
 
 // ---------- Pedidos ocasionales ("traeme 3 bidones el jueves") ----------
 // Para un recorrido y una fecha (o el próximo reparto). Al salir ese día entra solo en la hoja de ruta (y si ya salió, en el momento).
-async function formPedidoReparto(ped, ctx, despues, fijo = null) {
-  const recorridos = await llamar('recorridos');
+async function formPedidoReparto(ped, ctx, despues, fijo = null, enSalida = null) {
+  const [recorridos, sal] = await Promise.all([llamar('recorridos'), ped ? { salidas: [] } : llamar('salidas')]);
+  // las hojas de ruta que están en la calle: el pedido puede entrar ya en una (sumar_pedido_a_salida)
+  const calle = sal.salidas.filter(s => s.estado === 'abierta' && s.pendientes > 0 || s.id === enSalida);
+  const nombreSalida = s => `${s.envio ? 'Envío' : s.recorrido || 'Salida'}${s.repartidor ? ` de ${s.repartidor}` : ''}${s.envio && s.creado ? ` (${new Date(s.creado).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })} hs)` : ''}`;
   let cliente = fijo?.cliente || (ped ? { id: ped.cliente_id, nombre: ped.cliente } : null);
   let suyos = fijo?.recorridos || null;
   let filas = (ped?.items || []).map(x => ({ producto_id: x.producto_id, nombre: x.nombre, cantidad: +x.cantidad }));
   const m = modal(ped ? 'Cambiar pedido' : 'Pedido para repartir', `<form class="form" id="f-pr">
       <div class="fila"><b class="crece" id="pr-cliente">${cliente ? esc(cliente.nombre) : '<span class="muted">Sin cliente</span>'}</b>
         ${fijo || ped ? '' : '<button type="button" class="btn chico" id="pr-elegir">Elegir cliente</button>'}</div>
-      <div class="fila"><label class="crece">Recorrido<select class="input" name="recorrido"></select></label>
+      <div class="fila"><label class="crece">Lo lleva<select class="input" name="recorrido"></select></label>
         <label class="crece">Para<select class="input" name="cuando"><option value="">El próximo reparto</option><option value="fecha" ${ped?.fecha ? 'selected' : ''}>Un día</option></select></label>
         <label class="pr-fecha" ${ped?.fecha ? '' : 'hidden'}>Fecha<input class="input" type="date" name="fecha" value="${ped?.fecha || ''}"></label></div>
       <p class="muted chico" id="pr-dias"></p>
@@ -278,14 +287,15 @@ async function formPedidoReparto(ped, ctx, despues, fijo = null) {
   const pintarRec = () => {
     const ids = (suyos || []).map(x => x.id);
     const orden = [...recorridos.filter(r => ids.includes(r.id)), ...recorridos.filter(r => !ids.includes(r.id))];
-    const elegido = ped ? (ped.primero ? 'primero' : ped.recorrido_id) : (ids.length === 1 ? ids[0] : null);
-    q('recorrido').innerHTML = `${elegido ? '' : '<option value="">Elegí el recorrido</option>'}<option value="primero" ${elegido === 'primero' ? 'selected' : ''}>🚀 El primero que salga (cualquier recorrido o un envío rápido)</option>${orden.map(r => `<option value="${r.id}" ${r.id === elegido ? 'selected' : ''}>${esc(r.nombre)} (${esc(textoDias(r.dias))})${ids.includes(r.id) ? ' ★' : ''}</option>`).join('')}`;
+    const elegido = enSalida ? 's' + enSalida : ped ? (ped.primero ? 'primero' : ped.recorrido_id) : (ids.length === 1 ? ids[0] : null);
+    q('recorrido').innerHTML = `${elegido ? '' : '<option value="">Elegí el recorrido</option>'}${calle.length ? `<optgroup label="🛵 En la calle ahora: entra ya en su hoja de ruta">${calle.map(s => `<option value="s${s.id}" ${'s' + s.id === elegido ? 'selected' : ''}>🛵 ${esc(nombreSalida(s))}</option>`).join('')}</optgroup><optgroup label="Para después">` : ''}<option value="primero" ${elegido === 'primero' ? 'selected' : ''}>🚀 El primero que salga (cualquier recorrido o un envío rápido)</option>${orden.map(r => `<option value="${r.id}" ${r.id === elegido ? 'selected' : ''}>${esc(r.nombre)} (${esc(textoDias(r.dias))})${ids.includes(r.id) ? ' ★' : ''}</option>`).join('')}${calle.length ? '</optgroup>' : ''}`;
     pintarDias();
   };
   const pintarDias = () => {
-    const primero = q('recorrido').value === 'primero', r = recorridos.find(x => x.id === +q('recorrido').value);
-    q('cuando').closest('label').hidden = primero; if (primero) { q('cuando').value = ''; $('.pr-fecha', m.el).hidden = true; }
-    $('#pr-dias', m.el).textContent = primero ? 'Lo lleva la próxima salida que se arme (de cualquier recorrido), o un envío rápido si lo elegís.' : r ? `${r.nombre} sale: ${textoDias(r.dias)}.` : '';
+    const v = q('recorrido').value, primero = v === 'primero', ya = v.startsWith('s'), r = recorridos.find(x => x.id === +v);
+    q('cuando').closest('label').hidden = primero || ya; if (primero || ya) { q('cuando').value = ''; $('.pr-fecha', m.el).hidden = true; }
+    $('#pr-dias', m.el).textContent = ya ? 'Entra ya en esa hoja de ruta: al repartidor le aparece con un aviso. Si no llega a entregarlo, queda para el primero que salga.'
+      : primero ? 'Lo lleva la próxima salida que se arme (de cualquier recorrido), o un envío rápido si lo elegís.' : r ? `${r.nombre} sale: ${textoDias(r.dias)}.` : '';
   };
   const pintarFilas = () => {
     $('#pr-filas', m.el).innerHTML = filas.length ? `<table class="tabla"><tbody>${filas.map((x, k) => `<tr><td>${esc(x.nombre)}</td>
@@ -319,6 +329,11 @@ async function formPedidoReparto(ped, ctx, despues, fijo = null) {
     const items = filas.filter(x => +x.cantidad > 0);
     if (!items.length) return aviso('Agregá lo que pidió');
     correr(async () => {
+      if (q('recorrido').value.startsWith('s')) {
+        const s = calle.find(x => 's' + x.id === q('recorrido').value);
+        await llamar('sumar_pedido_a_salida', { p_salida_id: s.id, p: { cliente_id: cliente.id, items: items.map(x => ({ producto_id: x.producto_id, cantidad: x.cantidad })), nota: q('nota').value } });
+        m.cerrar(); aviso(`Pedido sumado a la hoja de ruta: ${nombreSalida(s)}`, 'ok'); return despues();
+      }
       const primero = q('recorrido').value === 'primero';
       await llamar('guardar_pedido_reparto', { p: { id: ped?.id, cliente_id: cliente.id, recorrido_id: primero ? null : +q('recorrido').value, primero,
         fecha: !primero && q('cuando').value === 'fecha' ? q('fecha').value : null, items: items.map(x => ({ producto_id: x.producto_id, cantidad: x.cantidad })), nota: q('nota').value } });
@@ -417,7 +432,7 @@ function salidasGuardadas() {
 }
 
 const cola = () => leer(claveCola(), []);
-let subiendo = false, alSubir = null;
+let subiendo = false, alSubir = null, refresco = null;
 function iniciarCola(ctx) {
   if (negocio === ctx.negocio.id) return;
   negocio = ctx.negocio.id;
@@ -466,6 +481,7 @@ async function hojaDeRuta(vista, ctx, id, volver) {
     return { hechas: s.paradas.filter(p => p.estado !== 'pendiente').length, efectivo: r2(ent.reduce((a, p) => a + +p.efectivo, 0)),
       transferencia: r2(ent.reduce((a, p) => a + +p.transferencia, 0)), vendido: r2(ent.reduce((a, p) => a + importe(p.items), 0)) };
   };
+  const nuevas = new Set();   // paradas con un pedido que llegó mientras reparte (se resaltan)
   const pintar = () => {
     const t = tot(), abierta = s.estado === 'abierta';
     vista.innerHTML = `<div class="cabecera"><div><button class="link cf-volver" id="volver">← Reparto</button>
@@ -473,12 +489,13 @@ async function hojaDeRuta(vista, ctx, id, volver) {
         <p class="muted">${esc(s.repartidor || '')} · ${t.hechas} de ${s.paradas.length} paradas · cobrado ${plata(t.efectivo)} en efectivo${t.transferencia ? ` y ${plata(t.transferencia)} por transferencia` : ''}
           ${abierta ? '' : ' · <b>rendida</b>'}</p></div>
         ${abierta ? `<div class="acciones"><a class="btn" id="rp-ruta" target="_blank" rel="noopener" ${rutaGoogle(s) ? `href="${rutaGoogle(s)}"` : 'hidden'} title="Abre Google Maps con las paradas que faltan, en orden (hasta 10)">🗺️ Ruta</a>
+          ${'Notification' in window && Notification.permission === 'default' ? '<button class="btn" id="rp-notif" title="Que el celular avise si desde el local te suman un pedido">🔔 Avisarme</button>' : ''}
           ${ctx.yo.rol === 'admin' ? `<button class="btn primario" id="rp-rendir">Rendir</button>${s.paradas.some(p => p.estado === 'entregado') ? '' : '<button class="btn peligro" id="rp-anular">Anular salida</button>'}` : ''}</div>`
           : '<div class="acciones"><button class="btn" id="rp-ver-rendicion">Ver la rendición</button></div>'}</div>
       <div id="rp-cola"></div>
       ${s.carga.length ? `<details class="rp-carga"><summary>Carga: ${esc(textoPedido(s.carga))}</summary></details>` : ''}
-      <ol class="rp-paradas">${s.paradas.map(p => { const [ico, txt] = ESTADO[p.estado]; return `<li class="rp-parada ${p.estado}" data-id="${p.id}">
-        <div class="rp-p-cab"><b>${esc(p.cliente)}</b> <span class="rp-estado">${ico} ${txt}</span></div>
+      <ol class="rp-paradas">${s.paradas.map(p => { const [ico, txt] = ESTADO[p.estado]; return `<li class="rp-parada ${p.estado}${nuevas.has(p.id) && p.estado === 'pendiente' ? ' nueva' : ''}" data-id="${p.id}">
+        <div class="rp-p-cab"><b>${nuevas.has(p.id) && p.estado === 'pendiente' ? '🆕 ' : ''}${esc(p.cliente)}</b> <span class="rp-estado">${ico} ${txt}</span></div>
         <div class="muted chico">${p.lat != null ? `<a href="https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}" target="_blank" rel="noopener">🧭 Cómo llegar</a>${p.direccion ? ' · ' + esc(p.direccion) : ''}`
             : p.direccion ? `<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.direccion)}" target="_blank" rel="noopener">📍 ${esc(p.direccion)}</a>` : 'sin dirección'}
           ${abierta ? ` · <button class="link" data-ubicar="${p.id}" title="Estando en la puerta: guarda la ubicación del celular como la del cliente">📌 ${p.lat != null ? 'Cambiar ubicación' : 'Guardar ubicación'}</button>` : ''}
@@ -498,6 +515,7 @@ async function hojaDeRuta(vista, ctx, id, volver) {
     pintarCola($('#rp-cola'));
     $('#volver').onclick = volver;
     if (!abierta) { $('#rp-ver-rendicion').onclick = () => formRendir(s, ctx, null); return; }
+    if ($('#rp-notif')) $('#rp-notif').onclick = () => Notification.requestPermission().then(p => { aviso(p === 'granted' ? 'Listo: te avisa si te suman un pedido' : 'Sin permiso: igual se ve en pantalla', p === 'granted' ? 'ok' : 'info'); pintar(); }).catch(() => {});
     if ($('#rp-rendir')) $('#rp-rendir').onclick = () => {
       if (cola().length) return aviso('Este celular tiene paradas marcadas sin señal: esperá a que se suban (o tocá "Subir ahora")');
       formRendir(s, ctx, nueva => { s = nueva; guardarSalida(s); pintar(); });
@@ -532,6 +550,23 @@ async function hojaDeRuta(vista, ctx, id, volver) {
     });
   };
   alSubir = () => { if (document.body.contains($('#volver'))) pintarCola($('#rp-cola')); };
+  // Pedidos que suman desde el local mientras reparte: cada 45 s (con señal) se vuelve a leer la hoja y se avisa lo nuevo
+  clearInterval(refresco);
+  refresco = setInterval(async () => {
+    if (!$('#volver', vista) || s.estado !== 'abierta') return clearInterval(refresco);
+    if (!navigator.onLine || $('.modal-fondo')) return;   // con una ventana abierta, en la próxima vuelta
+    let nueva; try { nueva = await llamar('salida', { p_id: s.id }); } catch { return; }
+    if (!$('#volver', vista) || $('.modal-fondo') || nueva.estado !== 'abierta') return;
+    const antes = new Set(s.paradas.flatMap(p => ['c' + p.cliente_id, ...(p.pedidos || []).map(x => 'p' + x.id)]));
+    const enCola = new Map(cola().map(x => [x.parada, x.datos]));
+    for (const pa of nueva.paradas) if (enCola.has(pa.id)) aplicar(pa, enCola.get(pa.id));
+    if (JSON.stringify(nueva.paradas) === JSON.stringify(s.paradas)) return;
+    const llegaron = nueva.paradas.filter(p => p.estado === 'pendiente' && (!antes.has('c' + p.cliente_id) || (p.pedidos || []).some(x => !antes.has('p' + x.id))));
+    s = nueva; guardarSalida(s);
+    for (const p of llegaron) nuevas.add(p.id);
+    pintar();
+    if (llegaron.length) avisarNuevo(llegaron);
+  }, 45000);
   pintar();
   window.scrollTo(0, 0);
 }
@@ -634,6 +669,17 @@ function formRendirJuntas(listas, despues) {
       despues();
     });
   };
+}
+
+// Aviso de pedidos nuevos en la hoja de ruta: en pantalla, vibra y, si dio permiso, notificación del celular
+function avisarNuevo(paradas) {
+  const texto = paradas.map(p => `${p.cliente}: ${textoPedido(p.items)}`).join(' · ');
+  aviso('🆕 Pedido nuevo en la hoja de ruta — ' + texto, 'info');
+  try { navigator.vibrate?.([300, 150, 300]); } catch { /* nada */ }
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+  const opc = { body: texto, tag: 'reparto-nuevo', icon: 'img/icon-192.png' };
+  (navigator.serviceWorker ? navigator.serviceWorker.getRegistration().then(r => r ? r.showNotification('Pedido nuevo en la hoja de ruta', opc) : Promise.reject()) : Promise.reject())
+    .catch(() => { try { new Notification('Pedido nuevo en la hoja de ruta', opc); } catch { /* nada */ } });
 }
 
 // La posición del celular (o null: sin permiso, sin GPS o tarda demasiado). Solo se pide al marcar o al guardar la de un cliente.

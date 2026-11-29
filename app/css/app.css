@@ -681,6 +681,7 @@ details.pagadas summary h3 { display: inline-block; }
 .rp-paradas { list-style: none; padding: 0; margin: 1rem 0; display: grid; gap: .6rem; }
 .rp-parada { background: #fff; border: 1px solid var(--borde); border-left: 5px solid var(--borde); border-radius: 10px; padding: .7rem .9rem; display: grid; gap: .25rem; }
 .rp-parada.entregado { border-left-color: var(--ok); }
+.rp-parada.nueva { border-left-color: #b54708; background: #fffaeb; }
 .rp-parada.no_estaba, .rp-parada.no_quiso { border-left-color: var(--mal); opacity: .85; }
 .rp-p-cab { display: flex; justify-content: space-between; gap: .5rem; font-size: 1.05rem; }
 .rp-estado { font-size: .85rem; white-space: nowrap; }
