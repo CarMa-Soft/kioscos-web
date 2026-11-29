@@ -7,6 +7,7 @@ import { llamar } from './base.js';
 import * as cat from './catalogo.js';
 import { $, $$, esc, cant, plata, numero, aviso, correr, modal, confirmar, subpantalla, tarjeta, telefonoWhatsApp } from './ui.js';
 import { cargarParaVender, envasesDeLaVenta, tiposDeEnvase, MODOS } from './envases.js';
+import { formCliente } from './clientes.js';
 
 const DIAS = ['', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 const DIA_CORTO = ['', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'];
@@ -105,7 +106,7 @@ export async function pantallaReparto(vista, ctx) {
       });
       if (!admin) return;
       $('#editar').onclick = () => formRecorrido(r, ctx, otraVez);
-      $('#agregar').onclick = () => elegirCliente(ids, c => guardarOrden([...ids, c.id]));
+      $('#agregar').onclick = () => elegirCliente(ids, c => guardarOrden([...ids, c.id]), admin);
       $$('[data-subir]', vista).forEach(b => b.onclick = () => { const k = +b.dataset.subir, n = [...ids]; [n[k - 1], n[k]] = [n[k], n[k - 1]]; guardarOrden(n); });
       $$('[data-bajar]', vista).forEach(b => b.onclick = () => { const k = +b.dataset.bajar, n = [...ids]; [n[k + 1], n[k]] = [n[k], n[k + 1]]; guardarOrden(n); });
       $$('[data-sacar]', vista).forEach(b => b.onclick = async () => {
@@ -139,21 +140,30 @@ function formRecorrido(r, ctx, despues) {
   };
 }
 
-// Elegir un cliente para agregar al recorrido (los que no están)
-async function elegirCliente(yaEstan, alElegir) {
+// Elegir un cliente (los que no están en yaEstan). Si no está, "+ Nuevo cliente" lo da de alta ahí mismo (con lo que se buscó
+// como nombre, o como teléfono si eran números) y queda elegido.
+async function elegirCliente(yaEstan, alElegir, admin = false) {
   const todos = (await llamar('clientes')).filter(c => c.activo !== false && !yaEstan.includes(c.id));
-  const m = modal('Agregar cliente', `<input class="input" id="rp-buscar" placeholder="Buscá por nombre o dirección" autocomplete="off" autofocus>
+  const m = modal('Elegir cliente', `<div class="fila"><input class="input crece" id="rp-buscar" placeholder="Buscá por nombre, dirección o teléfono" autocomplete="off" autofocus>
+      <button type="button" class="btn primario" id="rp-nuevo-cli">+ Nuevo cliente</button></div>
     <div class="rp-elegir" id="rp-res"></div><div class="fila fin"><button type="button" class="btn" data-cerrar>Cancelar</button></div>`);
+  const sinAcento = t => String(t ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
   const pintar = () => {
-    const q = $('#rp-buscar', m.el).value.trim().toLowerCase();
-    const ver = todos.filter(c => !q || `${c.nombre} ${c.direccion || ''}`.toLowerCase().includes(q)).slice(0, 40);
+    const q = sinAcento($('#rp-buscar', m.el).value.trim());
+    const ver = todos.filter(c => !q || sinAcento(`${c.nombre} ${c.direccion || ''} ${c.telefono || ''} ${c.documento || ''}`).includes(q)).slice(0, 40);
     $('#rp-res', m.el).innerHTML = ver.length ? ver.map(c => `<button type="button" class="rp-op" data-id="${c.id}"><b>${esc(c.nombre)}</b>
-      <span class="muted chico">${esc(c.direccion || '')}</span></button>`).join('') : '<p class="muted">No hay clientes para agregar. Los clientes se crean en Clientes.</p>';
+      <span class="muted chico">${esc([c.direccion, c.localidad, c.telefono].filter(Boolean).join(' · '))}</span></button>`).join('')
+      : `<p class="muted">${q ? 'No está.' : 'No hay clientes.'} Tocá <b>+ Nuevo cliente</b> para darlo de alta acá mismo.</p>`;
     $$('.rp-op', m.el).forEach(b => b.onclick = () => { m.cerrar(); alElegir(todos.find(c => c.id === +b.dataset.id)); });
   };
   $('#rp-buscar', m.el).oninput = pintar;
+  $('#rp-nuevo-cli', m.el).onclick = () => {
+    const q = $('#rp-buscar', m.el).value.trim();
+    formCliente(null, admin, nuevo => { m.cerrar(); alElegir(nuevo); }, /^\d[\d\s-]{5,}$/.test(q) ? { telefono: q } : { nombre: q });
+  };
   pintar();
 }
+
 
 // ---------- Pedido fijo ----------
 
@@ -261,7 +271,7 @@ async function formPedidoReparto(ped, ctx, despues, fijo = null) {
     cliente = c; $('#pr-cliente', m.el).textContent = c.nombre;
     try { suyos = (await llamar('reparto_cliente', { p_cliente_id: c.id })).recorridos; } catch { suyos = []; }
     pintarRec();
-  });
+  }, ctx.yo.rol === 'admin');
   $('#pr-buscar', m.el).oninput = () => {
     const t = $('#pr-buscar', m.el).value.trim();
     const res = t ? (cat.porCodigoDeBarras(t) ? [cat.porCodigoDeBarras(t)] : cat.buscar(t, 6)) : [];
@@ -467,7 +477,7 @@ async function hojaDeRuta(vista, ctx, id, volver) {
       correr(async () => { await llamar('anular_salida', { p_id: s.id }); escribir(claveSalida(s.id), null); aviso('Salida anulada', 'ok'); volver(); });
     };
     $('#rp-otro').onclick = () => correr(async () => {
-      await elegirCliente(s.paradas.map(p => p.cliente_id), c => correr(async () => { s = await llamar('agregar_parada', { p_salida_id: s.id, p_cliente_id: c.id }); guardarSalida(s); pintar(); }));
+      await elegirCliente(s.paradas.map(p => p.cliente_id), c => correr(async () => { s = await llamar('agregar_parada', { p_salida_id: s.id, p_cliente_id: c.id }); guardarSalida(s); pintar(); }), ctx.yo.rol === 'admin');
     });
     $$('[data-ubicar]', vista).forEach(b => b.onclick = () => ubicar(s.paradas.find(p => p.id === +b.dataset.ubicar)));
     $$('[data-marcar]', vista).forEach(b => b.onclick = () => marcar(s.paradas.find(p => p.id === +b.dataset.marcar), { estado: b.dataset.estado }));
