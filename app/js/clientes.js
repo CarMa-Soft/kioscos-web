@@ -261,21 +261,23 @@ const IVA_ORDEN = ['5', '6', '1', '4', '13', '16', '15'];   // consumidor final 
 // Alta o edición del cliente. inicial: datos para arrancar un alta (por ejemplo, el nombre que se buscó y no estaba).
 export function formCliente(c, admin, alGuardar, inicial = {}) {
   const v = c || inicial;
-  const m = modal(c ? 'Editar cliente' : 'Nuevo cliente', `<form class="form" id="f-cli">
-    <div class="fila"><label class="crece">Nombre o razón social<input class="input" name="nombre" maxlength="80" required value="${esc(v.nombre || '')}" autofocus placeholder="Pérez, Juan"></label>
-      <label class="crece">DNI o CUIT <span class="muted">(opcional)</span><input class="input" name="documento" maxlength="13" inputmode="numeric" value="${esc(v.documento || '')}"></label></div>
-    <div class="fila"><label class="crece">Teléfono (WhatsApp)<input class="input" name="telefono" maxlength="40" inputmode="tel" value="${esc(v.telefono || '')}"></label>
-      <label class="crece">Email <span class="muted">(opcional)</span><input class="input" name="email" type="email" maxlength="120" value="${esc(v.email || '')}"></label></div>
-    <div class="fila"><label class="crece">Dirección<input class="input" name="direccion" maxlength="120" value="${esc(v.direccion || '')}"></label>
-      <label class="crece">Localidad<input class="input" name="localidad" maxlength="80" value="${esc(v.localidad || '')}"></label></div>
+  // en dos columnas parejas (en el celular, una): los títulos cortos, lo opcional va adentro del campo
+  const m = modal(c ? 'Editar cliente' : 'Nuevo cliente', `<form class="form ancho form-cli" id="f-cli">
+    <label>Nombre o razón social<input class="input" name="nombre" maxlength="80" required value="${esc(v.nombre || '')}" autofocus placeholder="Pérez, Juan"></label>
+    <label>DNI o CUIT<input class="input" name="documento" maxlength="13" inputmode="numeric" value="${esc(v.documento || '')}" placeholder="Opcional"></label>
+    <label>Teléfono (WhatsApp)<input class="input" name="telefono" maxlength="40" inputmode="tel" value="${esc(v.telefono || '')}"></label>
+    <label>Email<input class="input" name="email" type="email" maxlength="120" value="${esc(v.email || '')}" placeholder="Opcional"></label>
+    <label>Dirección<input class="input" name="direccion" maxlength="120" value="${esc(v.direccion || '')}"></label>
+    <label>Localidad<input class="input" name="localidad" maxlength="80" value="${esc(v.localidad || '')}"></label>
     <label>Condición frente al IVA<select class="input" name="condicion_iva">${IVA_ORDEN.map(k => `<option value="${k}" ${String(v.condicion_iva ?? 5) === k ? 'selected' : ''}>${IVA[k]}</option>`).join('')}</select></label>
-    ${admin ? `<div class="fila"><label class="crece">Límite de fiado <span class="muted">(0 = sin límite)</span><input class="input" name="limite" inputmode="decimal" value="${c?.limite ?? 0}"></label>
-      <label class="crece">Cómo paga<select class="input" name="tipo_plazo">
-        <option value="dias" ${c?.vence_dia ? '' : 'selected'}>Por días</option><option value="mes" ${c?.vence_dia ? 'selected' : ''}>Por mes</option></select></label></div>
-      <label class="plazo-dias">Plazo para pagar (días) <span class="muted">(vacío = 30)</span><input class="input" name="plazo" inputmode="numeric" value="${c?.plazo ?? ''}"></label>
-      <label class="plazo-mes">Se cierra a fin de mes y vence el día <span class="muted">(del mes siguiente, del 1 al 28)</span><input class="input" name="vence_dia" inputmode="numeric" value="${c?.vence_dia ?? 10}"></label>` : ''}
-    <label>Notas <span class="muted">(internas: no salen en el ticket)</span><textarea class="input" name="notas" maxlength="500" rows="2">${esc(v.notas || '')}</textarea></label>
-    <div class="fila fin"><button type="button" class="btn" data-cerrar>Cancelar</button><button class="btn primario">Guardar</button></div></form>`, { ancho: true });
+    ${admin ? `<label title="0 = sin límite">Límite de fiado<input class="input" name="limite" inputmode="decimal" value="${c?.limite ?? 0}"></label>
+      <label>Cómo paga<select class="input" name="tipo_plazo">
+        <option value="dias" ${c?.vence_dia ? '' : 'selected'}>Por días</option><option value="mes" ${c?.vence_dia ? 'selected' : ''}>Por mes (cierra a fin de mes)</option></select></label>
+      <label class="plazo-dias">Plazo para pagar (días)<input class="input" name="plazo" inputmode="numeric" value="${c?.plazo ?? ''}" placeholder="30"></label>
+      <label class="plazo-mes">Vence el día (del mes siguiente)<input class="input" name="vence_dia" inputmode="numeric" value="${c?.vence_dia ?? 10}" placeholder="Del 1 al 28"></label>
+      <p class="muted chico doble">Límite de fiado: 0 = sin límite.</p>` : ''}
+    <label class="doble">Notas <span class="muted">(internas: no salen en el ticket)</span><textarea class="input" name="notas" maxlength="500" rows="2">${esc(v.notas || '')}</textarea></label>
+    <div class="fila fin doble form-pie"><button type="button" class="btn" data-cerrar>Cancelar</button><button class="btn primario">Guardar</button></div></form>`, { ancho: true });
   // por días o por mes: se muestra el campo que corresponde
   const tipo = $('[name=tipo_plazo]', m.el);
   const verTipo = () => { if (!tipo) return; $('.plazo-dias', m.el).hidden = tipo.value !== 'dias'; $('.plazo-mes', m.el).hidden = tipo.value !== 'mes'; };
