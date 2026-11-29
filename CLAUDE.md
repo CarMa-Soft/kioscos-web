@@ -52,7 +52,7 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
   `app/index.html` tiene una Content-Security-Policy: si se agrega otro origen, hay que sumarlo ahí a propósito.
 
 ## Base de datos
-- **Por ahora hay un solo proyecto** ("Kioscos y Almacenes", plan Free, región São Paulo): es desarrollo y producción
+- **Por ahora hay un solo proyecto** ("Comercia", antes "Kioscos y Almacenes"; plan Free, región São Paulo): es desarrollo y producción
   a la vez. Una migración unida a `main` se aplica ahí enseguida. Antes del primer negocio real: plan Pro y un proyecto
   aparte para pruebas.
 - **Migraciones:** un archivo nuevo por cambio en `supabase/migrations/`, con nombre `AAAAMMDDHHMMSS_descripcion.sql`
