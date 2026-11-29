@@ -251,10 +251,11 @@ function tablaAplicacion(caja, deudas) {
 export const textoSaldo = s => +s > 0.004 ? 'Debe ' + plata(s) : +s < -0.004 ? 'A favor ' + plata(-s) : 'Al día';
 
 // Alta o edición de un cliente; alGuardar recibe el cliente guardado. También la usa Vender.
-export function formCliente(c, admin, alGuardar) {
+// Alta o edición del cliente. inicial: datos para arrancar un alta (por ejemplo, lo que se buscó y no estaba).
+export function formCliente(c, admin, alGuardar, inicial = {}) {
   const m = modal(c ? 'Editar cliente' : 'Nuevo cliente', `<form class="form" id="f-cli">
-    <label>Nombre<input class="input" name="nombre" maxlength="80" required value="${esc(c?.nombre || '')}" autofocus></label>
-    <label>Teléfono<input class="input" name="telefono" maxlength="40" value="${esc(c?.telefono || '')}"></label>
+    <label>Nombre<input class="input" name="nombre" maxlength="80" required value="${esc(c?.nombre || inicial.nombre || '')}" autofocus></label>
+    <label>Teléfono<input class="input" name="telefono" maxlength="40" value="${esc(c?.telefono || inicial.telefono || '')}"></label>
     <label>Dirección<input class="input" name="direccion" maxlength="120" value="${esc(c?.direccion || '')}"></label>
     ${admin ? `<div class="fila"><label class="crece">Límite de fiado <span class="muted">(0 = sin límite)</span><input class="input" name="limite" inputmode="decimal" value="${c?.limite ?? 0}"></label>
       <label class="crece">Cómo paga<select class="input" name="tipo_plazo">
