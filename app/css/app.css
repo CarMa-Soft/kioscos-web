@@ -677,3 +677,8 @@ details.pagadas summary h3 { display: inline-block; }
 .rp-sin-senal { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; }
 .rp-carga summary { cursor: pointer; font-weight: 600; }
 
+
+/* Reparto: pedidos ocasionales */
+.rp-pedido-nota { color: var(--info); }
+.rp-pedido-t { border-left: 4px solid var(--info); }
+.pr-fecha .input { min-width: 10rem; }
