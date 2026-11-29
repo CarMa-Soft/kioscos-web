@@ -682,8 +682,15 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
   estar en varios recorridos.
 - **Pedido fijo** (`pedidos_fijos`, "lo de siempre"): lo que se le lleva al cliente en cada visita. Lo anota cualquiera, desde el
   recorrido o desde la ficha del cliente (`repartoDelCliente`: en qué recorrido está, en qué lugar, y su pedido). tests/48.
-- **Próximas etapas** (decidido): **hoja de ruta** (una salida = recorrido + día + repartidor: la carga sale de los pedidos fijos; en el
-  celular el repartidor marca cada parada entregado / no estaba / no quiso, con lo que dejó, los envases y cómo pagó, también sin
-  señal) y **rendición**. Las entregas del reparto **no** pasan por la caja del turno en el momento (el turno es de quien está en el
-  local): **la plata entra a la caja cuando el repartidor rinde**, y ahí cada entrega se registra como venta del cliente (con su fecha
-  de entrega, sus envases y su forma de pago: efectivo, transferencia o a cuenta/fiado).
+- **Hoja de ruta** (`salidas`, `salida_paradas`): "Salir" en un recorrido de hoy (`crear_salida`; si ya hay salida de ese recorrido
+  ese día, devuelve la misma) arma una parada por cliente, en orden, con su pedido fijo (`pedido`: arma la **carga**; `items`: lo que se
+  deja, arranca igual). En el celular cada parada se marca (`marcar_parada`, cualquiera, mientras la salida esté abierta; deja la
+  parada como se manda): entregado (cantidades, envases si el negocio tiene el módulo, efectivo y transferencia; el resto queda a cuenta)
+  / no estaba / no quiso / volver a pendiente. `agregar_parada`: un cliente fuera del recorrido. Pantalla con dirección (Google Maps),
+  teléfono y WhatsApp, lo que debe el cliente y los totales. **Sin señal:** la salida se guarda en el celular
+  (`kioscos.reparto.salida.<negocio>.<id>`) y cada parada marcada va a una cola (`kioscos.reparto.cola.<negocio>`, una por parada) que se
+  sube sola al volver la señal (evento online y cada 30 s); reintentar no duplica. tests/49.
+- **Próxima etapa: rendición** (decidido). Las entregas del reparto **no** pasan por la caja del turno en el momento (el turno es
+  de quien está en el local): **la plata entra a la caja cuando el repartidor rinde**, y ahí cada parada entregada se registra como
+  venta del cliente (`clave` de la parada: no se registra dos veces), con sus envases y su forma de pago: efectivo, transferencia y el
+  resto a cuenta (fiado).
