@@ -38,16 +38,19 @@ export async function pantallaReparto(vista, ctx) {
         ${admin ? '<button class="btn" id="nuevo">+ Nuevo recorrido</button>' : ''}</div></div>
     <div id="rp-cola"></div>
     ${pedidos.length ? `<h3>Pedidos para repartir</h3><div class="rp-lista">${pedidos.map(p => `<div class="rp-tarjeta rp-pedido-t">
-        <div class="rp-nombre">${esc(p.cliente)} <span class="muted chico">${p.primero ? '🚀 el primero que salga' : `${p.fecha ? fechaCorta(p.fecha) : 'próximo reparto'} · ${esc(p.recorrido)}`}</span>
-          ${estadoPedido(p)}</div>
-        <div>📦 ${esc(textoPedido(p.items))}</div>${p.nota ? `<div class="muted chico">📝 ${esc(p.nota)}</div>` : ''}
-        ${marcado(p) ? `<div class="fila"><button class="btn chico primario" data-ir-salida="${p.salida_id}">${p.parada === 'entregado' ? 'Ir a rendir ›' : 'Ver la hoja de ruta ›'}</button></div>`
-          : `<div class="fila"><button class="btn chico" data-ed-pedido="${p.id}">Cambiar</button><button class="btn chico peligro" data-cancelar-pedido="${p.id}">Cancelar</button></div>`}</div>`).join('')}</div>` : ''}
-    ${sal.salidas.length ? `<h3>Hojas de ruta</h3><div class="rp-lista">${sal.salidas.map(s => `<div class="rp-tarjeta rp-salida ${s.estado}" data-salida="${s.id}">
-        <div class="rp-nombre">${s.envio ? '🚚 Envío' : esc(s.recorrido || 'Salida')} <span class="muted chico">${fechaCorta(s.fecha)}${s.envio && s.creado ? ' ' + new Date(s.creado).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) : ''}</span>${s.estado === 'rendida' ? ' <span class="rp-hoy rendida">rendida</span>' : ''}</div>
-        <div class="muted">${esc(s.repartidor || '')} · ${s.paradas - s.pendientes} de ${s.paradas} paradas · ${plata(s.efectivo)} en efectivo</div>
-        ${s.estado === 'abierta' ? `<div class="fila">${s.paradas && !s.pendientes ? '<span class="rp-falta">✔ Todo marcado: falta rendir</span>' : ''}
-          <button class="btn chico ${s.paradas && !s.pendientes ? 'primario' : ''}">${s.paradas && !s.pendientes && admin ? 'Abrir y rendir ›' : 'Abrir ›'}</button></div>` : ''}</div>`).join('')}</div>` : ''}
+        <div class="rp-cab"><span class="rp-nombre">${esc(p.cliente)}</span>${estadoPedido(p)}</div>
+        <div class="muted chico">${p.primero ? '🚀 el primero que salga' : `${p.fecha ? fechaCorta(p.fecha) : 'próximo reparto'} · ${esc(p.recorrido)}`}</div>
+        <div class="rp-det">📦 ${esc(textoPedido(p.items))}</div>${p.nota ? `<div class="muted chico">📝 ${esc(p.nota)}</div>` : ''}
+        ${marcado(p) ? '' : `<div class="fila"><button class="btn chico" data-ed-pedido="${p.id}">Cambiar</button><button class="btn chico peligro" data-cancelar-pedido="${p.id}">Cancelar</button></div>`}</div>`).join('')}</div>` : ''}
+    ${sal.salidas.length ? `<h3>Hojas de ruta</h3><div class="rp-lista">${sal.salidas.map(s => {
+      const listo = s.estado === 'abierta' && s.paradas && !s.pendientes;
+      return `<div class="rp-tarjeta rp-salida ${s.estado}" data-salida="${s.id}">
+        <div class="rp-cab"><span class="rp-nombre">${s.envio ? '🚚 Envío' : esc(s.recorrido || 'Salida')}</span>${s.estado === 'rendida' ? '<span class="rp-hoy rendida">rendida</span>' : listo ? '<span class="rp-hoy falta">falta rendir</span>' : ''}</div>
+        <div class="muted chico">${fechaCorta(s.fecha)}${s.envio && s.creado ? ' · ' + new Date(s.creado).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) + ' hs' : ''}${s.repartidor ? ` · ${esc(s.repartidor)}` : ''}</div>
+        <div class="rp-det"><span>📍 ${s.paradas - s.pendientes} de ${s.paradas} paradas</span><span>💵 ${plata(s.efectivo)} en efectivo</span></div>
+        ${s.estado === 'abierta' ? `<div class="fila rp-pie">${listo ? '<span class="rp-falta">✔ Todo marcado</span>' : ''}
+          <button class="btn chico ${listo ? 'primario' : ''}" data-ir-salida="${s.id}">${listo && admin ? 'Abrir y rendir ›' : 'Abrir ›'}</button></div>` : ''}</div>`;
+    }).join('')}</div>` : ''}
     <h3>Recorridos</h3>
     <div class="rp-lista">${lista.length ? lista.map(r => `<div class="rp-tarjeta ${r.dias.includes(hoy) ? 'hoy' : ''}" data-id="${r.id}">
         <div class="rp-nombre">${esc(r.nombre)}${r.dias.includes(hoy) ? ' <span class="rp-hoy">hoy</span>' : ''}</div>
