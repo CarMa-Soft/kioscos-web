@@ -99,7 +99,8 @@ export async function pantallaClientes(vista, ctx) {
       const dias = masVieja ? Math.max(0, Math.floor((Date.now() - new Date(masVieja.fecha)) / 864e5)) : 0;
       const debe = +c.saldo > 0.004, aFavor = +c.saldo < -0.004;
       vista.innerHTML = `<div class="cabecera"><div><button class="link cf-volver" id="volver">← Clientes</button><h2>${esc(c.nombre)}</h2>
-          <p class="muted">${[c.telefono, c.direccion].filter(Boolean).map(esc).join(' · ') || 'Sin datos de contacto'}${c.notas ? ' · ' + esc(c.notas) : ''}</p></div>
+          <p class="muted">${[c.telefono, [c.direccion, c.localidad].filter(Boolean).join(', '), c.email, c.documento ? (c.documento.length === 11 ? 'CUIT ' : 'DNI ') + c.documento : '',
+            c.condicion_iva && +c.condicion_iva !== 5 ? IVA[c.condicion_iva] : ''].filter(Boolean).map(esc).join(' · ') || 'Sin datos de contacto'}${c.notas ? ' · ' + esc(c.notas) : ''}</p></div>
         <div class="acciones"><button class="btn primario" id="cobrar">Cobrar</button>
           <button class="btn" id="estado-pdf" title="Lo que debe, compra por compra, para imprimir o mandar">📄 Estado de cuenta</button>
           <button class="btn" id="estado-wa" title="${c.telefono ? 'Arma el mensaje con lo que debe y abre WhatsApp' : 'No tiene teléfono: vas a elegir el contacto en WhatsApp'}">WhatsApp</button>
@@ -251,19 +252,30 @@ function tablaAplicacion(caja, deudas) {
 export const textoSaldo = s => +s > 0.004 ? 'Debe ' + plata(s) : +s < -0.004 ? 'A favor ' + plata(-s) : 'Al día';
 
 // Alta o edición de un cliente; alGuardar recibe el cliente guardado. También la usa Vender.
-// Alta o edición del cliente. inicial: datos para arrancar un alta (por ejemplo, lo que se buscó y no estaba).
+// Condición frente al IVA (para el ticket y, más adelante, la factura)
+// (con los códigos de ARCA: los mismos de la factura electrónica)
+export const IVA = { 5: 'Consumidor final', 6: 'Monotributista', 1: 'Responsable inscripto', 4: 'Exento', 13: 'Monotributista social',
+  16: 'Monotributo trabajador independiente promovido', 15: 'IVA no alcanzado' };
+const IVA_ORDEN = ['5', '6', '1', '4', '13', '16', '15'];   // consumidor final primero
+
+// Alta o edición del cliente. inicial: datos para arrancar un alta (por ejemplo, el nombre que se buscó y no estaba).
 export function formCliente(c, admin, alGuardar, inicial = {}) {
+  const v = c || inicial;
   const m = modal(c ? 'Editar cliente' : 'Nuevo cliente', `<form class="form" id="f-cli">
-    <label>Nombre<input class="input" name="nombre" maxlength="80" required value="${esc(c?.nombre || inicial.nombre || '')}" autofocus></label>
-    <label>Teléfono<input class="input" name="telefono" maxlength="40" value="${esc(c?.telefono || inicial.telefono || '')}"></label>
-    <label>Dirección<input class="input" name="direccion" maxlength="120" value="${esc(c?.direccion || '')}"></label>
+    <div class="fila"><label class="crece">Nombre o razón social<input class="input" name="nombre" maxlength="80" required value="${esc(v.nombre || '')}" autofocus placeholder="Pérez, Juan"></label>
+      <label class="crece">DNI o CUIT <span class="muted">(opcional)</span><input class="input" name="documento" maxlength="13" inputmode="numeric" value="${esc(v.documento || '')}"></label></div>
+    <div class="fila"><label class="crece">Teléfono (WhatsApp)<input class="input" name="telefono" maxlength="40" inputmode="tel" value="${esc(v.telefono || '')}"></label>
+      <label class="crece">Email <span class="muted">(opcional)</span><input class="input" name="email" type="email" maxlength="120" value="${esc(v.email || '')}"></label></div>
+    <div class="fila"><label class="crece">Dirección<input class="input" name="direccion" maxlength="120" value="${esc(v.direccion || '')}"></label>
+      <label class="crece">Localidad<input class="input" name="localidad" maxlength="80" value="${esc(v.localidad || '')}"></label></div>
+    <label>Condición frente al IVA<select class="input" name="condicion_iva">${IVA_ORDEN.map(k => `<option value="${k}" ${String(v.condicion_iva ?? 5) === k ? 'selected' : ''}>${IVA[k]}</option>`).join('')}</select></label>
     ${admin ? `<div class="fila"><label class="crece">Límite de fiado <span class="muted">(0 = sin límite)</span><input class="input" name="limite" inputmode="decimal" value="${c?.limite ?? 0}"></label>
       <label class="crece">Cómo paga<select class="input" name="tipo_plazo">
         <option value="dias" ${c?.vence_dia ? '' : 'selected'}>Por días</option><option value="mes" ${c?.vence_dia ? 'selected' : ''}>Por mes</option></select></label></div>
       <label class="plazo-dias">Plazo para pagar (días) <span class="muted">(vacío = 30)</span><input class="input" name="plazo" inputmode="numeric" value="${c?.plazo ?? ''}"></label>
       <label class="plazo-mes">Se cierra a fin de mes y vence el día <span class="muted">(del mes siguiente, del 1 al 28)</span><input class="input" name="vence_dia" inputmode="numeric" value="${c?.vence_dia ?? 10}"></label>` : ''}
-    <label>Notas<input class="input" name="notas" maxlength="500" value="${esc(c?.notas || '')}"></label>
-    <div class="fila fin"><button type="button" class="btn" data-cerrar>Cancelar</button><button class="btn primario">Guardar</button></div></form>`);
+    <label>Notas <span class="muted">(internas: no salen en el ticket)</span><textarea class="input" name="notas" maxlength="500" rows="2">${esc(v.notas || '')}</textarea></label>
+    <div class="fila fin"><button type="button" class="btn" data-cerrar>Cancelar</button><button class="btn primario">Guardar</button></div></form>`, { ancho: true });
   // por días o por mes: se muestra el campo que corresponde
   const tipo = $('[name=tipo_plazo]', m.el);
   const verTipo = () => { if (!tipo) return; $('.plazo-dias', m.el).hidden = tipo.value !== 'dias'; $('.plazo-mes', m.el).hidden = tipo.value !== 'mes'; };
@@ -271,7 +283,10 @@ export function formCliente(c, admin, alGuardar, inicial = {}) {
   $('#f-cli', m.el).onsubmit = e => {
     e.preventDefault();
     const f = new FormData(e.target);
-    const datos = { id: c?.id ?? null, nombre: f.get('nombre'), telefono: f.get('telefono'), direccion: f.get('direccion'), notas: f.get('notas') };
+    const datos = { id: c?.id ?? null, nombre: f.get('nombre'), telefono: f.get('telefono'), direccion: f.get('direccion'), notas: f.get('notas'),
+      documento: f.get('documento'), email: f.get('email'), localidad: f.get('localidad'), condicion_iva: f.get('condicion_iva') };
+    const doc = String(datos.documento).replace(/\D/g, '');
+    if (doc && ![7, 8, 11].includes(doc.length)) return aviso('El DNI tiene 7 u 8 números y el CUIT 11');
     if (admin) {
       datos.limite = numero(f.get('limite')) || 0; if (datos.limite < 0) return aviso('Revisá el límite');
       if (f.get('tipo_plazo') === 'mes') {
