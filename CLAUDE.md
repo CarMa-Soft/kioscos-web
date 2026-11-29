@@ -1,4 +1,8 @@
-# Kioscos y Almacenes (versión web)
+# Comercia (versión web)
+
+La app se llama **Comercia** (lo que ve la gente: títulos, entrada, barra lateral, manifest). Los nombres internos siguen
+con "kioscos" (claves de localStorage `kioscos.*`, encabezado `x-usuario-kiosco`, repo y dirección `kioscos-web`): no se
+cambian, porque cada PC perdería la sesión y las ventas sin conexión pendientes.
 
 Punto de venta web para kioscos y almacenes, para varios negocios con la misma app. Reemplaza a la app local "Kiosco"
 (repo privado `CarMa-Soft/Kiosco`), que sigue siendo la referencia de las reglas del negocio: su `CLAUDE.md` describe
@@ -48,7 +52,7 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
   `app/index.html` tiene una Content-Security-Policy: si se agrega otro origen, hay que sumarlo ahí a propósito.
 
 ## Base de datos
-- **Por ahora hay un solo proyecto** ("Kioscos y Almacenes", plan Free, región São Paulo): es desarrollo y producción
+- **Por ahora hay un solo proyecto** ("Comercia", antes "Kioscos y Almacenes"; plan Free, región São Paulo): es desarrollo y producción
   a la vez. Una migración unida a `main` se aplica ahí enseguida. Antes del primer negocio real: plan Pro y un proyecto
   aparte para pruebas.
 - **Migraciones:** un archivo nuevo por cambio en `supabase/migrations/`, con nombre `AAAAMMDDHHMMSS_descripcion.sql`

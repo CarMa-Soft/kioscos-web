@@ -1,6 +1,6 @@
-# Kioscos y Almacenes
+# Comercia
 
-Punto de venta web para kioscos y almacenes: ventas, caja, stock, clientes, compras y proveedores. En desarrollo.
+Punto de venta web para comercios (kioscos, almacenes y otros rubros): ventas, caja, stock, clientes, compras y proveedores. En desarrollo.
 
 - La app (`app/`) es HTML, CSS y JavaScript sin compilar, publicada en GitHub Pages.
 - La base de datos es Supabase (Postgres) con reglas de seguridad por negocio. Sus cambios están en `supabase/migrations/`.

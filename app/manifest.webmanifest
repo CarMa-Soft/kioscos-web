@@ -1,7 +1,7 @@
 {
   "id": "./index.html",
-  "name": "Gestión de ventas",
-  "short_name": "Ventas",
+  "name": "Comercia",
+  "short_name": "Comercia",
   "description": "Ventas, caja, stock, clientes y proveedores del negocio.",
   "lang": "es-AR",
   "start_url": "./index.html#/inicio",
