@@ -652,6 +652,13 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
   `RUBROS` de ajustes.js. `balanza` (Ajustes → Balanza y el código PLU en el producto), `catalogo_general` (sugerencias en Vender y
   "Cargar productos") y `encargos` (botón Encargo en Vender) solo se esconden en la pantalla (la base no los bloquea: no hay nada que
   proteger); completar por código de barras desde el catálogo general sigue para todos. tests/51.
+- **Panel de CarMa-Soft** (`app/admin.html` + `js/admin.js`, en `<dirección de la app>/admin.html`): lista de negocios (rubro,
+  módulos, cuentas, usuarios, ventas de 30 días, última venta), **cambiar rubro**, **prender/apagar módulos**, **suspender/habilitar**
+  (`negocios.activo`) y **alta de un negocio** (las cuentas del dueño y de la PC se crean antes en Authentication → Users).
+  Solo entran las cuentas de `plataforma_admins`, que se cargan **a mano en el editor SQL** (nunca desde la app):
+  `insert into public.plataforma_admins (cuenta) select id from auth.users where email = '…';`. Cada función `plataforma_*`
+  empieza con `requiere_plataforma()`. El panel usa su propia sesión (`storageKey` aparte): no toca la cuenta del negocio iniciada
+  en esa PC. Los cambios se ven en el negocio al abrir o recargar la app. tests/54.
 - **Los activa solo CarMa-Soft** desde el editor SQL: `select public.admin_modulos('<id del negocio>', '{reparto,envases}');` (deja
   exactamente esos; `'{}'` los saca todos). El dueño los ve en Ajustes → Módulos, sin poder cambiarlos.
 - `datos_inicio()` trae `negocio.modulos`. Una sección del menú con `modulo: 'reparto'` (SECCIONES de app.js) solo se ve y se abre si el

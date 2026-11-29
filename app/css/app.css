@@ -682,3 +682,13 @@ details.pagadas summary h3 { display: inline-block; }
 .rp-pedido-nota { color: var(--info); }
 .rp-pedido-t { border-left: 4px solid var(--info); }
 .pr-fecha .input { min-width: 10rem; }
+
+/* Panel de CarMa-Soft (admin.html) */
+.panel-cs { max-width: 1100px; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
+.pcs-lista { display: grid; gap: .8rem; margin-top: 1rem; }
+.pcs-negocio { background: #fff; border: 1px solid var(--borde); border-radius: 12px; padding: .9rem 1rem; display: grid; gap: .4rem; }
+.pcs-negocio.suspendido { opacity: .7; border-left: 5px solid var(--mal); }
+.pcs-cab { display: flex; flex-wrap: wrap; gap: .3rem .8rem; align-items: baseline; font-size: 1.05rem; }
+.pcs-fila { align-items: end; flex-wrap: wrap; gap: .8rem; }
+.pcs-modulos { display: flex; flex-wrap: wrap; gap: .2rem 1rem; border: 1px solid var(--borde); border-radius: 8px; padding: .3rem .7rem; margin: 0; }
+.pcs-acc { display: flex; gap: .4rem; flex-wrap: wrap; }
