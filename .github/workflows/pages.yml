@@ -1,5 +1,5 @@
 # Publica la app en GitHub Pages:
-#   - en la raíz (https://comercia.ar/), la versión de main: la que usan los negocios;
+#   - en la raíz (https://carma-soft.github.io/kioscos-web/), la versión de main: la que usan los negocios;
 #   - en /prueba/, la versión del PR abierto (el que se pida, o el último que se actualizó; si no hay ninguno, la de main),
 #     con una cinta "VERSIÓN DE PRUEBA": para probarla con el Negocio de prueba ANTES de unirla.
 # Corre al unir un cambio a main y cuando un PR se abre o cambia (lo dispara prueba-pr.yml). El entorno github-pages solo

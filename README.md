@@ -1,4 +1,4 @@
-# Comercia
+# Vendalia
 
 Punto de venta web para comercios (kioscos, almacenes y otros rubros): ventas, caja, stock, clientes, compras y proveedores. En desarrollo.
 
