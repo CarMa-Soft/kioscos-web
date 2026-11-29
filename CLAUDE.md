@@ -1,4 +1,8 @@
-# Kioscos y Almacenes (versión web)
+# Comercia (versión web)
+
+La app se llama **Comercia** (lo que ve la gente: títulos, entrada, barra lateral, manifest). Los nombres internos siguen
+con "kioscos" (claves de localStorage `kioscos.*`, encabezado `x-usuario-kiosco`, repo y dirección `kioscos-web`): no se
+cambian, porque cada PC perdería la sesión y las ventas sin conexión pendientes.
 
 Punto de venta web para kioscos y almacenes, para varios negocios con la misma app. Reemplaza a la app local "Kiosco"
 (repo privado `CarMa-Soft/Kiosco`), que sigue siendo la referencia de las reglas del negocio: su `CLAUDE.md` describe

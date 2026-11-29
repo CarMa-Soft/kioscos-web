@@ -117,7 +117,7 @@ const inicial = nombre => esc(String(nombre || '?').trim().charAt(0).toUpperCase
 
 function pantallaCuenta() {
   quitarBienvenida();
-  marcoEntrada(`<h1>Gestión de ventas</h1>
+  marcoEntrada(`<h1>Comercia</h1>
     <p class="muted">Entrá con la cuenta del negocio. En la PC del local se hace una sola vez.</p>
     <form id="f-cuenta" class="form">
       <label>Email<input class="input" name="email" type="email" autocomplete="username" required autofocus></label>
@@ -139,7 +139,7 @@ function pantallaCuenta() {
 
 function pantallaSinNegocio(mensaje) {
   quitarBienvenida();
-  marcoEntrada(`<h1>Gestión de ventas</h1><p class="aviso mal">${esc(mensaje)}</p>
+  marcoEntrada(`<h1>Comercia</h1><p class="aviso mal">${esc(mensaje)}</p>
     <div class="fila entrada-fila"><button class="btn primario" id="reintentar">Reintentar</button><button class="btn" id="salir">Salir de esta cuenta</button></div>`);
   $('#reintentar').onclick = () => iniciar();
   $('#salir').onclick = () => salirDeLaCuenta();
@@ -457,7 +457,7 @@ async function iniciar() {
   const bvNegocio = document.getElementById('bv-negocio');
   if (bvNegocio && datos.negocio?.nombre) bvNegocio.textContent = datos.negocio.nombre;   // en la bienvenida, el nombre del negocio
   recordarMarca();
-  document.title = `Gestión de ventas · ${datos.negocio.nombre}`;
+  document.title = `Comercia · ${datos.negocio.nombre}`;
   if (!datos.yo) { guardarToken(null); return pantallaElegir(); }
   armarMarco();
   sc.iniciar(datos.negocio.id, datos.yo, datos.usuarios);   // ventas hechas sin conexión: la barra de aviso y subir las que quedaron
