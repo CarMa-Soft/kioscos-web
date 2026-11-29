@@ -698,3 +698,6 @@ details.pagadas summary h3 { display: inline-block; }
 .form-cli .doble { grid-column: 1 / -1; }
 .form-cli .form-pie { position: sticky; bottom: -1.25rem; background: #fff; padding: .7rem 0 .2rem; margin: 0; }
 @media (max-width: 600px) { .form-cli { grid-template-columns: 1fr; } }
+
+/* En las ventanas anchas, el formulario usa todo el ancho (no los 360px de un formulario suelto) */
+.modal.ancho .form { max-width: none; }
