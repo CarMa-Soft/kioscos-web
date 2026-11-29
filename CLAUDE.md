@@ -61,8 +61,10 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
   dos ramas agregan migraciones, el segundo en unir revisa que la suya tenga una fecha posterior a las de `main`.
 - `base.yml` las aplica al unir a `main` (primero muestra cuáles con `--dry-run`). Usa el secreto `SUPABASE_DB_URL`.
 - `estado_app()` devuelve la versión de la base (`base`): subirla cuando la app necesite saber que hay un cambio.
-- **Pruebas:** `pruebas.yml` corre en cada PR (es obligatoria para unir): aplica las migraciones que la base todavía
-  no tiene y corre `tests/*.sql`, todo en una transacción que se deshace (no deja nada). Simulan cuentas y usuarios con
+- **Pruebas:** `pruebas.yml` corre en cada PR (es obligatoria para unir) en una **base propia y temporal**: levanta un Postgres
+  de Supabase en GitHub (`supabase db start`, la CLI oficial con Docker), que aplica **todas las migraciones desde cero**, y corre
+  `tests/*.sql` en una transacción; después se descarta. **No toca la base de los negocios** (antes corrían sobre ella y una migración
+  que cambiaba una tabla la dejaba bloqueada unos minutos; dos PR a la vez chocaban). No usa secretos. Simulan cuentas y usuarios con
   `pruebas.como(cuenta, token)`. Cada archivo arranca con `set local role authenticated;` y termina con `reset role;`
   (si no, corre como dueño de la base y los controles de permisos no prueban nada). Los archivos corren en orden en la
   misma transacción: cada uno puede usar lo que armaron los anteriores. Un PR no se une si las pruebas fallan. Cada función o tabla nueva suma sus pruebas,
