@@ -15,6 +15,8 @@ import { pantallaCompras } from './compras.js';
 import { pantallaPedidos } from './pedidos.js';
 import { pantallaProveedores } from './proveedores.js';
 import { pantallaRemitos } from './remitos.js';
+import { pantallaEnvases } from './envases.js';
+import { pantallaReparto } from './reparto.js';
 import { VERSION } from './version.js';
 import { recorridoPrimeraVez } from './recorrido.js';
 import { atajoDe, textoAtajo, esAtajo } from './teclado.js';
@@ -33,16 +35,20 @@ const SECCIONES = [
   { ruta: '#/vender', nombre: 'Vender', ico: '🛒', grupo: 'dia', fn: pantallaVender },
   { ruta: '#/caja', nombre: 'Caja', ico: '💵', grupo: 'dia', fn: pantallaCaja },
   { ruta: '#/clientes', nombre: 'Clientes', ico: '👥', grupo: 'dia', fn: pantallaClientes },
+  { ruta: '#/reparto', nombre: 'Reparto', ico: '🛻', grupo: 'dia', fn: pantallaReparto, modulo: 'reparto' },
   { ruta: '#/productos', nombre: 'Productos', ico: '🏷️', grupo: 'mercaderia', fn: pantallaProductos, admin: true },
   { ruta: '#/remitos', nombre: 'Entradas y salidas', ico: '🔄', grupo: 'mercaderia', fn: pantallaRemitos, admin: true },
   { ruta: '#/pedidos', nombre: 'Pedidos', ico: '📝', grupo: 'mercaderia', fn: pantallaPedidos, admin: true },
   { ruta: '#/compras', nombre: 'Compras', ico: '🧾', grupo: 'mercaderia', fn: pantallaCompras, admin: true },
   { ruta: '#/proveedores', nombre: 'Proveedores', ico: '🚚', grupo: 'mercaderia', fn: pantallaProveedores, admin: true },
+  { ruta: '#/envases', nombre: 'Envases', ico: '🫙', grupo: 'mercaderia', fn: pantallaEnvases, modulo: 'envases' },
   { ruta: '#/reportes', nombre: 'Reportes', ico: '📊', grupo: 'numeros', fn: pantallaReportes, admin: true },
   { ruta: '#/usuarios', nombre: 'Usuarios', ico: '👤', grupo: 'admin', fn: pantallaUsuarios, admin: true },   // el empleado cambia su PIN desde el menú
   { ruta: '#/ajustes', nombre: 'Ajustes', ico: '⚙️', grupo: 'admin', fn: pantallaAjustes, admin: true },
   { ruta: '#/ayuda', nombre: 'Ayuda', fn: pantallaAyuda, aparte: true },   // en el bloque del usuario (no es un bloque del menú)
 ];
+// Una sección con modulo: solo para los negocios que tienen ese módulo (los activa CarMa-Soft: negocios.modulos)
+const seVe = (s, yo) => (!s.admin || yo.rol === 'admin') && (!s.modulo || (datos?.negocio?.modulos || []).includes(s.modulo));
 const GRUPOS = ['dia', 'mercaderia', 'numeros', 'admin'];   // admin (Usuarios y Ajustes) va abajo, pegado al bloque del usuario
 const CLAVE_COLAPSADO = 'menu-colapsado';                   // cada PC recuerda si el menú de la izquierda está colapsado
 
@@ -117,7 +123,7 @@ const inicial = nombre => esc(String(nombre || '?').trim().charAt(0).toUpperCase
 
 function pantallaCuenta() {
   quitarBienvenida();
-  marcoEntrada(`<h1>Gestión de ventas</h1>
+  marcoEntrada(`<h1>Vendalia</h1>
     <p class="muted">Entrá con la cuenta del negocio. En la PC del local se hace una sola vez.</p>
     <form id="f-cuenta" class="form">
       <label>Email<input class="input" name="email" type="email" autocomplete="username" required autofocus></label>
@@ -139,7 +145,7 @@ function pantallaCuenta() {
 
 function pantallaSinNegocio(mensaje) {
   quitarBienvenida();
-  marcoEntrada(`<h1>Gestión de ventas</h1><p class="aviso mal">${esc(mensaje)}</p>
+  marcoEntrada(`<h1>Vendalia</h1><p class="aviso mal">${esc(mensaje)}</p>
     <div class="fila entrada-fila"><button class="btn primario" id="reintentar">Reintentar</button><button class="btn" id="salir">Salir de esta cuenta</button></div>`);
   $('#reintentar').onclick = () => iniciar();
   $('#salir').onclick = () => salirDeLaCuenta();
@@ -279,7 +285,7 @@ function menuPorGrupos(yo) {
   const enlace = s => `<a href="${s.ruta}" data-ruta="${s.ruta}" title="${esc(s.nombre)}" class="${s.ruta === '#/vender' ? 'menu-vender' : ''}">
       <span class="menu-ico" aria-hidden="true">${s.ico}</span><span class="menu-txt">${esc(s.nombre)}</span></a>`;
   const bloque = g => {
-    const lista = SECCIONES.filter(s => s.grupo === g && !s.aparte && (!s.admin || yo.rol === 'admin'));
+    const lista = SECCIONES.filter(s => s.grupo === g && !s.aparte && seVe(s, yo));
     return lista.length ? `<div class="menu-grupo">${lista.map(enlace).join('')}</div>` : '';
   };
   const quien = `${yo.nombre} · ${ROL[yo.rol]}`;
@@ -397,7 +403,7 @@ function abrirMenu(abrir) {
 
 async function mostrarSeccion() {
   const yo = datos.yo;
-  let s = SECCIONES.find(x => x.ruta === location.hash && (!x.admin || yo.rol === 'admin'));
+  let s = SECCIONES.find(x => x.ruta === location.hash && seVe(x, yo));
   if (!s) { s = SECCIONES[0]; history.replaceState(null, '', s.ruta); }
   $$('nav a').forEach(a => a.classList.toggle('activa', a.dataset.ruta === s.ruta));
   $('#seccion-actual').textContent = s.nombre;
@@ -457,7 +463,7 @@ async function iniciar() {
   const bvNegocio = document.getElementById('bv-negocio');
   if (bvNegocio && datos.negocio?.nombre) bvNegocio.textContent = datos.negocio.nombre;   // en la bienvenida, el nombre del negocio
   recordarMarca();
-  document.title = `Gestión de ventas · ${datos.negocio.nombre}`;
+  document.title = `Vendalia · ${datos.negocio.nombre}`;
   if (!datos.yo) { guardarToken(null); return pantallaElegir(); }
   armarMarco();
   sc.iniciar(datos.negocio.id, datos.yo, datos.usuarios);   // ventas hechas sin conexión: la barra de aviso y subir las que quedaron

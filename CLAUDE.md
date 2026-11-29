@@ -1,4 +1,9 @@
-# Kioscos y Almacenes (versión web)
+# Vendalia (versión web)
+
+La app se llama **Vendalia** (lo que ve la gente: títulos, entrada, barra lateral, manifest; antes "Comercia", que es marca
+registrada de otros en el INPI, clases 9 y 35). Los nombres internos siguen
+con "kioscos" (claves de localStorage `kioscos.*`, encabezado `x-usuario-kiosco`, repo y dirección `kioscos-web`): no se
+cambian, porque cada PC perdería la sesión y las ventas sin conexión pendientes.
 
 Punto de venta web para kioscos y almacenes, para varios negocios con la misma app. Reemplaza a la app local "Kiosco"
 (repo privado `CarMa-Soft/Kiosco`), que sigue siendo la referencia de las reglas del negocio: su `CLAUDE.md` describe
@@ -48,7 +53,7 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
   `app/index.html` tiene una Content-Security-Policy: si se agrega otro origen, hay que sumarlo ahí a propósito.
 
 ## Base de datos
-- **Por ahora hay un solo proyecto** ("Kioscos y Almacenes", plan Free, región São Paulo): es desarrollo y producción
+- **Por ahora hay un solo proyecto** ("Comercia", antes "Kioscos y Almacenes"; plan Free, región São Paulo): es desarrollo y producción
   a la vez. Una migración unida a `main` se aplica ahí enseguida. Antes del primer negocio real: plan Pro y un proyecto
   aparte para pruebas.
 - **Migraciones:** un archivo nuevo por cambio en `supabase/migrations/`, con nombre `AAAAMMDDHHMMSS_descripcion.sql`
@@ -56,8 +61,10 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
   dos ramas agregan migraciones, el segundo en unir revisa que la suya tenga una fecha posterior a las de `main`.
 - `base.yml` las aplica al unir a `main` (primero muestra cuáles con `--dry-run`). Usa el secreto `SUPABASE_DB_URL`.
 - `estado_app()` devuelve la versión de la base (`base`): subirla cuando la app necesite saber que hay un cambio.
-- **Pruebas:** `pruebas.yml` corre en cada PR (es obligatoria para unir): aplica las migraciones que la base todavía
-  no tiene y corre `tests/*.sql`, todo en una transacción que se deshace (no deja nada). Simulan cuentas y usuarios con
+- **Pruebas:** `pruebas.yml` corre en cada PR (es obligatoria para unir) en una **base propia y temporal**: levanta un Postgres
+  de Supabase en GitHub (`supabase db start`, la CLI oficial con Docker), que aplica **todas las migraciones desde cero**, y corre
+  `tests/*.sql` en una transacción; después se descarta. **No toca la base de los negocios** (antes corrían sobre ella y una migración
+  que cambiaba una tabla la dejaba bloqueada unos minutos; dos PR a la vez chocaban). No usa secretos. Simulan cuentas y usuarios con
   `pruebas.como(cuenta, token)`. Cada archivo arranca con `set local role authenticated;` y termina con `reset role;`
   (si no, corre como dueño de la base y los controles de permisos no prueban nada). Los archivos corren en orden en la
   misma transacción: cada uno puede usar lo que armaron los anteriores. Un PR no se une si las pruebas fallan. Cada función o tabla nueva suma sus pruebas,
@@ -76,7 +83,9 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
   **¿Olvidaste la contraseña?** (pantalla de la cuenta y "¿Olvidaste tu PIN?"): `mandarRecuperacion(email)` (base.js, cliente aparte, flujo
   implicit) manda el mail de Supabase con un enlace a `recuperar.html` + `recuperar.js`: conexión propia que no se guarda (no toca la
   cuenta de la PC), elige la contraseña nueva (`updateUser`) y cierra. **En Supabase → Authentication → URL Configuration → Redirect URLs
-  tiene que estar `https://carma-soft.github.io/kioscos-web/recuperar.html`** (si no, el enlace no vuelve a la app).
+  tiene que estar `https://carma-soft.github.io/kioscos-web/recuperar.html`** (si no, el enlace no vuelve a la app). Site URL:
+  `https://carma-soft.github.io/kioscos-web/`. (El dominio `comercia.ar` se registró y se dejó sin usar: la dirección definitiva
+  se decide junto con el nombre.)
   **Un solo usuario:** no se elige el nombre, va directo al PIN. Si además el dueño activó **Entrar sin PIN** (Usuarios; config
   `entrar_sin_pin`), al abrir la app entra solo (`iniciar_usuario` con PIN vacío; la base lo acepta solo si `entra_sin_pin`: la config
   activada, un único usuario activo y que sea dueño; con un segundo usuario se vuelve a pedir). Después de "Cambiar de usuario" no entra
@@ -631,13 +640,101 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
   (`PANTALLAS_DE_CARGA`), ni en ningún lado con algo sin guardar, y avisa por qué. Con algo sin guardar, `beforeunload` hace
   que el navegador pregunte "¿Salir del sitio?" (botón recargar, cerrar la pestaña, "Actualizar").
 
+## Módulos por negocio (negocios.modulos)
+- La misma app se entrega según el tipo de negocio. **Lo de siempre** (mostrador: vender, caja, stock, clientes, compras…) lo tienen
+  todos; los **módulos** suman secciones y funciones solo a quien los tiene: `reparto` (recorridos, pedidos fijos, rendición de
+  repartidores: sodería, agua, gas, bebidas) y `envases` (retornables: comodato, depósito o venta). Un módulo nuevo se agrega al
+  `check` de `negocios.modulos` (migración nueva), a `MODULOS` de ajustes.js y a esta lista.
+- **Rubro** (`negocios.rubro`, el tipo de negocio como plantilla): `almacen` (kiosco, almacén: módulos `balanza`, `catalogo_general`,
+  `encargos`) o `reparto` (sodería, agua, gas, bebidas: `envases`, `reparto`). Al dar de alta un negocio queda `almacen`; para cambiarlo:
+  `select public.admin_rubro('<id>', 'reparto');` (pone sus módulos y lo que necesita de entrada: el reparto suma la forma de pago
+  "Transferencia"). Después se pueden ajustar con `admin_modulos`. Un rubro nuevo: en el `check` de `rubro`, en `modulos_de_rubro` y en
+  `RUBROS` de ajustes.js. `balanza` (Ajustes → Balanza y el código PLU en el producto), `catalogo_general` (sugerencias en Vender y
+  "Cargar productos") y `encargos` (botón Encargo en Vender) solo se esconden en la pantalla (la base no los bloquea: no hay nada que
+  proteger); completar por código de barras desde el catálogo general sigue para todos. tests/51.
+- **Panel de CarMa-Soft** (`app/admin.html` + `js/admin.js`, en `<dirección de la app>/admin.html`): lista de negocios (rubro,
+  módulos, cuentas, usuarios, ventas de 30 días, última venta), **cambiar rubro**, **prender/apagar módulos**, **suspender/habilitar**
+  (`negocios.activo`) y **alta de un negocio** (las cuentas del dueño y de la PC se crean antes en Authentication → Users).
+  Solo entran las cuentas de `plataforma_admins`, que se cargan **a mano en el editor SQL** (nunca desde la app):
+  `insert into public.plataforma_admins (cuenta) select id from auth.users where email = '…';`. Cada función `plataforma_*`
+  empieza con `requiere_plataforma()`. El panel usa su propia sesión (`storageKey` aparte): no toca la cuenta del negocio iniciada
+  en esa PC. Los cambios se ven en el negocio al abrir o recargar la app. tests/54.
+- **Los activa solo CarMa-Soft** desde el editor SQL: `select public.admin_modulos('<id del negocio>', '{reparto,envases}');` (deja
+  exactamente esos; `'{}'` los saca todos). El dueño los ve en Ajustes → Módulos, sin poder cambiarlos.
+- `datos_inicio()` trae `negocio.modulos`. Una sección del menú con `modulo: 'reparto'` (SECCIONES de app.js) solo se ve y se abre si el
+  negocio lo tiene (`seVe`). Cada función de la base de un módulo empieza con `perform public.requiere_modulo('reparto');` (corta con
+  42501 si no lo tiene); `tiene_modulo(p)` sirve para reglas y para la app. tests/45.
+- Plan del reparto, por etapas (un PR cada una): **envases** (tipos de envase, saldo por cliente, comodato/depósito/venta en Vender),
+  **clientes de reparto** (dirección, zona, días de visita, orden en el recorrido), **pedidos fijos** (abonos que generan los pedidos
+  del día), **hoja de ruta en el celular del repartidor** (entregado / no estaba, cobrar, envases, sin señal) y **rendición** (lo que
+  cobró y los envases que trajo, contra lo que salió).
+
+## Envases retornables (módulo envases: app/js/envases.js)
+- **Tipos** (`envase_tipos`, el dueño en la sección **Envases**): nombre, qué se propone si el cliente se queda con envases de más
+  (`modo`: comodato, deposito o venta) y los precios de depósito y de venta. Dar de baja no borra: los que tienen los clientes siguen.
+- **Movimientos** (`envase_movs`): en cada entrega, `entregados` (llenos que dejó) y `retirados` (vacíos que trajo), y en qué quedó la
+  diferencia: `comodato`, `deposito` (cuánto cambia lo que tiene el cliente), `vendidos`, `importe` (+ cobrado, − devuelto) y `vacios`
+  (los del negocio: suben con lo retirado). Siempre `entregados − retirados = comodato + deposito + vendidos`. Sin cliente: ajuste de
+  vacíos del negocio (`ajuste_envases`, solo dueño: mandados a llenar, compra, rotos, conteo).
+- `mover_envases(p)`: canje si son iguales; si deja de más, la forma que se pasa, o la del cliente (`clientes.modo_envase`,
+  `modo_envase_cliente`), o la del envase; si devuelve, baja primero el comodato y después el depósito (se devuelve lo pagado, en
+  promedio) y corta si devuelve más de los que tiene. La plata va a `caja` del turno (`requiere_turno`) con la forma elegida (no Fiado).
+- En la **ficha del cliente** (clientes.js → `envasesDelCliente`): saldo por envase, "Entregar / retirar envases" (los vacíos se
+  completan solos con los llenos: canje) y su forma habitual. `envases()` arma la sección: totales por tipo y quién tiene envases. tests/46.
+- **Al vender:** el producto lleva su envase (`productos.envase_tipo_id`, en el formulario del producto; `envase_producto`,
+  `productos_con_envase`). Al cobrar, si la venta tiene productos con envase, Vender pregunta (envases.js `elegirEnvasesVenta`) los
+  llenos que deja (los de los productos) y los vacíos que retira (de entrada, los mismos: canje). El depósito o la venta del envase se
+  suman a la venta como renglones Varios con `envase: true` (se cobran con la venta, también fiado); `registrar_venta(p_envases)` anota
+  los movimientos con `envases_mover` (la misma cuenta que `mover_envases`), atados a la venta, y corta si lo cobrado por envases no
+  coincide con lo que corresponde. Todo en la misma transacción y con la clave de la venta (no se anota dos veces; sin conexión también).
+  Sin cliente: solo canje o venta del envase. La devolución de un depósito en una venta sale de la caja en efectivo. tests/47.
+  **Si se anula o devuelve la venta, los envases no se corrigen solos:** se corrigen desde la ficha del cliente.
+- El reparto sigue en "Reparto" (abajo).
+
+## Reparto (módulo reparto: app/js/reparto.js)
+- **Recorridos** (`recorridos`, sección **Reparto**): nombre (zona), días de visita (`dias` 1 lunes … 7 domingo), repartidor
+  (opcional, un usuario). Arriba dice cuáles tocan hoy. Adentro, sus **clientes en orden de visita** (`recorrido_clientes.orden`;
+  `ordenar_recorrido` reemplaza la lista entera: agregar, sacar, ↑ ↓). Crear, editar y ordenar: solo el dueño. Un cliente puede
+  estar en varios recorridos.
+- **Pedido fijo** (`pedidos_fijos`, "lo de siempre"): lo que se le lleva al cliente en cada visita. Lo anota cualquiera, desde el
+  recorrido o desde la ficha del cliente (`repartoDelCliente`: en qué recorrido está, en qué lugar, y su pedido). tests/48.
+- **Hoja de ruta** (`salidas`, `salida_paradas`): "Salir" en un recorrido de hoy (`crear_salida`; si ya hay salida de ese recorrido
+  ese día, devuelve la misma) arma una parada por cliente, en orden, con su pedido fijo (`pedido`: arma la **carga**; `items`: lo que se
+  deja, arranca igual). En el celular cada parada se marca (`marcar_parada`, cualquiera, mientras la salida esté abierta; deja la
+  parada como se manda): entregado (cantidades, envases si el negocio tiene el módulo, efectivo y transferencia; el resto queda a cuenta)
+  / no estaba / no quiso / volver a pendiente. `agregar_parada`: un cliente fuera del recorrido. Pantalla con dirección (Google Maps),
+  teléfono y WhatsApp, lo que debe el cliente y los totales. **Sin señal:** la salida se guarda en el celular
+  (`kioscos.reparto.salida.<negocio>.<id>`) y cada parada marcada va a una cola (`kioscos.reparto.cola.<negocio>`, una por parada) que se
+  sube sola al volver la señal (evento online y cada 30 s); reintentar no duplica. tests/49.
+- **Pedidos ocasionales** (`pedidos_reparto`, "traeme 3 bidones el jueves"; cualquiera, desde Reparto → "+ Pedido" o la ficha del
+  cliente): cliente, recorrido (si no se dice, el único del cliente), fecha (tiene que ser un día del recorrido) o el próximo reparto,
+  productos y nota. Al salir (`crear_salida` → `pedidos_a_salida`) entran a la hoja de ruta: se suman al pedido fijo del cliente
+  (`pedido_de_parada`) o el cliente aparece como parada nueva al final; entran en la carga. Con la salida ya armada, entran en el
+  momento (si el repartidor no pasó por ese cliente). Cambiar o cancelar: mientras la parada esté pendiente (`rearmar_parada`: si el
+  cliente estaba solo por el pedido, se saca la parada). Al rendir o anular (trigger `salidas_pedidos`): entregado si la parada se
+  entregó; si no, vuelve a pendiente como "próximo reparto". La hoja de ruta muestra el pedido y su nota en la parada. tests/52.
+- **Ubicación** (`clientes.lat/lng`, `salida_paradas.marcada_lat/lng/precision`): en la hoja de ruta, "📌 Guardar ubicación" (en la puerta
+  del cliente: el GPS del celular → `ubicar_cliente`, cualquiera; null borra). Con ubicación, "🧭 Cómo llegar" va al punto exacto.
+  "🗺️ Ruta" abre Google Maps con las paradas pendientes en orden (hasta 10: el máximo de Google; coordenadas o, si no, la dirección),
+  sin librerías ni cambios de CSP. Al marcar una parada se encola sin esperar, y si el navegador da la posición (permiso del
+  repartidor; nunca de forma continua) se vuelve a mandar con `ubicacion`; en la rendición, 📍 al lado del cliente muestra dónde se
+  marcó. Sin permiso o sin GPS, todo funciona igual. tests/53.
+- **Rendición** (`rendir_salida`, solo el dueño, con su turno de caja abierto y sin paradas pendientes): las entregas del reparto **no**
+  pasan por la caja en el momento (el turno es de quien está en el local); al rendir, cada parada entregada se registra como **venta del
+  cliente** con `registrar_venta` (la `clave` de la parada: no se registra dos veces): lo que dejó al precio de la parada, **sin
+  promociones** (`p_sin_promos` con todas: se cobró lo que dice la hoja), sus envases (`p_envases`; el depósito o la venta del envase
+  como renglones, `cargos_envases_parada`), y los pagos: efectivo, "Transferencia" (tiene que estar entre las formas de pago) y el resto
+  **Fiado** (`p_forzar_limite`). Lo cobrado de más va a la cuenta del cliente (`cobrar_cliente`). Se anota el **efectivo que entregó**
+  el repartidor y la diferencia contra lo esperado. `anular_salida`: una salida sin entregas. Pantalla: "Rendir" en la hoja de ruta
+  (dueño): por cliente, mercadería que salió / entregó / vuelve, envases (llenos que dejó, vacíos que trajo) y el efectivo. tests/50.
+
 ## Factura electrónica (ARCA): entorno de pruebas
 - Se desarrolla en la rama larga `factura-electronica`; cada etapa va en su rama y su PR **hacia `factura-electronica`**
   (`gh pr create --base factura-electronica`), nunca hacia `main`. Nada se une a `main` hasta que se decida pasar a producción.
 - **Base de pruebas aparte:** proyecto "Kioscos pruebas FE" (organización "CarMa-Soft pruebas", ref `poysfeiygmujelhbckcj`).
   Secreto `SUPABASE_DB_URL_PRUEBAS` y variable `SUPABASE_REF_PRUEBAS` en GitHub Actions.
-- `pruebas.yml` usa la base de producción **solo** para los PR hacia `main`; cualquier otro destino usa la de pruebas (y
-  corta si un PR que no va a `main` trae la cadena de producción). `base.yml` y `funciones.yml` corren solo desde `main`.
+- `pruebas.yml` corre en una base temporal (ver "Pruebas"), también para los PR hacia `factura-electronica`.
+  `base.yml` y `funciones.yml` corren solo desde `main`.
 - `base-pruebas.yml` y `funciones-pruebas.yml`: al unir a `factura-electronica`, aplican las migraciones y publican las
   funciones en el proyecto de pruebas (controlan que no sea el de producción). Las funciones se publican con
   `SUPABASE_ACCESS_TOKEN_PRUEBAS`: un token limitado a ese proyecto (Edge Functions), que vence: renovarlo.

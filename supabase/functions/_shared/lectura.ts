@@ -9,7 +9,8 @@ const PRECIOS: Record<string, [number, number]> = {
 };
 export const TIPOS = new Set(['application/pdf', 'image/jpeg', 'image/png', 'image/webp']);
 export const MAX_BYTES = 9 * 1024 * 1024;   // en total, ya en base64 (las fotos se achican en el navegador)
-const ORIGENES = new Set(['https://carma-soft.github.io']);
+// la dirección de la app (github.io); comercia.ar quedó por si se vuelve a usar ese dominio
+const ORIGENES = new Set(['https://comercia.ar', 'https://carma-soft.github.io']);
 
 const nulo = (tipo: string) => ({ anyOf: [{ type: tipo }, { type: 'null' }] });
 const ESQUEMA = {
