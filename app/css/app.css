@@ -677,5 +677,3 @@ details.pagadas summary h3 { display: inline-block; }
 .rp-sin-senal { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; }
 .rp-carga summary { cursor: pointer; font-weight: 600; }
 
-/* Envases: sugerencias al crear uno */
-.env-sugeridos { display: flex; flex-wrap: wrap; gap: .4rem; }
