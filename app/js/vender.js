@@ -102,6 +102,7 @@ let venta = vacia();
 cargaSinGuardar(() => venta.items.length);
 
 export async function pantallaVender(vista, ctx) {
+  const conModulo = m => (ctx.negocio.modulos || []).includes(m);   // catálogo general y encargos: según el rubro
   // Sin internet, con la caja y las promociones de la última vez (sinconexion.js): se puede seguir cobrando
   let caja, promosHoy;
   const guardada = () => { const g = sc.cajaGuardada(); if (!g) throw new Error('Sin conexión a internet: para cobrar sin internet, Vender se tiene que haber abierto antes con internet en esta PC'); sc.marcarSinConexion(); return g; };
@@ -133,7 +134,7 @@ export async function pantallaVender(vista, ctx) {
         <div id="accesos"></div>
         <div class="v-barra">
           ${ctx.config.varios === false ? '' : `<button class="v-btn" id="varios">${ICO.mas} Varios / precio libre</button>`}
-          <button class="v-btn" id="encargo" title="Un cliente encarga algo sin pagarlo (o con seña)">📋 Encargo</button>
+          <button class="v-btn" id="encargo" ${conModulo('encargos') ? '' : 'hidden'} title="Un cliente encarga algo sin pagarlo (o con seña)">📋 Encargo</button>
           <button class="v-btn peligro" id="vaciar">${ICO.tacho} Vaciar</button>
           <button class="v-btn" id="sonido" aria-pressed="${conSonido()}" title="Sonido al agregar un producto (en esta PC)">${conSonido() ? '🔊' : '🔇'}</button>
           <span class="v-atajos"><kbd>F2</kbd> cobrar <kbd>F1</kbd> efectivo <kbd>F3</kbd> fiado <kbd>Esc</kbd> limpiar</span>
@@ -179,7 +180,7 @@ export async function pantallaVender(vista, ctx) {
     if (texto.length < 2 || /^\d{6,}$/.test(texto)) { res.hidden = true; sugeridos = []; return; }   // un código se agrega con Enter
     sugeridos = cat.buscar(texto, 12); marcado = 0;
     pintarSugeridos(texto);
-    if (texto.length >= 3) esperaGeneral = setTimeout(async () => {
+    if (texto.length >= 3 && conModulo('catalogo_general')) esperaGeneral = setTimeout(async () => {
       const n = ++pedidoGeneral;
       let r = [];
       try { r = await llamar('catalogo_general_buscar', { p_texto: texto, p_limite: 8 }); } catch { return; }

@@ -58,7 +58,7 @@ export async function pantallaProductos(vista, ctx) {
   const valorVenta = activos.reduce((s, p) => s + Math.max(0, +p.stock) * +p.precio, 0);
   const nReponer = cuenta('reponer'), nSinStock = cuenta('sin-stock');
   vista.innerHTML = `<div class="cabecera"><h2>Productos <span class="muted">(${activos.length})</span></h2>
-      <div class="acciones p-acciones"><button class="btn" id="lista-precios">🏷️ Lista de precios</button><button class="btn" id="promociones" title="3x2, 2 por $X, la 2ª al 50%…: se aplican solas en Vender">🎁 Promociones</button><button class="btn" id="aumento">Precios y márgenes</button><button class="btn" id="categorias">Categorías</button><button class="btn" id="general" title="Recorré la góndola escaneando: los que están en el catálogo general (más de 75.000) vienen con nombre, marca y contenido; los que no, los cargás ahí mismo">📦 Cargar productos</button><button class="btn" id="importar" title="Cargar o actualizar muchos productos desde una planilla de Excel o CSV">📥 Importar</button><button class="btn primario" id="nuevo">＋ Nuevo producto</button></div></div>
+      <div class="acciones p-acciones"><button class="btn" id="lista-precios">🏷️ Lista de precios</button><button class="btn" id="promociones" title="3x2, 2 por $X, la 2ª al 50%…: se aplican solas en Vender">🎁 Promociones</button><button class="btn" id="aumento">Precios y márgenes</button><button class="btn" id="categorias">Categorías</button><button class="btn" id="general" ${(ctx.negocio.modulos || []).includes('catalogo_general') ? '' : 'hidden'} title="Recorré la góndola escaneando: los que están en el catálogo general (más de 75.000) vienen con nombre, marca y contenido; los que no, los cargás ahí mismo">📦 Cargar productos</button><button class="btn" id="importar" title="Cargar o actualizar muchos productos desde una planilla de Excel o CSV">📥 Importar</button><button class="btn primario" id="nuevo">＋ Nuevo producto</button></div></div>
     <div class="c-tarjetas">
       <div class="c-tarjeta verde"><span class="c-ico">${ICO.productos}</span><div><div class="etq">Productos activos</div><div class="valor">${activos.length}</div>
         <div class="c-sub">${bajas.length ? `${bajas.length} desactivado${bajas.length === 1 ? '' : 's'}` : 'ninguno desactivado'}</div></div></div>
@@ -184,6 +184,7 @@ export async function pantallaProductos(vista, ctx) {
   $('#general').onclick = () => { enGeneral = true; ctx.recargar(); };
   pintar();
 
+  const conBalanza = (ctx.negocio.modulos || []).includes('balanza');   // el código de balanza (PLU), solo con el módulo
   function ficha(p) {
     const v = p || { por_peso: false, favorito: false, activo: true, margen: +(ctx.config.margen ?? 40) > 0 ? +(ctx.config.margen ?? 40) : null };
     const m = modal(p ? 'Editar producto' : 'Nuevo producto', `<form class="form ancho" id="f-prod">
@@ -207,14 +208,14 @@ export async function pantallaProductos(vista, ctx) {
       <div class="fila"><label class="crece">Stock<input class="input" name="stock" inputmode="decimal" value="${v.stock ?? 0}"></label>
         <label class="crece">Stock mínimo<input class="input" name="stock_min" inputmode="decimal" value="${v.stock_min ?? 0}"></label></div>
       <label class="check"><input type="checkbox" name="por_peso" ${v.por_peso ? 'checked' : ''}> Se vende por kilo</label>
-      <label id="plu-box" ${v.por_peso ? '' : 'hidden'}>Código de balanza (PLU) <span class="muted">(el que tiene en la balanza, para leer sus etiquetas)</span>
+      <label id="plu-box" ${v.por_peso && conBalanza ? '' : 'hidden'}>Código de balanza (PLU) <span class="muted">(el que tiene en la balanza, para leer sus etiquetas)</span>
         <input class="input mono" name="plu" maxlength="6" inputmode="numeric" value="${esc(v.plu || '')}"></label>
       <label class="check"><input type="checkbox" name="favorito" ${v.favorito ? 'checked' : ''}> Botón rápido en Vender <span class="muted">(para lo que no tiene código: pan, cigarrillos sueltos…)</span></label>
       <label id="envase-box" hidden>Envase retornable <span class="muted">(al venderlo se anota el canje de envases)</span><select class="input" name="envase_tipo_id"></select></label>
       ${p ? `<label class="check"><input type="checkbox" name="activo" ${v.activo !== false ? 'checked' : ''}> Activo <span class="muted">(si lo destildás no aparece para vender)</span></label>` : ''}
       <div class="fila fin">${p ? '<button type="button" class="btn peligro izq" id="eliminar">Eliminar</button>' : ''}
         <button type="button" class="btn" data-cerrar>Cancelar</button><button class="btn primario">Guardar</button></div></form>`, { ancho: true });
-    $('[name=por_peso]', m.el).onchange = ev => { $('#plu-box', m.el).hidden = !ev.target.checked; };
+    $('[name=por_peso]', m.el).onchange = ev => { $('#plu-box', m.el).hidden = !ev.target.checked || !conBalanza; };
     // Costo, margen y precio conectados: el margen calcula el precio (redondeado hacia arriba como en Ajustes → Precios),
     // el precio muestra el margen que queda, y un costo nuevo mantiene el margen y propone el precio.
     const [cCosto, cMargen, cPrecio] = ['costo', 'margen', 'precio'].map(n => $(`[name=${n}]`, m.el));
