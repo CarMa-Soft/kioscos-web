@@ -9,7 +9,8 @@ const PRECIOS: Record<string, [number, number]> = {
 };
 export const TIPOS = new Set(['application/pdf', 'image/jpeg', 'image/png', 'image/webp']);
 export const MAX_BYTES = 9 * 1024 * 1024;   // en total, ya en base64 (las fotos se achican en el navegador)
-const ORIGENES = new Set(['https://carma-soft.github.io']);
+// comercia.ar es la dirección de la app; github.io queda por la versión vieja (redirige a comercia.ar) y por las dudas
+const ORIGENES = new Set(['https://comercia.ar', 'https://carma-soft.github.io']);
 
 const nulo = (tipo: string) => ({ anyOf: [{ type: tipo }, { type: 'null' }] });
 const ESQUEMA = {
@@ -61,7 +62,7 @@ export class Falla extends Error { constructor(msg: string, public estado = 400,
 
 export function cors(origen: string | null): Record<string, string> {
   return {
-    'Access-Control-Allow-Origin': origen && ORIGENES.has(origen) ? origen : 'https://carma-soft.github.io',
+    'Access-Control-Allow-Origin': origen && ORIGENES.has(origen) ? origen : 'https://comercia.ar',
     'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info, x-usuario-kiosco',
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
     'Vary': 'Origin',
