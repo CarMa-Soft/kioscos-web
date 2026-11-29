@@ -136,6 +136,12 @@ const TEMAS = [
     <li>Pegá en la app el certificado que devuelve ARCA y tocá <b>Cargar certificado</b>.</li>
     <li>Tocá <b>Probar la conexión con ARCA</b>: muestra cada paso con ✅ o ❌.</li></ol>
     La clave privada queda guardada y cifrada en el servidor: no hay que descargarla. Por ahora funciona solo en homologación (las pruebas de ARCA).` },
+  { s: 'Factura electrónica', m: 'factura_electronica', t: 'Facturar una venta', x: `<ol><li>Al cobrar, en la ventana de confirmación elegí <b>Ticket</b> o <b>Factura</b> (<kbd>F</kbd> cambia entre las dos).</li>
+    <li>Con Factura sale a <b>consumidor final</b>. Si el cliente da su DNI o CUIT, tocá <b>Poner DNI o CUIT</b>. Desde cierto importe es obligatorio.</li>
+    <li>Elegí <b>Imprimir</b> o <b>No imprimir</b>, como siempre.</li></ol>
+    La venta se cobra igual aunque ARCA no responda: sale el ticket y la factura queda <b>pendiente</b>. Se vuelve a intentar sola mientras la app está abierta en Vender o después de haber entrado ahí.` },
+  { s: 'Factura electrónica', m: 'factura_electronica', t: 'Facturar después, reintentar o reimprimir', x: 'Abrí la venta en <b>Caja</b>: si no tiene factura, está <b>Facturar</b>; si quedó pendiente, <b>Reintentar</b>; si ARCA la rechazó, dice por qué y se puede <b>corregir y volver a pedir</b>; si ya salió, <b>Imprimir factura</b>. La factura lleva la fecha del día en que se emite y, si hubo devoluciones, sale por lo que quedó. Una factura emitida no se borra.' },
+  { s: 'Factura electrónica', m: 'factura_electronica', a: true, t: 'Qué viene marcado al cobrar: ticket o factura', x: 'En <b>Ajustes → Factura electrónica → Configurar</b>, en <b>Al cobrar, viene marcado</b>: Ticket, Factura o según la forma de pago. El cajero puede cambiarlo en cada venta. El <b>punto de venta</b> tiene que usarse solo con esta app.' },
   { s: 'Factura electrónica', m: 'factura_electronica', a: true, t: 'Renovar el certificado de ARCA', x: 'El certificado vence: la fecha está en <b>Ajustes → Factura electrónica → Configurar</b>, y ahí avisa cuando faltan menos de 30 días. Generá un pedido nuevo, subilo a ARCA y cargá el certificado que devuelve: el anterior sigue en uso hasta ese momento.' },
 ];
 

@@ -1,0 +1,268 @@
+// Factura electrónica en Vender y en el detalle de la venta (módulo factura_electronica, activada por el dueño).
+// - Nunca frena el cobro: la venta se registra como siempre y la factura se pide después.
+// - Lo elegido al cobrar se anota en esta PC con la clave de la venta (localStorage), hasta que la base tiene el pedido: si se
+//   corta internet o la venta se hizo sin conexión, se pide cuando se pueda. La base no factura dos veces la misma venta.
+// - Mientras la app está abierta, cada minuto se vuelve a intentar lo que quedó pendiente (la emisión la hace la función "arca").
+import { llamar, funcion } from './base.js';
+import { $, $$, esc, plata, aviso, correr, modal } from './ui.js';
+import { imprimir, ticketVenta } from './impresion.js';
+import { CONDICION_RECEPTOR, imprimirFactura, numeroFactura } from './impresion_fe.js';
+
+const MODULO = 'factura_electronica';
+const REINTENTO_MS = 60 * 1000, IMPRESION_MS = 15 * 1000, VENCE_MS = 8 * 86400 * 1000;
+let ctxActual = null, estado = null, reloj = null, trabajando = null, avisados = new Set();
+
+const tieneModulo = ctx => (ctx.negocio.modulos || []).includes(MODULO);
+const claveEstado = ctx => `kioscos.fe.${ctx.negocio.id}`;
+const claveCola = ctx => `kioscos.fe-cola.${ctx.negocio.id}`;
+const leer = (clave, nada) => { try { return JSON.parse(localStorage.getItem(clave)) ?? nada; } catch { return nada; } };
+const escribir = (clave, v) => { try { localStorage.setItem(clave, JSON.stringify(v)); return true; } catch { return false; } };
+
+// ---------- Al entrar ----------
+async function cargarEstado(ctx) {
+  if (ctxActual?.negocio.id !== ctx.negocio.id) { estado = leer(claveEstado(ctx), null); avisados = new Set(); }
+  ctxActual = ctx;
+  try { estado = await llamar('fe_estado'); escribir(claveEstado(ctx), estado); } catch { /* sin conexión: lo último que se supo */ }
+}
+const activa = ctx => tieneModulo(ctx) && !!estado?.activa;
+
+// Vender la llama al entrar. No espera nada: sin el módulo no hace nada.
+export function preparar(ctx) {
+  if (!tieneModulo(ctx)) return;
+  cargarEstado(ctx).then(() => trabajar());
+  reloj ??= setInterval(() => trabajar(), REINTENTO_MS);
+}
+
+// ---------- Elegir al cobrar ----------
+const digitos = s => String(s ?? '').replace(/\D/g, '');
+function cuitValido(c) {
+  if (!/^\d{11}$/.test(c)) return false;
+  const s = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2].reduce((t, p, k) => t + p * c[k], 0), r = 11 - s % 11;
+  return (r === 11 ? 0 : r === 10 ? 9 : r) === +c[10];
+}
+// Los datos del receptor: consumidor final, o DNI / CUIT. datos: lo que se muestra de entrada; obligatorio: hay que identificarlo.
+function receptor(caja, { datos = null, obligatorio = false, conCliente = false }) {
+  let abierto = obligatorio || !!datos, tocado = false;
+  let d = { doc_tipo: 96, doc_nro: '', condicion_iva: 5, nombre: '', domicilio: '', guardar: conCliente, ...datos };
+  const leerForm = () => {
+    if (!$('[data-fe=nro]', caja)) return;
+    const v = k => $(`[data-fe=${k}]`, caja)?.value.trim() ?? '';
+    d = { ...d, doc_tipo: +v('tipo'), doc_nro: digitos(v('nro')), nombre: v('nombre'), domicilio: v('domicilio'),
+      condicion_iva: +v('tipo') === 96 ? 5 : +(v('condicion') || 1), guardar: conCliente && !!$('[data-fe=guardar]', caja)?.checked };
+  };
+  function pintar() {
+    if (!abierto) {
+      caja.innerHTML = '<p class="muted">A consumidor final · <button type="button" class="link" data-fe="abrir">Poner DNI o CUIT</button></p>';
+      $('[data-fe=abrir]', caja).onclick = () => { abierto = tocado = true; pintar(); $('[data-fe=nro]', caja).focus(); };
+      return;
+    }
+    caja.innerHTML = `<div class="form">${obligatorio ? '<p class="aviso-chico">Por el importe hay que identificar al cliente.</p>' : ''}
+      <div class="fila"><label>Documento<select class="input" data-fe="tipo"><option value="96" ${d.doc_tipo === 96 ? 'selected' : ''}>DNI</option><option value="80" ${d.doc_tipo === 80 ? 'selected' : ''}>CUIT</option></select></label>
+        <label class="crece">Número<input class="input" data-fe="nro" inputmode="numeric" maxlength="13" autocomplete="off" value="${esc(d.doc_nro)}"></label>
+        ${d.doc_tipo === 80 ? `<label class="crece">Condición frente al IVA<select class="input" data-fe="condicion">${Object.entries(CONDICION_RECEPTOR).map(([k, t]) => `<option value="${k}" ${+k === +d.condicion_iva ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>` : ''}</div>
+      <div class="fila"><label class="crece">Nombre o razón social<input class="input" data-fe="nombre" maxlength="120" autocomplete="off" value="${esc(d.nombre)}"></label>
+        <label class="crece">Domicilio<input class="input" data-fe="domicilio" maxlength="120" autocomplete="off" value="${esc(d.domicilio)}"></label></div>
+      ${conCliente ? `<label class="check"><input type="checkbox" data-fe="guardar" ${d.guardar ? 'checked' : ''}> Guardar estos datos en el cliente</label>` : ''}
+      ${obligatorio ? '' : '<button type="button" class="link" data-fe="cerrar">Dejarla a consumidor final</button>'}</div>`;
+    $('[data-fe=tipo]', caja).onchange = () => { leerForm(); d.condicion_iva = d.doc_tipo === 80 ? 1 : 5; pintar(); $('[data-fe=nro]', caja).focus(); };
+    $$('input', caja).forEach(i => i.addEventListener('input', () => { tocado = true; }));
+    if ($('[data-fe=cerrar]', caja)) $('[data-fe=cerrar]', caja).onclick = () => { abierto = false; tocado = true; pintar(); };
+  }
+  pintar();
+  return {
+    // los datos guardados del cliente llegan después: solo si todavía no se tocó nada
+    poner(x) { if (!x || tocado) return; d = { ...d, ...x, doc_tipo: +x.doc_tipo, condicion_iva: +x.condicion_iva }; abierto = true; pintar(); },
+    problema() {
+      if (!abierto) return '';
+      leerForm();
+      if (d.doc_tipo === 96 && !/^\d{7,8}$/.test(d.doc_nro)) return 'El DNI tiene que tener 7 u 8 números';
+      if (d.doc_tipo === 80 && !cuitValido(d.doc_nro)) return 'El CUIT no es válido: revisalo';
+      return '';
+    },
+    foco() { $('[data-fe=nro]', caja)?.focus(); },
+    datos() { if (!abierto) return { doc_tipo: 99 }; leerForm(); return { ...d }; },
+  };
+}
+
+// El bloque de la ventana de cobro. null si la factura está apagada: la ventana queda como siempre.
+// Sin campos de entrada, para no sacarle el foco al botón de la ventana.
+export function enCobro(ctx, { total, pagos, cliente }) {
+  if (!activa(ctx) || !(total > 0)) return null;
+  let factura = estado.modo === 'factura' || (estado.modo === 'forma' && pagos.some(p => p.base > 0 && estado.formas_factura.includes(p.forma)));
+  let caja, rec = null;
+  const pintar = () => {
+    $$('[data-fe-elegir]', caja).forEach(b => { b.classList.toggle('primario', (b.dataset.feElegir === '1') === factura); b.setAttribute('aria-pressed', String((b.dataset.feElegir === '1') === factura)); });
+    $('#fe-receptor', caja).hidden = !factura;
+  };
+  return {
+    html: `<div id="fe-cobro"><div class="fila"><span>Comprobante</span><button type="button" class="btn chico" data-fe-elegir="0">Ticket</button>
+      <button type="button" class="btn chico" data-fe-elegir="1">Factura ${esc(estado.letra)} <kbd>F</kbd></button></div><div id="fe-receptor" hidden></div></div>`,
+    activar(el) {
+      caja = $('#fe-cobro', el);
+      rec = receptor($('#fe-receptor', caja), { obligatorio: total >= +estado.tope, conCliente: !!cliente });
+      $$('[data-fe-elegir]', caja).forEach(b => { b.onclick = () => { factura = b.dataset.feElegir === '1'; pintar(); b.blur(); }; });
+      pintar();
+      if (cliente) llamar('fe_cliente', { p_cliente_id: cliente.id }).then(x => rec.poner(x)).catch(() => {});
+      // el foco queda donde siempre (el botón de la ventana), salvo que haya que cargar el documento
+      setTimeout(() => { if (factura && total >= +estado.tope) rec.foco(); else $('.fila.fin .primario', el)?.focus(); }, 40);
+    },
+    // true = la tecla ya se usó acá (escribir en un campo, o F para cambiar)
+    tecla(e) {
+      if (e.ctrlKey || e.altKey || e.metaKey) return false;
+      if (caja?.contains(e.target) && /^(INPUT|SELECT)$/.test(e.target.tagName)) return !['Enter', 'Escape', 'F2'].includes(e.key);
+      if (e.key.toLowerCase() !== 'f') return false;
+      e.preventDefault(); e.stopPropagation();
+      factura = !factura; pintar();
+      return true;
+    },
+    listo() {
+      const p = factura ? rec.problema() : '';
+      if (p) { aviso(p); rec.foco(); }
+      return !p;
+    },
+    pedido: () => factura ? rec.datos() : null,
+  };
+}
+
+// ---------- Anotar y pedir ----------
+// pedido null: en ese cobro se eligió Ticket (por si antes, con la misma venta, se había elegido Factura)
+export function anotar(ctx, clave, pedido) {
+  if (!tieneModulo(ctx)) return;
+  const cola = leer(claveCola(ctx), []).filter(x => x.clave !== clave);
+  if (pedido) cola.push({ clave, pedido, desde: Date.now() });
+  else if (!leer(claveCola(ctx), []).some(x => x.clave === clave)) return;
+  if (!escribir(claveCola(ctx), cola) && pedido) aviso('No se pudo anotar la factura en esta PC: si se corta internet, pedila después desde la venta');
+}
+const quitar = (ctx, clave) => escribir(claveCola(ctx), leer(claveCola(ctx), []).filter(x => x.clave !== clave));
+
+const pedidosEnCurso = new Map();
+// Pide y emite lo anotado. Devuelve la factura, o null si todavía no se puede (la venta no subió).
+function pedirAnotada(ctx, x) {
+  if (!pedidosEnCurso.has(x.clave)) {
+    pedidosEnCurso.set(x.clave, (async () => {
+      let c;
+      try { c = await llamar('fe_pedir', { p_clave: x.clave, p: x.pedido }); } catch (e) {
+        // datos que no sirven o venta anulada: no se arregla solo. Lo demás (internet, sesión, apagada) se reintenta.
+        if (e.codigo === '22023' || /anulada|No queda nada|identificar al cliente/.test(e.message)) quitar(ctx, x.clave);
+        throw e;
+      }
+      if (c.estado === 'sin_venta') return null;
+      quitar(ctx, x.clave);
+      return emitir(c);
+    })().finally(() => pedidosEnCurso.delete(x.clave)));
+  }
+  return pedidosEnCurso.get(x.clave);
+}
+async function emitir(c) {
+  if (c.estado !== 'pendiente' && c.estado !== 'enviando') return c;
+  return await funcion('arca', { accion: 'emitir', id: c.id });
+}
+const titulo = c => `Factura ${c.letra} ${numeroFactura(c)}`;
+
+// Después de cobrar. No se espera: Vender sigue. Si el CAE llega enseguida se imprime la factura; si no, el ticket.
+export async function facturar(ctx, clave, venta, imprimirYa) {
+  const x = leer(claveCola(ctx), []).find(y => y.clave === clave);
+  const ticket = () => { if (imprimirYa) imprimir(ticketVenta(venta, ctx.config)); };
+  if (!x) return ticket();
+  aviso('Pidiendo la factura a ARCA…', 'info');
+  const p = pedirAnotada(ctx, x);
+  const c = await Promise.race([p.catch(e => ({ falla: e })), new Promise(r => setTimeout(() => r({ tarda: true }), IMPRESION_MS))]);
+  if (c?.tarda) {
+    ticket();
+    aviso(`ARCA está tardando: la factura de la venta #${venta.numero} queda pendiente`, 'info');
+    p.then(y => { if (y?.estado === 'autorizado') aviso(`Salió la ${titulo(y)}: imprimila desde la venta #${venta.numero} en Caja`, 'ok'); }).catch(() => {});
+    return;
+  }
+  if (c?.estado === 'autorizado') {
+    aviso(titulo(c), 'ok');
+    if (imprimirYa) await imprimirFactura(c, ctx.config).catch(() => { ticket(); aviso(`${titulo(c)}: no se pudo armar el QR para imprimirla. Imprimila después desde la venta #${venta.numero}`); });
+    return;
+  }
+  ticket();
+  if (c?.estado === 'rechazado') aviso(`ARCA rechazó la factura de la venta #${venta.numero}: ${c.error}`);
+  else if (c?.falla) aviso(`La venta #${venta.numero} se cobró, pero la factura no salió: ${c.falla.message}`);
+  else aviso(`La factura de la venta #${venta.numero} queda pendiente${c?.error ? `: ${c.error}` : ''}`, 'info');
+}
+
+// ---------- Reintentos ----------
+// Lo anotado en esta PC y lo que quedó pendiente en la base. De a uno, sin molestar: solo avisa lo rechazado (una vez).
+function trabajar() {
+  trabajando ??= (async () => {
+    const ctx = ctxActual;
+    if (!ctx || !activa(ctx)) return;
+    for (const x of leer(claveCola(ctx), [])) {
+      if (Date.now() - x.desde > VENCE_MS) { quitar(ctx, x.clave); continue; }
+      try { await pedirAnotada(ctx, x); } catch (e) { if (e.codigo === 'red' || e.codigo === 'sesion') return; }
+    }
+    const lista = await llamar('fe_pendientes');
+    for (const c of lista) {
+      if (c.estado !== 'rechazado') { await emitir(c); continue; }
+      if (!avisados.has(c.id)) { avisados.add(c.id); aviso(`ARCA rechazó la factura de la venta #${c.venta_numero}: ${c.error}. Corregila desde la venta, en Caja.`); }
+    }
+  })().catch(() => {}).finally(() => { trabajando = null; });
+  return trabajando;
+}
+
+// ---------- Detalle de la venta (Caja) ----------
+export function enVenta(v, ctx, el) {
+  if (!el || !tieneModulo(ctx)) return;
+  const admin = () => ctx.yo.rol === 'admin';
+  async function pintar(c) {
+    const puede = activa(ctx) && !v.anulada && +v.total - +v.devuelto > 0.004;
+    if (!c) {
+      el.innerHTML = puede ? `<p>Sin factura · <button type="button" class="btn chico" id="fe-hacer">Facturar</button></p>` : '';
+    } else if (c.estado === 'autorizado') {
+      el.innerHTML = `<p><b>${esc(titulo(c))}</b> por ${plata(c.importe)} · CAE ${esc(c.cae)} <button type="button" class="btn chico" id="fe-imprimir">Imprimir factura</button></p>
+        ${c.observaciones && admin() ? `<p class="muted chico">ARCA: ${esc(c.observaciones)}</p>` : ''}
+        ${v.anulada || +v.devuelto ? '<p class="aviso-chico">La venta tuvo una anulación o devolución: la nota de crédito todavía no se emite desde la app.</p>' : ''}`;
+    } else if (c.estado === 'rechazado') {
+      el.innerHTML = `<p class="mal">ARCA rechazó la factura: ${esc(c.error)} ${puede ? '<button type="button" class="btn chico" id="fe-hacer">Corregir y volver a pedir</button>' : ''}</p>`;
+    } else {
+      el.innerHTML = `<p>Factura pendiente${c.error ? ` <span class="muted chico">(${esc(c.error)})</span>` : ''} · <button type="button" class="btn chico" id="fe-reintentar">Reintentar</button></p>`;
+    }
+    if ($('#fe-imprimir', el)) $('#fe-imprimir', el).onclick = () => correr(() => imprimirFactura(c, ctx.config));
+    if ($('#fe-hacer', el)) $('#fe-hacer', el).onclick = () => pedirDesdeVenta(v, ctx, c, n => pintar(n));
+    if ($('#fe-reintentar', el)) $('#fe-reintentar', el).onclick = e => {
+      e.currentTarget.disabled = true;
+      correr(async () => {
+        const n = await emitir(c).catch(async err => { aviso(err.message); return await llamar('fe_de_venta', { p_venta_id: v.id }); });
+        if (n?.estado === 'autorizado') aviso(titulo(n), 'ok');
+        await pintar(n);
+      });
+    };
+  }
+  (async () => {
+    if (ctxActual?.negocio.id !== ctx.negocio.id || !estado) await cargarEstado(ctx);
+    await pintar(await llamar('fe_de_venta', { p_venta_id: v.id }));
+  })().catch(() => { /* sin conexión: el detalle de la venta queda como siempre */ });
+}
+
+function pedirDesdeVenta(v, ctx, anterior, alTerminar) {
+  const importe = +v.total - +v.devuelto;
+  const m = modal(`Facturar la venta #${v.numero}`, `<form id="fe-form"><p>Factura ${esc(estado.letra)} por <b>${plata(importe)}</b>, con fecha de hoy.</p><div id="fe-receptor-venta"></div>
+    <div class="fila fin"><button type="button" class="btn" data-cerrar>Cancelar</button><button class="btn primario">Pedir la factura</button></div></form>`);
+  const datos = anterior && +anterior.doc_tipo !== 99 ? { doc_tipo: +anterior.doc_tipo, doc_nro: anterior.doc_nro, condicion_iva: +anterior.condicion_iva, nombre: anterior.receptor, domicilio: anterior.domicilio } : null;
+  const rec = receptor($('#fe-receptor-venta', m.el), { datos, obligatorio: importe >= +estado.tope, conCliente: !!v.cliente });
+  if (v.cliente && !datos) llamar('fe_cliente', { p_cliente_id: v.cliente.id }).then(x => rec.poner(x)).catch(() => {});
+  let pidiendo = false;
+  $('#fe-form', m.el).onsubmit = e => {
+    e.preventDefault();
+    const p = rec.problema();
+    if (p) { aviso(p); return rec.foco(); }
+    if (pidiendo) return;
+    pidiendo = true;
+    const boton = $('button.primario', e.target);
+    boton.disabled = true;
+    correr(async () => {
+      try {
+        let c = await llamar('fe_pedir_venta', { p_venta_id: v.id, p: rec.datos() });
+        m.cerrar();
+        aviso('Pidiendo la factura a ARCA…', 'info');
+        c = await emitir(c).catch(err => { aviso(err.message); return c; });
+        if (c.estado === 'autorizado') aviso(titulo(c), 'ok');
+        else if (c.estado === 'rechazado') aviso(`ARCA la rechazó: ${c.error}`);
+        alTerminar(c);
+      } finally { pidiendo = false; boton.disabled = false; }
+    });
+  };
+}

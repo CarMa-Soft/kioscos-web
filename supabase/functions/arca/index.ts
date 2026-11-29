@@ -1,11 +1,13 @@
-// Función de Supabase "arca": factura electrónica. Etapa 1: pedido de certificado, carga del certificado y prueba de conexión.
+// Función de Supabase "arca": factura electrónica. Pedido y carga del certificado, prueba de conexión (dueño) y emitir la factura de
+// una venta (cualquier usuario, con fe_permiso_emitir).
 // - Quién puede: lo decide la base con fe_permiso(), llamada como el usuario (su sesión y su PIN). Solo el dueño de un negocio
 //   con el módulo factura_electronica.
 // - Secretos (Supabase → Edge Functions → Secrets): ARCA_CLAVE_MAESTRA (32 bytes en Base64; cifra las claves privadas y los
 //   tickets) y, solo en el proyecto de pruebas, ORIGENES_EXTRA (http://localhost:5181).
 // - Solo homologación (ver ../_shared/arca/soap.ts). Las claves, los tickets y los certificados nunca se escriben en los registros.
 import { cifrar, descifrar, firmarCms, generarClave, generarCsr, revisarCertificado } from '../_shared/arca/cripto.ts';
-import { armarTra, type Auth, FallaArca, feCondicionesIva, feDummy, fePuntosVenta, feUltimo, loginCms } from '../_shared/arca/soap.ts';
+import { armarTra, type Auth, FallaArca, feCondicionesIva, feConsultar, feDummy, fePuntosVenta, feSolicitar, feUltimo, loginCms } from '../_shared/arca/soap.ts';
+import { emitir, type Toma } from '../_shared/arca/emitir.ts';
 
 class Falla extends Error {
   estado: number; hint: string;
@@ -87,6 +89,16 @@ async function cargarCertificado(p: Permiso, d: Json) {
   return { vence: x.vence };
 }
 
+// Emite (o termina de emitir) un comprobante. Devuelve cómo quedó.
+function emitirComprobante(neg: string, id: number) {
+  return emitir<Json>(id, {
+    tomar: i => servicio<Toma>('fe_srv_tomar', { p_neg: neg, p_id: i }),
+    numero: (i, toma, numero, fecha) => servicio('fe_srv_numero', { p_neg: neg, p_id: i, p_toma: toma, p_numero: numero, p_fecha: fecha }),
+    resultado: (i, toma, estado, datos) => servicio<Json>('fe_srv_resultado', { p_neg: neg, p_id: i, p_toma: toma, p_estado: estado, p: datos }),
+    comprobante: i => servicio<Json>('fe_srv_comprobante', { p_neg: neg, p_id: i }),
+  }, { ingresar: cuit => ingresar(neg, cuit), ultimo: feUltimo, consultar: feConsultar, solicitar: feSolicitar });
+}
+
 // Prueba la conexión paso a paso; devuelve hasta dónde llegó, para mostrarlo en la pantalla
 async function probar(p: Permiso) {
   const pasos: { paso: string; ok: boolean; detalle: string }[] = [];
@@ -121,8 +133,13 @@ Deno.serve(async req => {
       'x-usuario-kiosco': req.headers.get('x-usuario-kiosco') || '',
     };
     if (!comoUsuario.Authorization) throw new Falla('Falta iniciar sesión', 401);
-    const permiso = await rpc<Permiso>('fe_permiso', {}, comoUsuario);
     const d: Json = await req.json().catch(() => ({}));
+    if (d?.accion === 'emitir') {
+      const { negocio_id } = await rpc<{ negocio_id: string }>('fe_permiso_emitir', {}, comoUsuario);
+      if (!Number.isSafeInteger(d.id)) throw new Falla('Falta qué comprobante emitir');
+      return responder(await emitirComprobante(negocio_id, d.id as number));
+    }
+    const permiso = await rpc<Permiso>('fe_permiso', {}, comoUsuario);
     if (d?.accion === 'generar_pedido') return responder(await generarPedido(permiso, d));
     if (d?.accion === 'cargar_certificado') return responder(await cargarCertificado(permiso, d));
     if (d?.accion === 'probar') return responder(await probar(permiso));

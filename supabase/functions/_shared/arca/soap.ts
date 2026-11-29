@@ -89,3 +89,39 @@ export async function feUltimo(a: Auth, puntoVenta: number, tipo: number, pedir:
   if (!/^\d+$/.test(n)) throw new FallaArca('ARCA no informó el último número autorizado', 'respuesta');
   return +n;
 }
+
+// ---------- Pedir el CAE (Factura C, un comprobante por pedido) ----------
+export interface PedidoCae {
+  punto_venta: number; tipo: number; numero: number; fecha: string;   // fecha: AAAA-MM-DD
+  importe: number; doc_tipo: number; doc_nro: string; condicion_iva: number;
+}
+export interface RespuestaCae { resultado: string; cae: string; vence: string; observaciones: string; errores: { codigo: string; mensaje: string }[] }
+const imp = (n: number) => n.toFixed(2);
+export function armarPedido(p: PedidoCae): string {
+  if (p.tipo !== 11) throw new Error('Tipo de comprobante sin programar');
+  return `<ar:FeCAEReq><ar:FeCabReq><ar:CantReg>1</ar:CantReg><ar:PtoVta>${p.punto_venta}</ar:PtoVta><ar:CbteTipo>${p.tipo}</ar:CbteTipo></ar:FeCabReq>`
+    + `<ar:FeDetReq><ar:FECAEDetRequest><ar:Concepto>1</ar:Concepto><ar:DocTipo>${p.doc_tipo}</ar:DocTipo><ar:DocNro>${escXml(p.doc_nro)}</ar:DocNro>`
+    + `<ar:CbteDesde>${p.numero}</ar:CbteDesde><ar:CbteHasta>${p.numero}</ar:CbteHasta><ar:CbteFch>${p.fecha.replace(/-/g, '')}</ar:CbteFch>`
+    // Factura C: el neto es el total, sin IVA ni lista de alícuotas
+    + `<ar:ImpTotal>${imp(p.importe)}</ar:ImpTotal><ar:ImpTotConc>0.00</ar:ImpTotConc><ar:ImpNeto>${imp(p.importe)}</ar:ImpNeto><ar:ImpOpEx>0.00</ar:ImpOpEx>`
+    + `<ar:ImpTrib>0.00</ar:ImpTrib><ar:ImpIVA>0.00</ar:ImpIVA><ar:MonId>PES</ar:MonId><ar:MonCotiz>1</ar:MonCotiz>`
+    + `<ar:CondicionIVAReceptorId>${p.condicion_iva}</ar:CondicionIVAReceptorId></ar:FECAEDetRequest></ar:FeDetReq></ar:FeCAEReq>`;
+}
+const notas = (xml: string) => etiquetas(etiqueta(xml, 'Observaciones'), 'Obs').map(o => ({ codigo: texto(o, 'Code'), mensaje: texto(o, 'Msg') }));
+export async function feSolicitar(a: Auth, p: PedidoCae, pedir: Pedir = fetch): Promise<RespuestaCae> {
+  const x = await wsfe('FECAESolicitar', auth(a) + armarPedido(p), pedir), d = etiqueta(x, 'FECAEDetResponse'), obs = notas(d);
+  const resultado = texto(d, 'Resultado') || texto(etiqueta(x, 'FeCabResp'), 'Resultado'), aprobado = resultado === 'A';
+  return { resultado, cae: texto(d, 'CAE'), vence: texto(d, 'CAEFchVto'),
+    observaciones: aprobado ? obs.map(o => `${o.mensaje} (${o.codigo})`).join('. ') : '', errores: aprobado ? [] : [...errores(x), ...obs] };
+}
+export interface Consultado { resultado: string; cae: string; vence: string; importe: number; doc_tipo: number; doc_nro: string; fecha: string }
+// 602 = ARCA no tiene ese comprobante
+export async function feConsultar(a: Auth, puntoVenta: number, tipo: number, numero: number, pedir: Pedir = fetch): Promise<Consultado | null> {
+  const x = sinErrores(await wsfe('FECompConsultar', `${auth(a)}<ar:FeCompConsReq><ar:CbteTipo>${tipo}</ar:CbteTipo><ar:CbteNro>${numero}</ar:CbteNro>`
+    + `<ar:PtoVta>${puntoVenta}</ar:PtoVta></ar:FeCompConsReq>`, pedir), ['602']);
+  if (errores(x).some(e => e.codigo === '602')) return null;
+  const r = etiqueta(x, 'ResultGet'), f = texto(r, 'CbteFch');
+  if (!/^\d{8}$/.test(f)) throw new FallaArca('ARCA respondió algo que no se pudo entender al consultar el comprobante', 'respuesta');
+  return { resultado: texto(r, 'Resultado'), cae: texto(r, 'CodAutorizacion'), vence: texto(r, 'FchVto'), importe: +texto(r, 'ImpTotal'),
+    doc_tipo: +texto(r, 'DocTipo'), doc_nro: String(Number(texto(r, 'DocNro'))), fecha: `${f.slice(0, 4)}-${f.slice(4, 6)}-${f.slice(6)}` };
+}
