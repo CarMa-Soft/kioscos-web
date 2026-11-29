@@ -233,6 +233,14 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
   `estado_caja()` los devuelve (`formas_pago`, `recargos`, `tope_descuento`).
 
 ## Clientes y fiado (etapa 4a)
+- **Ficha del cliente** (`formCliente` de clientes.js, en dos columnas como en GScom): nombre o razón social, DNI o CUIT, teléfono
+  (WhatsApp), email, dirección, localidad, condición frente al IVA, fiado, plazo y notas. **Es el único lugar de los datos fiscales**
+  del cliente, con los **códigos de ARCA** (los de la factura electrónica): `doc_tipo` 96 DNI / 80 CUIT (sale del largo; el CUIT se
+  controla con su verificador, `es_cuit`), `documento` (solo números), `condicion_iva` 5 consumidor final (de entrada), 6 monotributo,
+  1 responsable inscripto, 4 exento, 13, 15, 16 (`IVA` en clientes.js); distinta de 5 pide CUIT. La factura los toma con
+  `cliente_fiscal(id)` → `{ doc_tipo, doc_nro, condicion_iva, nombre, domicilio }` (la forma de `fe_cliente`; domicilio = dirección y localidad). `guardar_cliente` actualiza los datos nuevos solo si vienen (otras
+  pantallas guardan el cliente sin ellos). Elegir un cliente en Reparto (`elegirCliente`: recorrido, pedidos, hoja de ruta) tiene
+  **+ Nuevo cliente**: lo da de alta ahí mismo (con lo buscado como nombre o teléfono) y queda elegido. tests/55.
 - Cuenta del cliente en `cc`: monto > 0 suma deuda (`cargo` por compra fiada, `ajuste`), < 0 la baja (`pago`, `ajuste`).
   Saldo = suma (positivo = debe). `Fiado` es una forma de pago más en `registrar_venta` (con `p_cliente_id`): va a la
   cuenta, no a la caja. Si el cliente tiene límite y lo pasaría, la base corta con `hint = 'limite'` y no registra nada;
