@@ -719,6 +719,12 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
   sin librerías ni cambios de CSP. Al marcar una parada se encola sin esperar, y si el navegador da la posición (permiso del
   repartidor; nunca de forma continua) se vuelve a mandar con `ubicacion`; en la rendición, 📍 al lado del cliente muestra dónde se
   marcó. Sin permiso o sin GPS, todo funciona igual. tests/53.
+- **Envío rápido** (`crear_envio`, Reparto → "🚚 Envío rápido"): una salida **sin recorrido** (`recorrido_id` null; varias por día) para
+  llevar algo ya: repartidor, cliente y lo que lleva (se anota como un pedido de ese envío) y los pedidos pendientes que se tilden (los
+  del cliente vienen tildados; los "para el primero que salga" se sugieren). Después es una salida como cualquiera (marcar, + Cliente,
+  rendir). **"Para el primero que salga"**: pedido sin recorrido ni fecha (`guardar_pedido_reparto` con `primero: true`); entra solo
+  en la próxima salida de recorrido que se arme (`pedidos_a_salida`), o en un envío si se lo elige; si no se entregó, vuelve a pendiente.
+  tests/56.
 - **Rendición** (`rendir_salida`, solo el dueño, con su turno de caja abierto y sin paradas pendientes): las entregas del reparto **no**
   pasan por la caja en el momento (el turno es de quien está en el local); al rendir, cada parada entregada se registra como **venta del
   cliente** con `registrar_venta` (la `clave` de la parada: no se registra dos veces): lo que dejó al precio de la parada, **sin
