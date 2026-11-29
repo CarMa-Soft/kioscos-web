@@ -41,14 +41,21 @@ export async function pantallaEnvases(vista, ctx) {
       ${d.clientes.map(x => `<tr><td>${esc(x.cliente)}</td><td>${esc(x.tipo)}</td><td class="num">${x.comodato || ''}</td><td class="num">${x.deposito || ''}</td></tr>`).join('')}</tbody>`
       : '<tbody><tr><td class="muted vacio">Ningún cliente tiene envases.</td></tr></tbody>'}</table></div>`;
   if (!admin) return;
-  $('#nuevo').onclick = () => formTipo(null, ctx.recargar);
+  $('#nuevo').onclick = () => formTipo(null, ctx.recargar, d.tipos.map(t => t.nombre));
   $$('[data-editar]', vista).forEach(b => b.onclick = () => formTipo(d.tipos.find(t => t.id === +b.dataset.editar), ctx.recargar));
   $$('[data-vacios]', vista).forEach(b => b.onclick = () => ajusteVacios(d.tipos.find(t => t.id === +b.dataset.vacios), ctx.recargar));
 }
 
-function formTipo(t, despues) {
+// Los envases más comunes, para elegir con un toque al crear uno (o se escribe otro nombre)
+const SUGERIDOS = ['Bidón 20 L', 'Bidón 12 L', 'Bidón 10 L', 'Sifón 1,5 L', 'Sifón 2 L', 'Garrafa 10 kg', 'Garrafa 15 kg', 'Tubo de gas 45 kg',
+  'Cajón de cerveza (12 × 1 L)', 'Cajón de gaseosa (vidrio)', 'Botella de vidrio 1 L', 'Damajuana 5 L'];
+
+function formTipo(t, despues, existentes = []) {
+  const ya = new Set(existentes.map(n => n.trim().toLowerCase()));
+  const sugeridos = t ? [] : SUGERIDOS.filter(n => !ya.has(n.toLowerCase()));
   const m = modal(t ? `Editar ${t.nombre}` : 'Nuevo envase', `<form class="form" id="f-env">
-    <label>Nombre<input class="input" name="nombre" maxlength="60" required autofocus value="${esc(t?.nombre || '')}" placeholder="Bidón 20 L"></label>
+    ${sugeridos.length ? `<div class="env-sugeridos">${sugeridos.map(n => `<button type="button" class="chip" data-nombre="${esc(n)}">${esc(n)}</button>`).join('')}</div>` : ''}
+    <label>Nombre${sugeridos.length ? ' <span class="muted">(tocá uno de arriba o escribí otro)</span>' : ''}<input class="input" name="nombre" maxlength="60" required autofocus value="${esc(t?.nombre || '')}" placeholder="Bidón 20 L"></label>
     <label>Si el cliente se queda con envases de más<select class="input" name="modo">
       ${Object.entries(MODOS).map(([v, x]) => `<option value="${v}" ${(t?.modo || 'comodato') === v ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
     <p class="muted chico">Es lo que se propone; al entregar se puede cambiar, y cada cliente puede tener su forma habitual.</p>
@@ -56,6 +63,12 @@ function formTipo(t, despues) {
       <label class="crece">Precio de venta del envase<input class="input" name="precio_venta" inputmode="decimal" value="${+t?.precio_venta || ''}"></label></div>
     ${t ? '<label class="check"><input type="checkbox" name="baja"> Dar de baja (no se entrega más; los que tienen los clientes siguen contando)</label>' : ''}
     <div class="fila fin"><button type="button" class="btn" data-cerrar>Cancelar</button><button class="btn primario">Guardar</button></div></form>`);
+  $$('.env-sugeridos .chip', m.el).forEach(b => b.onclick = () => {
+    $$('.env-sugeridos .chip', m.el).forEach(x => x.classList.toggle('elegido', x === b));
+    $('[name=nombre]', m.el).value = b.dataset.nombre;
+    $('[name=precio_deposito]', m.el).focus();
+  });
+  $('[name=nombre]', m.el).addEventListener('input', ev => $$('.env-sugeridos .chip', m.el).forEach(x => x.classList.toggle('elegido', x.dataset.nombre === ev.target.value)));
   $('#f-env', m.el).onsubmit = e => {
     e.preventDefault();
     const f = new FormData(e.target);
