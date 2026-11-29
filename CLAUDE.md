@@ -704,6 +704,12 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
   momento (si el repartidor no pasó por ese cliente). Cambiar o cancelar: mientras la parada esté pendiente (`rearmar_parada`: si el
   cliente estaba solo por el pedido, se saca la parada). Al rendir o anular (trigger `salidas_pedidos`): entregado si la parada se
   entregó; si no, vuelve a pendiente como "próximo reparto". La hoja de ruta muestra el pedido y su nota en la parada. tests/52.
+- **Ubicación** (`clientes.lat/lng`, `salida_paradas.marcada_lat/lng/precision`): en la hoja de ruta, "📌 Guardar ubicación" (en la puerta
+  del cliente: el GPS del celular → `ubicar_cliente`, cualquiera; null borra). Con ubicación, "🧭 Cómo llegar" va al punto exacto.
+  "🗺️ Ruta" abre Google Maps con las paradas pendientes en orden (hasta 10: el máximo de Google; coordenadas o, si no, la dirección),
+  sin librerías ni cambios de CSP. Al marcar una parada se encola sin esperar, y si el navegador da la posición (permiso del
+  repartidor; nunca de forma continua) se vuelve a mandar con `ubicacion`; en la rendición, 📍 al lado del cliente muestra dónde se
+  marcó. Sin permiso o sin GPS, todo funciona igual. tests/53.
 - **Rendición** (`rendir_salida`, solo el dueño, con su turno de caja abierto y sin paradas pendientes): las entregas del reparto **no**
   pasan por la caja en el momento (el turno es de quien está en el local); al rendir, cada parada entregada se registra como **venta del
   cliente** con `registrar_venta` (la `clave` de la parada: no se registra dos veces): lo que dejó al precio de la parada, **sin

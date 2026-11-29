@@ -201,7 +201,9 @@ export async function repartoDelCliente(cont, cliente, ctx, alCambiar) {
   cont.innerHTML = `<div class="c-titulo"><span aria-hidden="true">🚚</span><h3>Reparto</h3></div>
     <div class="env-cli"><p>${r.recorridos.length ? r.recorridos.map(x => `<b>${esc(x.nombre)}</b> (${esc(textoDias(x.dias))}) · ${x.orden}.º de ${x.de}`).join(' · ')
       : 'No está en ningún recorrido.' + (ctx.yo.rol === 'admin' ? ' Se agrega desde Reparto.' : '')}</p>
-      <p>${r.pedido.length ? `Pedido fijo: <b>${esc(textoPedido(r.pedido))}</b>` : '<span class="muted">Sin pedido fijo.</span>'}</p>
+      <p>${r.pedido.length ? `Pedido fijo: <b>${esc(textoPedido(r.pedido))}</b>` : '<span class="muted">Sin pedido fijo.</span>'}
+        · ${r.lat != null ? `<a href="https://www.google.com/maps/search/?api=1&query=${r.lat},${r.lng}" target="_blank" rel="noopener">📍 Ubicación guardada</a>`
+          : '<span class="muted">sin ubicación (el repartidor la guarda desde la hoja de ruta, en la puerta)</span>'}</p>
       ${peds.map(p => `<p>📦 Pedido para ${p.fecha ? fechaCorta(p.fecha) : 'el próximo reparto'} (${esc(p.recorrido)}): <b>${esc(textoPedido(p.items))}</b>${p.nota ? ` · ${esc(p.nota)}` : ''}
         <button class="link" data-ed-pedido="${p.id}">cambiar</button> · <button class="link" data-cancelar-pedido="${p.id}">cancelar</button></p>`).join('')}
       <div class="fila"><button class="btn" id="rp-pedido">${r.pedido.length ? 'Cambiar pedido fijo' : 'Anotar pedido fijo'}</button>
@@ -363,14 +365,17 @@ async function hojaDeRuta(vista, ctx, id, volver) {
         <h2>${esc(s.recorrido || 'Hoja de ruta')} <span class="muted chico">${fechaCorta(s.fecha)}</span></h2>
         <p class="muted">${esc(s.repartidor || '')} · ${t.hechas} de ${s.paradas.length} paradas · cobrado ${plata(t.efectivo)} en efectivo${t.transferencia ? ` y ${plata(t.transferencia)} por transferencia` : ''}
           ${abierta ? '' : ' · <b>rendida</b>'}</p></div>
-        ${abierta ? `<div class="acciones"><button class="btn" id="rp-otro">+ Cliente fuera del recorrido</button>
+        ${abierta ? `<div class="acciones"><a class="btn" id="rp-ruta" target="_blank" rel="noopener" ${rutaGoogle(s) ? `href="${rutaGoogle(s)}"` : 'hidden'} title="Abre Google Maps con las paradas que faltan, en orden (hasta 10)">🗺️ Ruta</a>
+          <button class="btn" id="rp-otro">+ Cliente fuera del recorrido</button>
           ${ctx.yo.rol === 'admin' ? `<button class="btn primario" id="rp-rendir">Rendir</button>${s.paradas.some(p => p.estado === 'entregado') ? '' : '<button class="btn peligro" id="rp-anular">Anular salida</button>'}` : ''}</div>`
           : '<div class="acciones"><button class="btn" id="rp-ver-rendicion">Ver la rendición</button></div>'}</div>
       <div id="rp-cola"></div>
       ${s.carga.length ? `<details class="rp-carga"><summary>Carga: ${esc(textoPedido(s.carga))}</summary></details>` : ''}
       <ol class="rp-paradas">${s.paradas.map(p => { const [ico, txt] = ESTADO[p.estado]; return `<li class="rp-parada ${p.estado}" data-id="${p.id}">
         <div class="rp-p-cab"><b>${esc(p.cliente)}</b> <span class="rp-estado">${ico} ${txt}</span></div>
-        <div class="muted chico">${p.direccion ? `<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.direccion)}" target="_blank" rel="noopener">📍 ${esc(p.direccion)}</a>` : 'sin dirección'}
+        <div class="muted chico">${p.lat != null ? `<a href="https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}" target="_blank" rel="noopener">🧭 Cómo llegar</a>${p.direccion ? ' · ' + esc(p.direccion) : ''}`
+            : p.direccion ? `<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.direccion)}" target="_blank" rel="noopener">📍 ${esc(p.direccion)}</a>` : 'sin dirección'}
+          ${abierta ? ` · <button class="link" data-ubicar="${p.id}" title="Estando en la puerta: guarda la ubicación del celular como la del cliente">📌 ${p.lat != null ? 'Cambiar ubicación' : 'Guardar ubicación'}</button>` : ''}
           ${p.telefono ? ` · <a href="tel:${esc(p.telefono)}">📞 ${esc(p.telefono)}</a> · <a href="https://wa.me/${telefonoWhatsApp(p.telefono)}" target="_blank" rel="noopener">WhatsApp</a>` : ''}
           ${p.notas_cliente ? ' · ' + esc(p.notas_cliente) : ''}</div>
         <div class="chico">${p.items.length ? `🧾 ${esc(textoPedido(p.items))}${p.estado === 'entregado' ? ` · ${plata(importe(p.items))}` : ''}` : '<span class="muted">sin pedido</span>'}
@@ -396,6 +401,7 @@ async function hojaDeRuta(vista, ctx, id, volver) {
     $('#rp-otro').onclick = () => correr(async () => {
       await elegirCliente(s.paradas.map(p => p.cliente_id), c => correr(async () => { s = await llamar('agregar_parada', { p_salida_id: s.id, p_cliente_id: c.id }); guardarSalida(s); pintar(); }));
     });
+    $$('[data-ubicar]', vista).forEach(b => b.onclick = () => ubicar(s.paradas.find(p => p.id === +b.dataset.ubicar)));
     $$('[data-marcar]', vista).forEach(b => b.onclick = () => marcar(s.paradas.find(p => p.id === +b.dataset.marcar), { estado: b.dataset.estado }));
     $$('[data-entregar]', vista).forEach(b => b.onclick = () => formEntrega(s.paradas.find(p => p.id === +b.dataset.entregar), ctx, datos => marcar(s.paradas.find(p => p.id === +b.dataset.entregar), datos)));
   };
@@ -403,6 +409,19 @@ async function hojaDeRuta(vista, ctx, id, volver) {
   const marcar = (pa, datos) => {
     aplicar(pa, datos); guardarSalida(s); pintar();
     encolar(pa.id, datos);
+    if (datos.estado !== 'pendiente') posicion().then(u => { if (u) encolar(pa.id, { ...datos, ubicacion: u }); });
+  };
+  // la ubicación del cliente: la del celular, estando en la puerta
+  const ubicar = async pa => {
+    if (!await confirmar('Guardar ubicación', `¿Estás en la puerta de ${pa.cliente}? Se guarda la ubicación de este celular como la del cliente.`, 'Guardar')) return;
+    const u = await posicion(15000);
+    if (!u) return aviso('No se pudo leer la ubicación: fijate que el celular tenga el GPS prendido y que el navegador tenga permiso');
+    if (u.precision > 100) aviso(`La ubicación es aproximada (±${u.precision} m)`, 'info');
+    correr(async () => {
+      await llamar('ubicar_cliente', { p_cliente_id: pa.cliente_id, p_lat: u.lat, p_lng: u.lng });
+      for (const x of s.paradas) if (x.cliente_id === pa.cliente_id) { x.lat = u.lat; x.lng = u.lng; }
+      guardarSalida(s); pintar(); aviso('Ubicación guardada', 'ok');
+    });
   };
   alSubir = () => { if (document.body.contains($('#volver'))) pintarCola($('#rp-cola')); };
   pintar();
@@ -427,10 +446,10 @@ function formRendir(s, ctx, alRendir) {
   for (const p of ent) for (const e of p.envases || []) { const r = env.get(e.tipo_id) || { nombre: tipos.find(t => t.id === e.tipo_id)?.nombre || 'Envase', dejo: 0, trajo: 0 }; r.dejo += e.entregados; r.trajo += e.retirados; env.set(e.tipo_id, r); }
   const m = modal(alRendir ? `Rendir ${s.recorrido || 'la salida'}` : `Rendición de ${s.recorrido || 'la salida'}`, `<div class="rp-rendir">
     <div class="tabla-caja"><table class="tabla"><thead><tr><th>Cliente</th><th class="num">Total</th><th class="num">Efectivo</th><th class="num">Transf.</th><th class="num">A cuenta</th></tr></thead><tbody>
-      ${s.paradas.map(p => p.estado === 'entregado' ? `<tr><td>${esc(p.cliente)}<div class="muted chico">${esc(textoPedido(p.items))}${cargoEnv(p) ? ` + envases ${plata(cargoEnv(p))}` : ''}</div></td>
+      ${s.paradas.map(p => p.estado === 'entregado' ? `<tr><td>${esc(p.cliente)}${dondeSeMarco(p)}<div class="muted chico">${esc(textoPedido(p.items))}${cargoEnv(p) ? ` + envases ${plata(cargoEnv(p))}` : ''}</div></td>
         <td class="num">${plata(total(p))}</td><td class="num">${+p.efectivo ? plata(p.efectivo) : ''}</td><td class="num">${+p.transferencia ? plata(p.transferencia) : ''}</td>
         <td class="num">${total(p) - p.efectivo - p.transferencia > 0.004 ? plata(total(p) - p.efectivo - p.transferencia) : ''}</td></tr>`
-        : `<tr class="muted"><td>${esc(p.cliente)}</td><td colspan="4">${ESTADO[p.estado][0]} ${ESTADO[p.estado][1]}</td></tr>`).join('')}</tbody>
+        : `<tr class="muted"><td>${esc(p.cliente)}${dondeSeMarco(p)}</td><td colspan="4">${ESTADO[p.estado][0]} ${ESTADO[p.estado][1]}</td></tr>`).join('')}</tbody>
       <tfoot><tr><th>Total</th><th class="num">${plata(vendido)}</th><th class="num">${plata(esperado)}</th><th class="num">${plata(transf)}</th><th class="num">${plata(cuenta)}</th></tr></tfoot></table></div>
     ${prod.size ? `<h3>Mercadería</h3><div class="tabla-caja"><table class="tabla"><thead><tr><th>Producto</th><th class="num">Salió</th><th class="num">Entregó</th><th class="num">Vuelve</th></tr></thead><tbody>
       ${[...prod.values()].map(r => `<tr><td>${esc(r.nombre)}</td><td class="num">${cant(r.salio)}</td><td class="num">${cant(r.dejo)}</td><td class="num"><b>${cant(r.salio - r.dejo)}</b></td></tr>`).join('')}</tbody></table></div>` : ''}
@@ -461,6 +480,23 @@ function formRendir(s, ctx, alRendir) {
     });
   };
 }
+
+// La posición del celular (o null: sin permiso, sin GPS o tarda demasiado). Solo se pide al marcar o al guardar la de un cliente.
+const posicion = (espera = 8000) => new Promise(res => {
+  if (!navigator.geolocation) return res(null);
+  navigator.geolocation.getCurrentPosition(p => res({ lat: +p.coords.latitude.toFixed(6), lng: +p.coords.longitude.toFixed(6), precision: Math.round(p.coords.accuracy) }),
+    () => res(null), { enableHighAccuracy: true, timeout: espera, maximumAge: 30000 });
+});
+// Google Maps con las paradas que faltan, en orden, desde donde está el celular (hasta 10: el máximo de Google)
+function rutaGoogle(s) {
+  const lugar = p => p.lat != null ? `${p.lat},${p.lng}` : p.direccion;
+  const faltan = s.paradas.filter(p => p.estado === 'pendiente' && lugar(p)).slice(0, 10).map(lugar);
+  if (!faltan.length) return '';
+  const destino = faltan.pop();
+  return `https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=${encodeURIComponent(destino)}${faltan.length ? `&waypoints=${encodeURIComponent(faltan.join('|'))}` : ''}`;
+}
+// En la rendición: un enlace a dónde estaba el celular al marcar la parada
+const dondeSeMarco = p => p.marcada_lat != null ? ` <a class="chico" href="https://www.google.com/maps/search/?api=1&query=${p.marcada_lat},${p.marcada_lng}" target="_blank" rel="noopener" title="Dónde estaba el celular al marcar (±${p.marcada_precision ?? '?'} m)">📍</a>` : '';
 
 const importe = items => r2((items || []).reduce((a, x) => a + (+x.cantidad || 0) * (+x.precio || 0), 0));
 const aCuenta = p => r2(importe(p.items) - +p.efectivo - +p.transferencia);
