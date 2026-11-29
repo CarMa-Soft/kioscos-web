@@ -1,10 +1,11 @@
 -- =====================================================================
 -- Pruebas: módulos por negocio (los activa solo CarMa-Soft). Negocio C.
 -- =====================================================================
-\echo == Sin módulos, de entrada
+\echo == De entrada, los módulos del almacén (rubro almacen)
 set local role authenticated;
 select pruebas.como('d0000000-0000-4000-8000-0000000000c3', current_setting('prueba.t_carla'));
-select pruebas.ok(public.datos_inicio() -> 'negocio' -> 'modulos' = '[]'::jsonb, 'datos_inicio trae los módulos (ninguno)');
+select pruebas.ok(public.datos_inicio() -> 'negocio' -> 'modulos' = '["balanza", "catalogo_general", "encargos"]'::jsonb
+  and public.datos_inicio() -> 'negocio' ->> 'rubro' = 'almacen', 'datos_inicio trae el rubro y los módulos (los del almacén)');
 select pruebas.ok(not public.tiene_modulo('reparto'), 'no tiene reparto');
 select pruebas.falla($$select public.requiere_modulo('reparto')$$, 'permission denied', 'requiere_modulo no se puede llamar desde la app');
 select pruebas.falla($$select public.admin_modulos(public.mi_negocio(), '{reparto}')$$, 'permission denied', 'el negocio no se activa módulos');
