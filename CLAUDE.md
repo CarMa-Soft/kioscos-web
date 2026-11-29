@@ -1,6 +1,7 @@
-# Comercia (versión web)
+# Vendalia (versión web)
 
-La app se llama **Comercia** (lo que ve la gente: títulos, entrada, barra lateral, manifest). Los nombres internos siguen
+La app se llama **Vendalia** (lo que ve la gente: títulos, entrada, barra lateral, manifest; antes "Comercia", que es marca
+registrada de otros en el INPI, clases 9 y 35). Los nombres internos siguen
 con "kioscos" (claves de localStorage `kioscos.*`, encabezado `x-usuario-kiosco`, repo y dirección `kioscos-web`): no se
 cambian, porque cada PC perdería la sesión y las ventas sin conexión pendientes.
 
@@ -80,8 +81,9 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
   **¿Olvidaste la contraseña?** (pantalla de la cuenta y "¿Olvidaste tu PIN?"): `mandarRecuperacion(email)` (base.js, cliente aparte, flujo
   implicit) manda el mail de Supabase con un enlace a `recuperar.html` + `recuperar.js`: conexión propia que no se guarda (no toca la
   cuenta de la PC), elige la contraseña nueva (`updateUser`) y cierra. **En Supabase → Authentication → URL Configuration → Redirect URLs
-  tienen que estar `https://comercia.ar/recuperar.html` y `https://comercia.ar/prueba/recuperar.html`** (si no, el enlace no vuelve
-  a la app). Site URL: `https://comercia.ar/`.
+  tiene que estar `https://carma-soft.github.io/kioscos-web/recuperar.html`** (si no, el enlace no vuelve a la app). Site URL:
+  `https://carma-soft.github.io/kioscos-web/`. (El dominio `comercia.ar` se registró y se dejó sin usar: la dirección definitiva
+  se decide junto con el nombre.)
   **Un solo usuario:** no se elige el nombre, va directo al PIN. Si además el dueño activó **Entrar sin PIN** (Usuarios; config
   `entrar_sin_pin`), al abrir la app entra solo (`iniciar_usuario` con PIN vacío; la base lo acepta solo si `entra_sin_pin`: la config
   activada, un único usuario activo y que sea dueño; con un segundo usuario se vuelve a pedir). Después de "Cambiar de usuario" no entra
@@ -255,7 +257,7 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
   **WhatsApp** (`telefonoWhatsApp` de ui.js, también lo usa Pedidos: saca el 0 y el 15). Como el Fichero de GSCom.
 
 ## Versión de prueba (/prueba/)
-- **https://comercia.ar/prueba/** publica la versión del **PR abierto** (el último que se actualizó; si no hay, la de
+- **https://carma-soft.github.io/kioscos-web/prueba/** publica la versión del **PR abierto** (el último que se actualizó; si no hay, la de
   main), con una cinta naranja "VERSIÓN DE PRUEBA". Se prueba ahí, **con el Negocio de prueba**, antes de decir "Unilo": los negocios
   siguen en la raíz con main. `pages.yml` siempre corre en main (el entorno github-pages solo deja main) y trae el PR con git;
   `prueba-pr.yml` lo dispara cuando un PR se abre, cambia o se cierra (`gh workflow run pages.yml -f pr=N`). Solo PR hacia `main`:
