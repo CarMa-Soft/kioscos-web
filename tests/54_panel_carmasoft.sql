@@ -3,8 +3,8 @@
 -- =====================================================================
 insert into auth.users (id, aud, role, email, created_at, updated_at) values
   ('d0000000-0000-4000-8000-0000000000a1', 'authenticated', 'authenticated', 'admin@carmasoft.test', now(), now()),
-  ('d0000000-0000-4000-8000-0000000000e1', 'authenticated', 'authenticated', 'dueno.e@prueba.test', now(), now()),
-  ('d0000000-0000-4000-8000-0000000000e2', 'authenticated', 'authenticated', 'local.e@prueba.test', now(), now());
+  ('d0000000-0000-4000-8000-0000000000b7', 'authenticated', 'authenticated', 'dueno.panel@prueba.test', now(), now()),
+  ('d0000000-0000-4000-8000-0000000000b8', 'authenticated', 'authenticated', 'local.panel@prueba.test', now(), now());
 
 \echo == Sin estar en la lista, nadie entra
 set local role authenticated;
@@ -37,13 +37,13 @@ select public.plataforma_rubro(current_setting('prueba.neg_c')::uuid, 'almacen')
 \echo == Alta de un negocio
 select pruebas.falla($$select public.plataforma_alta_negocio('{"nombre": "Sodería E", "email_dueno": "nadie@prueba.test", "usuario": "Eva", "pin": "5555"}')$$,
   'No existe la cuenta', 'la cuenta del dueño tiene que existir');
-select pruebas.falla($$select public.plataforma_alta_negocio('{"nombre": "Sodería E", "email_dueno": "dueno.e@prueba.test", "usuario": "Eva", "pin": "55"}')$$,
+select pruebas.falla($$select public.plataforma_alta_negocio('{"nombre": "Sodería E", "email_dueno": "dueno.panel@prueba.test", "usuario": "Eva", "pin": "55"}')$$,
   '4 a 8 números', 'PIN corto');
-select set_config('prueba.neg_e', public.plataforma_alta_negocio('{"nombre": "Sodería E", "email_dueno": "dueno.e@prueba.test", "email_pc": "local.e@prueba.test",
+select set_config('prueba.neg_e', public.plataforma_alta_negocio('{"nombre": "Sodería E", "email_dueno": "dueno.panel@prueba.test", "email_pc": "local.panel@prueba.test",
   "usuario": "Eva", "pin": "5555", "rubro": "reparto"}') ->> 'id', false);
-select pruebas.ok((select n ->> 'rubro' = 'reparto' and n ->> 'pc' = 'local.e@prueba.test' and n -> 'modulos' = '["envases", "reparto"]'
+select pruebas.ok((select n ->> 'rubro' = 'reparto' and n ->> 'pc' = 'local.panel@prueba.test' and n -> 'modulos' = '["envases", "reparto"]'
   from jsonb_array_elements(public.plataforma_negocios()) n where n ->> 'id' = current_setting('prueba.neg_e')), 'queda dado de alta, con su rubro y las dos cuentas');
-select pruebas.falla($$select public.plataforma_alta_negocio('{"nombre": "Otra", "email_dueno": "dueno.e@prueba.test", "usuario": "X", "pin": "1234"}')$$,
+select pruebas.falla($$select public.plataforma_alta_negocio('{"nombre": "Otra", "email_dueno": "dueno.panel@prueba.test", "usuario": "X", "pin": "1234"}')$$,
   'ya pertenece', 'una cuenta no puede ser de dos negocios');
 reset role;
 
