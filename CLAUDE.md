@@ -764,4 +764,18 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
   después de un error se esperan 60 segundos. El TRA va sin `source` ni `destination` y con la hora 5 minutos atrás.
 - Renovar: un pedido nuevo no toca el certificado en uso; recién al cargar el nuevo se reemplaza y se descarta el ticket.
 - Pantalla: `factura_config.js`, desde Ajustes. Pruebas: `tests/90_fe_config.sql`.
+- **Facturar una venta (Factura C, tipo 11; monotributo o exento):** no se tocó `registrar_venta` ni hay disparadores nuevos. La ventana de
+  cobro de Vender muestra Ticket / Factura (`enCobro` de `factura.js`; null con la factura apagada); lo elegido se anota en la PC con la
+  clave de la venta (`anotar`, localStorage `kioscos.fe-cola.<negocio>`) y después de registrarla se pide (`fe_pedir`) y se emite
+  (`facturar`, sin esperar). Si la venta se hizo sin conexión, se pide cuando ya subió. Cada minuto se reintenta lo pendiente (sin `pg_cron`).
+  `enVenta` (detalle de la venta, en Caja): Facturar, Reintentar, Corregir, Imprimir. Puede facturar cualquier usuario.
+- **Cola `fe_comprobantes`:** pendiente → enviando → autorizado / rechazado (cancelado: la venta se anuló antes). Una por venta; una sola
+  `enviando` por punto de venta y tipo; el número se guarda **antes** de pedir el CAE. `emitir.ts` decide qué hacer: si no se sabe qué pasó
+  queda `enviando` y se consulta por su número (`FECompConsultar`) antes de repetir; cada intento lleva su marca (`toma`). Por eso **el punto
+  de venta tiene que ser exclusivo de la app**. Pruebas de los cortes: `emitir_test.ts`.
+- Se factura lo que queda de la venta (menos lo devuelto), con fecha de hoy; `detalle.ajuste` son los descuentos y recargos. Una anulada no.
+  Receptor: consumidor final (99, condición 5), DNI o CUIT (`fe_clientes` guarda los del cliente). Desde
+  `fe_parametros.tope_sin_identificar` ($10.000.000; lo cambia CarMa-Soft por SQL) es obligatorio identificarlo.
+- `impresion_fe.js`: la factura en el ancho del ticket, con CAE y QR (`textoQr`, especificación v1). En homologación dice "SIN VALOR FISCAL".
+  Faltan: nota de crédito (etapa 4) y A/B (etapa 3). Pruebas: `tests/91_fe_factura_c.sql`.
 - Las migraciones de esta rama se renombran con una fecha posterior a las de `main` antes de unirlas (`base-pruebas.yml` usa `--include-all`).

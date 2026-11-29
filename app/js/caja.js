@@ -4,6 +4,7 @@ import * as sc from './sinconexion.js';
 import * as cat from './catalogo.js';
 import { $, $$, esc, plata, cant, hora, fecha, numero, aviso, correr, modal, confirmar, pedirAutorizacion } from './ui.js';
 import { imprimir, ticketVenta, ticketDevolucion, ticketCierre } from './impresion.js';
+import * as fe from './factura.js';
 
 // Íconos (trazos SVG, toman el color del texto). Los estilos son los de Hoy, Clientes y Proveedores (clases c- en app.css).
 const svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
@@ -239,9 +240,11 @@ export function verVenta(id, ctx, alCambiar = () => ctx.recargar()) {
           <div class="muted chico">${d.items.map(x => `${cant(x.cantidad)} ${esc(x.nombre)}${x.vuelve_stock ? '' : ' (no volvió al stock)'}`).join(', ')}${d.motivo ? ' · ' + esc(d.motivo) : ''}</div></td>
         <td>${d.forma === 'Fiado' ? 'a su cuenta' : esc(d.forma)}</td><td class="num">${plata(d.total)}</td>
         <td class="num"><button class="link" data-imp-dev="${d.id}">Imprimir</button></td></tr>`).join('')}</tbody></table>` : ''}
+      <div id="fe-venta"></div>
       <div class="fila fin">${puedeDevolver ? '<button class="btn izq" id="devolver">Devolver productos</button>' : ''}
         <button class="btn" id="reimprimir">Imprimir ticket</button>
         ${admin && !v.anulada ? '<button class="btn peligro" id="anular">Anular venta</button>' : ''}<button class="btn primario" data-cerrar>Cerrar</button></div>`, { ancho: true });
+    fe.enVenta(v, ctx, $('#fe-venta', m.el));   // factura electrónica: sin el módulo queda vacío
     if ($('#devolver', m.el)) $('#devolver', m.el).onclick = () => { m.cerrar(); correr(async () => devolver(v, (await llamar('estado_caja')).formas_pago, ctx, alCambiar)); };
     $('#reimprimir', m.el).onclick = () => imprimir(ticketVenta(v, ctx.config));
     $$('[data-imp-dev]', m.el).forEach(b => b.onclick = () => imprimir(ticketDevolucion(v.devoluciones.find(d => d.id === +b.dataset.impDev), v, ctx.config)));

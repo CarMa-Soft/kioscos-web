@@ -5,7 +5,7 @@ import { test } from 'node:test';
 // @ts-ignore node-forge no trae tipos
 import forgeSinTipos from 'npm:node-forge@1.4.4';
 import { cifrar, descifrar, firmarCms, generarClave, generarCsr, revisarCertificado } from './cripto.ts';
-import { armarTra, desXml, errores, escXml, etiquetas, FallaArca, feCondicionesIva, feDummy, fePuntosVenta, feUltimo, loginCms, URL_WSAA, URL_WSFE } from './soap.ts';
+import { armarTra, desXml, errores, escXml, etiquetas, FallaArca, feCondicionesIva, feConsultar, feDummy, fePuntosVenta, feSolicitar, feUltimo, loginCms, URL_WSAA, URL_WSFE } from './soap.ts';
 // deno-lint-ignore no-explicit-any
 const forge: any = forgeSinTipos;
 const CUIT = '20123456786';
@@ -120,6 +120,31 @@ test('wsfev1: estado, puntos de venta, condiciones y último', async () => {
     [{ id: 5, nombre: 'Consumidor Final', clases: 'B/C/49' }]);
   assert.equal(await feUltimo(AUTH, 1, 11, resultado('FECompUltimoAutorizado', '<PtoVta>1</PtoVta><CbteTipo>11</CbteTipo><CbteNro>0</CbteNro>')), 0);
   await assert.rejects(feUltimo(AUTH, 1, 11, resultado('FECompUltimoAutorizado', '<PtoVta>1</PtoVta>')), conCodigo('respuesta'));
+});
+
+test('wsfev1: pedir el CAE de una Factura C', async () => {
+  const p = { punto_venta: 3, tipo: 11, numero: 7, fecha: '2027-02-01', importe: 1500.5, doc_tipo: 99, doc_nro: '0', condicion_iva: 5 };
+  const r = (det: string, extra = '') => responde(sobre(`<R><FECAESolicitarResult><FeCabResp><Resultado>${/>A</.test(det) ? 'A' : 'R'}</Resultado></FeCabResp><FeDetResp><FECAEDetResponse>${det}</FECAEDetResponse></FeDetResp>${extra}</FECAESolicitarResult></R>`));
+  let cuerpo = '';
+  const a = await feSolicitar(AUTH, p, (_u, i) => { cuerpo = String(i.body); return r('<Resultado>A</Resultado><CAE>12345678901234</CAE><CAEFchVto>20270211</CAEFchVto><Observaciones><Obs><Code>10236</Code><Msg>Ojo</Msg></Obs></Observaciones>')(); });
+  assert.deepEqual(a, { resultado: 'A', cae: '12345678901234', vence: '20270211', observaciones: 'Ojo (10236)', errores: [] });
+  // en el orden del WSDL, sin IVA, con la condición del receptor
+  assert.match(cuerpo, /<ar:CbteDesde>7<.*<ar:CbteHasta>7<.*<ar:CbteFch>20270201<.*<ar:ImpTotal>1500\.50<.*<ar:ImpTotConc>0\.00<.*<ar:ImpNeto>1500\.50<.*<ar:ImpOpEx>0\.00<.*<ar:ImpTrib>0\.00<.*<ar:ImpIVA>0\.00<.*<ar:MonId>PES<.*<ar:MonCotiz>1<.*<ar:CondicionIVAReceptorId>5</s);
+  assert.ok(!/<ar:Iva>|CbtesAsoc|FchServ/.test(cuerpo));
+  const x = await feSolicitar(AUTH, p, r('<Resultado>R</Resultado><CAE></CAE><Observaciones><Obs><Code>10015</Code><Msg>Documento</Msg></Obs></Observaciones>'));
+  assert.deepEqual([x.resultado, x.cae, x.errores], ['R', '', [{ codigo: '10015', mensaje: 'Documento' }]]);
+  const solo = await feSolicitar(AUTH, p, responde(sobre('<R><FECAESolicitarResult><Errors><Err><Code>10000</Code><Msg>Emisor</Msg></Err></Errors></FECAESolicitarResult></R>')));
+  assert.deepEqual([solo.resultado, solo.errores[0].codigo], ['', '10000']);
+  await assert.rejects(feSolicitar(AUTH, { ...p, tipo: 6 }, r('')), /sin programar/);
+});
+
+test('wsfev1: consultar un comprobante', async () => {
+  const r = (x: string) => responde(sobre(`<R><FECompConsultarResult>${x}</FECompConsultarResult></R>`));
+  assert.deepEqual(await feConsultar(AUTH, 3, 11, 7, r('<ResultGet><DocTipo>96</DocTipo><DocNro>12345678</DocNro><CbteFch>20270201</CbteFch><ImpTotal>1500.5</ImpTotal><Resultado>A</Resultado><CodAutorizacion>12345678901234</CodAutorizacion><FchVto>20270211</FchVto></ResultGet>')),
+    { resultado: 'A', cae: '12345678901234', vence: '20270211', importe: 1500.5, doc_tipo: 96, doc_nro: '12345678', fecha: '2027-02-01' });
+  assert.equal(await feConsultar(AUTH, 3, 11, 7, r('<Errors><Err><Code>602</Code><Msg>No existen datos</Msg></Err></Errors>')), null);
+  await assert.rejects(feConsultar(AUTH, 3, 11, 7, r('<Errors><Err><Code>500</Code><Msg>x</Msg></Err></Errors>')), conCodigo('500'));
+  await assert.rejects(feConsultar(AUTH, 3, 11, 7, r('<ResultGet/>')), conCodigo('respuesta'));
 });
 
 test('XML: entidades y etiquetas parecidas', () => {

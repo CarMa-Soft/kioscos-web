@@ -6,6 +6,7 @@ import { $, $$, esc, plata, cant, numero, aviso, correr, modal, confirmar, pedir
 import { botonCamara } from './escaner.js';
 import { formCliente, textoSaldo } from './clientes.js';
 import { imprimir, ticketVenta } from './impresion.js';
+import * as fe from './factura.js';
 import { abrirCaja } from './caja.js';
 import { nuevoEncargo, verEncargos } from './encargos.js';
 import { calcularPromos, sugerencias, textoPromo } from './promos.js';
@@ -114,6 +115,8 @@ export async function pantallaVender(vista, ctx) {
     } catch (e) { if (e.codigo !== 'red') throw e; ({ caja, promos: promosHoy } = guardada()); }
   }
   let promos = promosHoy;   // las de hoy (se vuelven a pedir si la base avisa que cambiaron)
+  fe.preparar(ctx);   // factura electrónica: sin el módulo no hace nada, y no espera a internet
+  let pedidoFactura = null;   // lo elegido en la ventana de cobro (null = ticket)
   cargarParaVender(ctx).catch(() => {});   // módulo envases: qué producto va en qué envase
   venta.sinPromos ??= [];
   const pct = f => f === 'Efectivo' ? 0 : +(caja.recargos?.[f] || 0);
@@ -583,17 +586,24 @@ export async function pantallaVender(vista, ctx) {
     return new Promise(listo => {
       let eleccion = null;
       const conTicket = ctx.config.ticket === 'siempre';
+      const bloque = fe.enCobro(ctx, { total: tt.total, pagos: tt.pagos, cliente: venta.cliente });   // null: factura apagada
+      pedidoFactura = null;
       const m = modal(`Cobrar ${plata(tt.total)}`, `
         <dl class="kv">${tt.sena ? `<dt>Seña (ya pagada)</dt><dd>${plata(tt.sena)}</dd>` : ''}${tt.pagos.filter(p => p.monto > 0 || (tt.pagos.length === 1 && !tt.sena)).map(p => `<dt>${esc(p.forma)}</dt><dd>${plata(p.monto)}</dd>`).join('')}
-          ${pc > 0 && efectivo > 0 ? `<dt>Paga con</dt><dd>${plata(pc)}</dd><dt>Vuelto</dt><dd class="ok">${plata(pc - efectivo)}</dd>` : ''}</dl>
+          ${pc > 0 && efectivo > 0 ? `<dt>Paga con</dt><dd>${plata(pc)}</dd><dt>Vuelto</dt><dd class="ok">${plata(pc - efectivo)}</dd>` : ''}</dl>${bloque ? bloque.html : ''}
         <div class="fila fin"><button class="btn izq" data-cerrar>Seguir cargando <kbd>Esc</kbd></button>
           <button class="btn ${conTicket ? '' : 'primario'}" id="no-imp">No imprimir <kbd>${conTicket ? 'N' : 'Enter'}</kbd></button>
           <button class="btn ${conTicket ? 'primario' : ''}" id="imp">Imprimir <kbd>${conTicket ? 'Enter' : 'P'}</kbd></button></div>`,
         { alCerrar: () => { document.removeEventListener('keydown', tecla, true); listo(eleccion); } });
       m.el.classList.add('v-confirmar');
-      const elegir = e => { eleccion = e; m.cerrar(); };
+      bloque?.activar(m.el);
+      const elegir = e => {
+        if (bloque && !bloque.listo()) return;   // falta el documento del cliente
+        eleccion = e; pedidoFactura = bloque?.pedido() ?? null; m.cerrar();
+      };
       // teclas antes que nadie (captura): que un Enter no active otra cosa de la pantalla
       const tecla = e => {
+        if (bloque?.tecla(e)) return;   // F cambia Ticket / Factura, o se está escribiendo el documento
         const k = e.key.toLowerCase();
         if (k === 'p' || (k === 'enter' && conTicket)) { e.preventDefault(); e.stopPropagation(); elegir('imprimir'); }
         else if (k === 'n' || k === 'enter') { e.preventDefault(); e.stopPropagation(); elegir('no'); }
@@ -742,6 +752,8 @@ export async function pantallaVender(vista, ctx) {
       if (faltan.entrega) args.p_entrega = faltan.entrega;
       const eleccion = await confirmarCobro(tt, efectivo, pc);
       if (!eleccion) return enfocar();   // Esc: sigue cargando, no se grabó nada
+      const factura = pedidoFactura, clave = args.p_clave;
+      fe.anotar(ctx, clave, factura);   // en esta PC: se pide cuando la venta esté en la base
       await correr(async () => {
         let r;
         for (;;) {
@@ -768,7 +780,8 @@ export async function pantallaVender(vista, ctx) {
           if (r.pendientes?.length) aviso(`Para entregar después: ${r.pendientes.map(e => `${cant(e.cantidad)} ${e.nombre}`).join(', ')} (${r.pendientes[0].a_nombre})`, 'info');
         }
         cargarEntregas();
-        if (eleccion === 'imprimir') imprimir(ticketVenta(r, ctx.config));
+        if (factura) fe.facturar(ctx, clave, r, eleccion === 'imprimir').catch(() => {});   // no se espera: la venta ya está
+        else if (eleccion === 'imprimir') imprimir(ticketVenta(r, ctx.config));
         cat.actualizar().then(pintar).catch(() => {});
       });
     } finally { cobrando = false; }
