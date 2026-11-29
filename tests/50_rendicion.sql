@@ -37,6 +37,10 @@ select pruebas.como('d0000000-0000-4000-8000-0000000000c3', current_setting('pru
 select pruebas.falla(format($$select public.rendir_salida(%s, '{"efectivo_contado": 4500}')$$, current_setting('prueba.rn_sal')), 'dueño', 'la empleada no rinde');
 select pruebas.como('d0000000-0000-4000-8000-0000000000c3', current_setting('prueba.t_carla'));
 select pruebas.falla(format($$select public.rendir_salida(%s, '{}')$$, current_setting('prueba.rn_sal')), 'efectivo que entregó', 'sin el efectivo contado');
+-- (en las pruebas anteriores el negocio quedó sin "Transferencia" entre sus formas de pago)
+select pruebas.falla(format($$select public.rendir_salida(%s, '{"efectivo_contado": 4400}')$$, current_setting('prueba.rn_sal')), 'agregá la forma de pago "Transferencia"',
+  'sin la forma de pago Transferencia avisa qué hacer');
+select public.guardar_ajustes_cobro('["Débito", "Transferencia"]', '{}', 10);
 
 \echo == Rendir
 select set_config('prueba.rn_r', public.rendir_salida(current_setting('prueba.rn_sal')::bigint, '{"efectivo_contado": 4400}')::text, false);

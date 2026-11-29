@@ -116,6 +116,8 @@ const TEMAS = [
     <li>En cada cliente: <b>Entregado</b> (cambiá las cantidades si dejó otra cosa, los envases y lo que te pagó en efectivo o transferencia: el resto queda a su cuenta), <b>No estaba</b> o <b>No quiso</b>.</li>
     <li>Tocá la dirección para abrir el mapa, o el teléfono para llamar o mandar WhatsApp.</li></ol>
     <b>Sin señal</b> se sigue igual: lo marcado se guarda en el celular y se sube solo cuando vuelve la señal. La plata entra a la caja cuando rendís.` },
+  { s: 'Reparto', m: 'reparto', a: true, t: 'Rendir la salida del repartidor', x: `Cuando vuelve el repartidor, abrí su hoja de ruta en <b>Reparto</b> y tocá <b>Rendir</b> (con tu turno de caja abierto). Ves lo de cada cliente, la mercadería que salió y la que vuelve, los envases que trajo y el <b>efectivo que tiene que entregar</b>: contalo y anotá lo que entregó (la app te dice si sobra o falta).
+    Al rendir, cada entrega queda como venta del cliente (lo que no pagó, a su cuenta) y la plata entra a la caja. Antes, todas las paradas tienen que estar marcadas.` },
   // ---------- Envases (módulo envases)
   { s: 'Envases', m: 'envases', t: 'Entregar y retirar envases (bidones, sifones, garrafas)', x: `<ol><li>En <b>Clientes</b>, entrá a la ficha del cliente y tocá <b>Entregar / retirar envases</b>.</li>
     <li>Elegí el envase y poné cuántos <b>llenos dejaste</b>: los <b>vacíos que retiraste</b> se completan solos con el mismo número (canje). Si retiraste otra cantidad, cambiala.</li>

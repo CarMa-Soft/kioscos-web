@@ -51,6 +51,10 @@ begin
   v_contado := round(public.num(p, 'efectivo_contado', 'Efectivo que entregó'), 2);
   if v_contado is null or v_contado < 0 then raise exception 'Poné el efectivo que entregó el repartidor' using errcode = '22023'; end if;
   perform public.requiere_turno();
+  if exists (select 1 from public.salida_paradas where salida_id = s.id and estado = 'entregado' and transferencia > 0)
+     and not ('Transferencia' = any (public.formas_pago(v_neg))) then
+    raise exception 'Hay cobros por transferencia: agregá la forma de pago "Transferencia" en Ajustes para poder rendir' using errcode = '22023';
+  end if;
   -- se cobró lo que dice la hoja: sin promociones automáticas
   v_promos := coalesce((select array_agg(id) from public.promociones where negocio_id = v_neg), '{}');
 
