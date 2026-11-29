@@ -51,11 +51,14 @@ const SUGERIDOS = ['Bidón 20 L', 'Bidón 12 L', 'Bidón 10 L', 'Sifón 1,5 L', 
   'Cajón de cerveza (12 × 1 L)', 'Cajón de gaseosa (vidrio)', 'Botella de vidrio 1 L', 'Damajuana 5 L'];
 
 function formTipo(t, despues, existentes = []) {
-  const ya = new Set(existentes.map(n => n.trim().toLowerCase()));
-  const sugeridos = t ? [] : SUGERIDOS.filter(n => !ya.has(n.toLowerCase()));
+  // los que el negocio ya tiene no se sugieren ("Bidón 20l" es "Bidón 20 L": sin espacios ni mayúsculas)
+  const igual = n => n.toLowerCase().replace(/\s+/g, '');
+  const ya = new Set(existentes.map(igual));
+  const sugeridos = t ? [] : SUGERIDOS.filter(n => !ya.has(igual(n)));
   const m = modal(t ? `Editar ${t.nombre}` : 'Nuevo envase', `<form class="form" id="f-env">
-    ${sugeridos.length ? `<div class="env-sugeridos">${sugeridos.map(n => `<button type="button" class="chip" data-nombre="${esc(n)}">${esc(n)}</button>`).join('')}</div>` : ''}
-    <label>Nombre${sugeridos.length ? ' <span class="muted">(tocá uno de arriba o escribí otro)</span>' : ''}<input class="input" name="nombre" maxlength="60" required autofocus value="${esc(t?.nombre || '')}" placeholder="Bidón 20 L"></label>
+    ${sugeridos.length ? `<label>Envase<select class="input" name="sugerido" autofocus><option value="" selected disabled>Elegí uno…</option>
+      ${sugeridos.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('')}<option value="otro">Otro (escribí el nombre)</option></select></label>` : ''}
+    <label id="env-nombre" ${sugeridos.length ? 'hidden' : ''}>Nombre<input class="input" name="nombre" maxlength="60" ${sugeridos.length ? '' : 'autofocus'} value="${esc(t?.nombre || '')}" placeholder="Bidón 20 L"></label>
     <label>Si el cliente se queda con envases de más<select class="input" name="modo">
       ${Object.entries(MODOS).map(([v, x]) => `<option value="${v}" ${(t?.modo || 'comodato') === v ? 'selected' : ''}>${x}</option>`).join('')}</select></label>
     <p class="muted chico">Es lo que se propone; al entregar se puede cambiar, y cada cliente puede tener su forma habitual.</p>
@@ -63,13 +66,16 @@ function formTipo(t, despues, existentes = []) {
       <label class="crece">Precio de venta del envase<input class="input" name="precio_venta" inputmode="decimal" value="${+t?.precio_venta || ''}"></label></div>
     ${t ? '<label class="check"><input type="checkbox" name="baja"> Dar de baja (no se entrega más; los que tienen los clientes siguen contando)</label>' : ''}
     <div class="fila fin"><button type="button" class="btn" data-cerrar>Cancelar</button><button class="btn primario">Guardar</button></div></form>`);
-  $$('.env-sugeridos .chip', m.el).forEach(b => b.onclick = () => {
-    $$('.env-sugeridos .chip', m.el).forEach(x => x.classList.toggle('elegido', x === b));
-    $('[name=nombre]', m.el).value = b.dataset.nombre;
-    $('[name=precio_deposito]', m.el).focus();
-  });
-  $('[name=nombre]', m.el).addEventListener('input', ev => $$('.env-sugeridos .chip', m.el).forEach(x => x.classList.toggle('elegido', x.dataset.nombre === ev.target.value)));
+  // elegir uno de la lista pone su nombre; "Otro" muestra el campo para escribirlo
+  const sel = $('[name=sugerido]', m.el), nombre = $('[name=nombre]', m.el);
+  if (sel) sel.onchange = () => {
+    const otro = sel.value === 'otro';
+    $('#env-nombre', m.el).hidden = !otro;
+    nombre.value = otro ? '' : sel.value;
+    (otro ? nombre : $('[name=precio_deposito]', m.el)).focus();
+  };
   $('#f-env', m.el).onsubmit = e => {
+    if (!nombre.value.trim()) { e.preventDefault(); return aviso(sel ? 'Elegí un envase de la lista (o "Otro" y escribí el nombre)' : 'Escribí el nombre del envase'); }
     e.preventDefault();
     const f = new FormData(e.target);
     correr(async () => {
