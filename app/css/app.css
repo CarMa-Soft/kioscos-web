@@ -634,3 +634,12 @@ details.pagadas summary h3 { display: inline-block; }
 
 /* Ajustes: módulos del negocio (solo se muestran) */
 .lista-modulos { list-style: none; padding: 0; margin: .4rem 0 0; display: grid; gap: .35rem; }
+
+/* Ficha del cliente: envases (módulo envases) */
+.cf-envases:empty { display: none; }
+.cf-envases { margin: 1rem 0; }
+.env-cli { background: #fff; border: 1px solid var(--borde); border-radius: 12px; padding: .8rem 1rem; }
+.env-cli > p { margin: 0 0 .6rem; }
+.env-cli .fila { align-items: end; flex-wrap: wrap; }
+.env-cli details { margin-top: .6rem; }
+.env-resumen { min-height: 1.4em; font-weight: 600; }

@@ -650,3 +650,17 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
   **clientes de reparto** (dirección, zona, días de visita, orden en el recorrido), **pedidos fijos** (abonos que generan los pedidos
   del día), **hoja de ruta en el celular del repartidor** (entregado / no estaba, cobrar, envases, sin señal) y **rendición** (lo que
   cobró y los envases que trajo, contra lo que salió).
+
+## Envases retornables (módulo envases: app/js/envases.js)
+- **Tipos** (`envase_tipos`, el dueño en la sección **Envases**): nombre, qué se propone si el cliente se queda con envases de más
+  (`modo`: comodato, deposito o venta) y los precios de depósito y de venta. Dar de baja no borra: los que tienen los clientes siguen.
+- **Movimientos** (`envase_movs`): en cada entrega, `entregados` (llenos que dejó) y `retirados` (vacíos que trajo), y en qué quedó la
+  diferencia: `comodato`, `deposito` (cuánto cambia lo que tiene el cliente), `vendidos`, `importe` (+ cobrado, − devuelto) y `vacios`
+  (los del negocio: suben con lo retirado). Siempre `entregados − retirados = comodato + deposito + vendidos`. Sin cliente: ajuste de
+  vacíos del negocio (`ajuste_envases`, solo dueño: mandados a llenar, compra, rotos, conteo).
+- `mover_envases(p)`: canje si son iguales; si deja de más, la forma que se pasa, o la del cliente (`clientes.modo_envase`,
+  `modo_envase_cliente`), o la del envase; si devuelve, baja primero el comodato y después el depósito (se devuelve lo pagado, en
+  promedio) y corta si devuelve más de los que tiene. La plata va a `caja` del turno (`requiere_turno`) con la forma elegida (no Fiado).
+- En la **ficha del cliente** (clientes.js → `envasesDelCliente`): saldo por envase, "Entregar / retirar envases" (los vacíos se
+  completan solos con los llenos: canje) y su forma habitual. `envases()` arma la sección: totales por tipo y quién tiene envases. tests/46.
+- Próxima etapa: envases al vender (producto con su tipo de envase en Vender) y el reparto.

@@ -109,6 +109,13 @@ const TEMAS = [
   { s: 'Reportes, usuarios y ajustes', a: true, t: 'Poner el logo del negocio', x: 'En <b>Ajustes → Logo del negocio</b>, tocá <b>📷 Elegir imagen</b> y elegí el logo (una foto o un PNG; mejor si es cuadrado). La app lo achica sola. Se ve al abrir la app, arriba en el menú y al elegir el usuario. Con <b>Quitar</b> vuelve el de la app.' },
   { s: 'Reportes, usuarios y ajustes', a: true, t: 'Datos del ticket e impresión', x: 'En <b>Ajustes</b>: nombre, CUIT, dirección, teléfono y pie del ticket, y si se imprime siempre, nunca o se pregunta. Con <b>Imprimir un ticket de prueba</b> lo probás.' },
   { s: 'Reportes, usuarios y ajustes', a: true, t: 'Formas de pago, recargos y tope de descuento', x: 'En <b>Ajustes → Formas de pago y recargos</b>: qué formas se usan, el recargo de cada una y el tope de descuento de los empleados.' },
+  // ---------- Envases (módulo envases)
+  { s: 'Envases', m: 'envases', t: 'Entregar y retirar envases (bidones, sifones, garrafas)', x: `<ol><li>En <b>Clientes</b>, entrá a la ficha del cliente y tocá <b>Entregar / retirar envases</b>.</li>
+    <li>Elegí el envase y poné cuántos <b>llenos dejaste</b>: los <b>vacíos que retiraste</b> se completan solos con el mismo número (canje). Si retiraste otra cantidad, cambiala.</li>
+    <li>Si deja más de los que devuelve, elegí cómo quedan: <b>comodato</b> (prestados), <b>depósito</b> (paga una garantía) o <b>venta</b> del envase. Si hay plata, elegí la forma de pago: va a la caja.</li></ol>
+    Si devuelve envases, se descuentan primero los prestados y después los del depósito (y la app te dice cuánto devolverle).` },
+  { s: 'Envases', m: 'envases', t: 'Cuántos envases tiene cada cliente y cuántos vacíos hay', x: 'En la sección <b>Envases</b>: los prestados, los que tienen depósito (y la plata de garantía) y los <b>vacíos en el negocio</b>. Abajo, la lista de quién tiene envases. Cada cliente puede tener su <b>forma habitual</b> (en su ficha, al lado de Entregar / retirar).' },
+  { s: 'Envases', m: 'envases', a: true, t: 'Cargar los tipos de envase y anotar los vacíos', x: 'En <b>Envases → + Nuevo envase</b>: nombre, qué se propone si el cliente se queda con envases de más, y los precios de depósito y de venta. Con <b>Vacíos ±</b> anotás los que mandaste a llenar, los que compraste, los rotos o una diferencia de conteo.' },
 ];
 
 const sinAcentos = s => String(s ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
@@ -116,7 +123,7 @@ const textoPlano = h => h.replace(/<[^>]+>/g, ' ');
 
 export async function pantallaAyuda(vista, ctx) {
   const admin = ctx.yo.rol === 'admin';
-  const temas = TEMAS.filter(x => admin || !x.a);
+  const temas = TEMAS.filter(x => (admin || !x.a) && (!x.m || (ctx.negocio.modulos || []).includes(x.m)));   // m: solo con ese módulo
   vista.innerHTML = `<div class="cabecera"><div><h2>Ayuda</h2><p class="muted">Cómo hacer cada cosa en la app. Escribí lo que buscás.</p></div>
       ${admin ? '<div class="acciones"><button class="btn primario" id="ver-recorrido">▶ Ver el recorrido de bienvenida</button></div>' : ''}</div>
     <label class="p-buscar ay-buscar"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>
