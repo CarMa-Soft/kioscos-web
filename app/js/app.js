@@ -15,6 +15,7 @@ import { pantallaCompras } from './compras.js';
 import { pantallaPedidos } from './pedidos.js';
 import { pantallaProveedores } from './proveedores.js';
 import { pantallaRemitos } from './remitos.js';
+import { pantallaEnvases } from './envases.js';
 import { VERSION } from './version.js';
 import { recorridoPrimeraVez } from './recorrido.js';
 import { atajoDe, textoAtajo, esAtajo } from './teclado.js';
@@ -38,6 +39,7 @@ const SECCIONES = [
   { ruta: '#/pedidos', nombre: 'Pedidos', ico: '📝', grupo: 'mercaderia', fn: pantallaPedidos, admin: true },
   { ruta: '#/compras', nombre: 'Compras', ico: '🧾', grupo: 'mercaderia', fn: pantallaCompras, admin: true },
   { ruta: '#/proveedores', nombre: 'Proveedores', ico: '🚚', grupo: 'mercaderia', fn: pantallaProveedores, admin: true },
+  { ruta: '#/envases', nombre: 'Envases', ico: '🫙', grupo: 'mercaderia', fn: pantallaEnvases, modulo: 'envases' },
   { ruta: '#/reportes', nombre: 'Reportes', ico: '📊', grupo: 'numeros', fn: pantallaReportes, admin: true },
   { ruta: '#/usuarios', nombre: 'Usuarios', ico: '👤', grupo: 'admin', fn: pantallaUsuarios, admin: true },   // el empleado cambia su PIN desde el menú
   { ruta: '#/ajustes', nombre: 'Ajustes', ico: '⚙️', grupo: 'admin', fn: pantallaAjustes, admin: true },
