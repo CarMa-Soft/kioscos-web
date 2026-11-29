@@ -643,6 +643,13 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
   todos; los **módulos** suman secciones y funciones solo a quien los tiene: `reparto` (recorridos, pedidos fijos, rendición de
   repartidores: sodería, agua, gas, bebidas) y `envases` (retornables: comodato, depósito o venta). Un módulo nuevo se agrega al
   `check` de `negocios.modulos` (migración nueva), a `MODULOS` de ajustes.js y a esta lista.
+- **Rubro** (`negocios.rubro`, el tipo de negocio como plantilla): `almacen` (kiosco, almacén: módulos `balanza`, `catalogo_general`,
+  `encargos`) o `reparto` (sodería, agua, gas, bebidas: `envases`, `reparto`). Al dar de alta un negocio queda `almacen`; para cambiarlo:
+  `select public.admin_rubro('<id>', 'reparto');` (pone sus módulos y lo que necesita de entrada: el reparto suma la forma de pago
+  "Transferencia"). Después se pueden ajustar con `admin_modulos`. Un rubro nuevo: en el `check` de `rubro`, en `modulos_de_rubro` y en
+  `RUBROS` de ajustes.js. `balanza` (Ajustes → Balanza y el código PLU en el producto), `catalogo_general` (sugerencias en Vender y
+  "Cargar productos") y `encargos` (botón Encargo en Vender) solo se esconden en la pantalla (la base no los bloquea: no hay nada que
+  proteger); completar por código de barras desde el catálogo general sigue para todos. tests/51.
 - **Los activa solo CarMa-Soft** desde el editor SQL: `select public.admin_modulos('<id del negocio>', '{reparto,envases}');` (deja
   exactamente esos; `'{}'` los saca todos). El dueño los ve en Ajustes → Módulos, sin poder cambiarlos.
 - `datos_inicio()` trae `negocio.modulos`. Una sección del menú con `modulo: 'reparto'` (SECCIONES de app.js) solo se ve y se abre si el
