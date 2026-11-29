@@ -128,6 +128,15 @@ const TEMAS = [
   { s: 'Envases', m: 'envases', t: 'Cuántos envases tiene cada cliente y cuántos vacíos hay', x: 'En la sección <b>Envases</b>: los prestados, los que tienen depósito (y la plata de garantía) y los <b>vacíos en el negocio</b>. Abajo, la lista de quién tiene envases. Cada cliente puede tener su <b>forma habitual</b> (en su ficha, al lado de Entregar / retirar).' },
   { s: 'Envases', m: 'envases', t: 'Vender productos con envase (bidón, sifón, garrafa)', x: 'Si el producto tiene su envase cargado (en el producto: <b>Envase retornable</b>), al tocar <b>Cobrar</b> aparece <b>Envases</b>: los llenos son los que vendés y los vacíos arrancan igual (canje). Si retirás menos, elegí cómo quedan los de más: comodato, depósito o venta (sin cliente, solo venta). El depósito o la venta del envase se suman a la venta como un renglón. Si se anula la venta, corregí los envases desde la ficha del cliente.' },
   { s: 'Envases', m: 'envases', a: true, t: 'Cargar los tipos de envase y anotar los vacíos', x: 'En <b>Envases → + Nuevo envase</b>: nombre, qué se propone si el cliente se queda con envases de más, y los precios de depósito y de venta. Con <b>Vacíos ±</b> anotás los que mandaste a llenar, los que compraste, los rotos o una diferencia de conteo.' },
+  // ---------- Factura electrónica (módulo factura_electronica)
+  { s: 'Factura electrónica', m: 'factura_electronica', a: true, t: 'Configurar la factura electrónica', x: `<ol>
+    <li>En <b>Ajustes → Factura electrónica → Configurar</b>, completá los datos fiscales y guardá.</li>
+    <li>En <b>Certificado de ARCA</b>, poné un nombre (letras y números) y el CUIT de quien lo pide, y tocá <b>Generar pedido</b>. Descargá el archivo .csr.</li>
+    <li>Subilo a ARCA (en las pruebas, al servicio <b>WSASS</b> con tu clave fiscal) y autorizá el certificado para el servicio <b>wsfe</b>.</li>
+    <li>Pegá en la app el certificado que devuelve ARCA y tocá <b>Cargar certificado</b>.</li>
+    <li>Tocá <b>Probar la conexión con ARCA</b>: muestra cada paso con ✅ o ❌.</li></ol>
+    La clave privada queda guardada y cifrada en el servidor: no hay que descargarla. Por ahora funciona solo en homologación (las pruebas de ARCA).` },
+  { s: 'Factura electrónica', m: 'factura_electronica', a: true, t: 'Renovar el certificado de ARCA', x: 'El certificado vence: la fecha está en <b>Ajustes → Factura electrónica → Configurar</b>, y ahí avisa cuando faltan menos de 30 días. Generá un pedido nuevo, subilo a ARCA y cargá el certificado que devuelve: el anterior sigue en uso hasta ese momento.' },
 ];
 
 const sinAcentos = s => String(s ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');

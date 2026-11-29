@@ -1,0 +1,130 @@
+// Pruebas de las piezas de ARCA, sin llamar a ARCA (respuestas simuladas): deno test supabase/functions/_shared/arca
+// Los datos son inventados y las claves se generan en cada corrida.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+// @ts-ignore node-forge no trae tipos
+import forgeSinTipos from 'npm:node-forge@1.4.4';
+import { cifrar, descifrar, firmarCms, generarClave, generarCsr, revisarCertificado } from './cripto.ts';
+import { armarTra, desXml, errores, escXml, etiquetas, FallaArca, feCondicionesIva, feDummy, fePuntosVenta, feUltimo, loginCms, URL_WSAA, URL_WSFE } from './soap.ts';
+// deno-lint-ignore no-explicit-any
+const forge: any = forgeSinTipos;
+const CUIT = '20123456786';
+const MAESTRA = btoa('0123456789abcdef0123456789abcdef');
+const AUTH = { token: 'T<&>', sign: 'S', cuit: CUIT };
+const DIA = 86400_000;
+
+const ca = forge.pki.rsa.generateKeyPair(1024);
+// Un certificado de prueba, firmado por una autoridad inventada
+function certificar(csrPem: string, desde = new Date(Date.now() - DIA), hasta = new Date(Date.now() + DIA)): string {
+  const csr = forge.pki.certificationRequestFromPem(csrPem), c = forge.pki.createCertificate();
+  c.publicKey = csr.publicKey; c.serialNumber = '01';
+  c.validity.notBefore = desde; c.validity.notAfter = hasta;
+  c.setSubject(csr.subject.attributes); c.setIssuer([{ name: 'commonName', value: 'CA de prueba' }]);
+  c.sign(ca.privateKey, forge.md.sha256.create());
+  return forge.pki.certificateToPem(c);
+}
+const responde = (cuerpo: string, estado = 200) => () => Promise.resolve(new Response(cuerpo, { status: estado }));
+const sobre = (x: string) => `<?xml version="1.0"?><soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/"><soap:Body>${x}</soap:Body></soap:Envelope>`;
+const conCodigo = (codigo: string, patron = /./) => (e: unknown) => e instanceof FallaArca && e.codigo === codigo && patron.test(e.message);
+const clave = await generarClave();
+const csr = generarCsr(clave, { cuit: CUIT, razon: 'Almacén Ñandú & Cía', alias: 'vendalia' });
+
+test('cifrado: ida y vuelta, y atado a su uso', async () => {
+  const c = await cifrar('secreto ñ', MAESTRA, 'clave|a|1');
+  assert.ok(!c.includes('secreto'));
+  assert.equal(await descifrar(c, MAESTRA, 'clave|a|1'), 'secreto ñ');
+  assert.notEqual(c, await cifrar('secreto ñ', MAESTRA, 'clave|a|1'));
+  await assert.rejects(descifrar(c, MAESTRA, 'clave|b|1'));
+  await assert.rejects(descifrar(c, btoa('x'.repeat(32)), 'clave|a|1'));
+  await assert.rejects(cifrar('x', btoa('corta'), 'u'), /32 bytes/);
+});
+
+test('CSR: firmado, con los datos que pide ARCA', () => {
+  const r = forge.pki.certificationRequestFromPem(csr);
+  assert.ok(r.verify());
+  assert.equal(r.publicKey.n.bitLength(), 2048);
+  // deno-lint-ignore no-explicit-any
+  const s = Object.fromEntries(r.subject.attributes.map((a: any) => [a.type, a.value]));
+  assert.equal(s['2.5.4.6'], 'AR');
+  assert.equal(s['2.5.4.3'], 'vendalia');
+  assert.equal(s['2.5.4.5'], `CUIT ${CUIT}`);
+  assert.equal(forge.util.decodeUtf8(s['2.5.4.10']), 'Almacén Ñandú & Cía');   // forge no decodifica al leer
+});
+
+test('certificado: se acepta el propio y se rechazan los demás', async () => {
+  const d = revisarCertificado('texto antes\n' + certificar(csr), clave, CUIT);
+  assert.equal(d.cuit, CUIT);
+  assert.ok(Date.parse(d.vence) > Date.now());
+  assert.throws(() => revisarCertificado(certificar(csr), clave, '27000000006'), /otro CUIT/);
+  assert.throws(() => revisarCertificado(csr, clave, CUIT), /no es un certificado/);
+  assert.throws(() => revisarCertificado(certificar(csr, undefined, new Date(Date.now() - 2000)), clave, CUIT), /vencido/);
+  assert.throws(() => revisarCertificado(certificar(csr, new Date(Date.now() + DIA / 2)), clave, CUIT), /todavía no/);
+  const otra = await generarClave();
+  assert.throws(() => revisarCertificado(certificar(csr), otra, CUIT), /no corresponde/);
+});
+
+test('TRA: hora argentina, con margen y sin source', () => {
+  const t = armarTra('wsfe', new Date('2026-11-29T18:00:00Z'));
+  assert.match(t, /<generationTime>2026-11-29T14:55:00\.000-03:00</);
+  assert.match(t, /<expirationTime>2026-11-29T15:10:00\.000-03:00</);
+  assert.match(t, /<service>wsfe</);
+  assert.ok(!/source|destination/.test(t));
+});
+
+test('CMS: contenido y certificado adentro, y la firma verifica', () => {
+  const cms = firmarCms('<hola>ñ</hola>', certificar(csr), clave);
+  const p7 = forge.pkcs7.messageFromAsn1(forge.asn1.fromDer(forge.util.decode64(cms)));
+  assert.equal(p7.certificates.length, 1);
+  const attrs = forge.asn1.create(forge.asn1.Class.UNIVERSAL, forge.asn1.Type.SET, true, p7.rawCapture.authenticatedAttributes);
+  const md = forge.md.sha256.create();
+  md.update(forge.asn1.toDer(attrs).getBytes());
+  assert.ok(p7.certificates[0].publicKey.verify(md.digest().getBytes(), p7.rawCapture.signature));
+  assert.ok(forge.util.decode64(cms).includes(forge.util.encodeUtf8('<hola>ñ</hola>')));
+});
+
+test('login: lee el ticket y los errores', async () => {
+  let pedido = '';
+  const ta = escXml('<loginTicketResponse><header><expirationTime>2026-11-30T03:00:00.000-03:00</expirationTime></header><credentials><token>tok</token><sign>sig</sign></credentials></loginTicketResponse>');
+  const r = await loginCms('QUJD', (u, i) => {
+    assert.equal(u, URL_WSAA);
+    pedido = String(i.body);
+    return responde(sobre(`<loginCmsResponse><loginCmsReturn>${ta}</loginCmsReturn></loginCmsResponse>`))();
+  });
+  assert.deepEqual(r, { token: 'tok', sign: 'sig', vence: '2026-11-30T03:00:00.000-03:00' });
+  assert.match(pedido, /:in0>QUJD</);
+  const falla = sobre('<soapenv:Fault><faultcode xmlns:ns1="x">ns1:coe.alreadyAuthenticated</faultcode><faultstring>El CEE ya posee un TA valido</faultstring></soapenv:Fault>');
+  await assert.rejects(loginCms('x', responde(falla, 500)), conCodigo('coe.alreadyAuthenticated', /ya posee/));
+  await assert.rejects(loginCms('x', responde('<html>mantenimiento</html>', 503)), conCodigo('respuesta'));
+  await assert.rejects(loginCms('x', () => Promise.reject(new TypeError('red'))), conCodigo('red'));
+});
+
+test('wsfev1: estado, puntos de venta, condiciones y último', async () => {
+  assert.deepEqual(await feDummy((u, i) => {
+    assert.equal(u, URL_WSFE);
+    assert.equal((i.headers as Record<string, string>).SOAPAction, '"http://ar.gov.afip.dif.FEV1/FEDummy"');
+    return responde(sobre('<FEDummyResponse><FEDummyResult><AppServer>OK</AppServer><DbServer>OK</DbServer><AuthServer>OK</AuthServer></FEDummyResult></FEDummyResponse>'))();
+  }), { app: 'OK', base: 'OK', ingreso: 'OK' });
+
+  const resultado = (metodo: string, x: string) => responde(sobre(`<${metodo}Response><${metodo}Result>${x}</${metodo}Result></${metodo}Response>`));
+  const error = (metodo: string, c: number) => resultado(metodo, `<Errors><Err><Code>${c}</Code><Msg>Algo &amp; más</Msg></Err></Errors>`);
+  let cuerpo = '';
+  const puntos = '<ResultGet><PtoVenta><Nro>1</Nro><EmisionTipo>CAE</EmisionTipo><Bloqueado>N</Bloqueado><FchBaja>NULL</FchBaja></PtoVenta>'
+    + '<PtoVenta><Nro>2</Nro><EmisionTipo>CAE</EmisionTipo><Bloqueado>S</Bloqueado><FchBaja>20260101</FchBaja></PtoVenta></ResultGet>';
+  assert.deepEqual(await fePuntosVenta(AUTH, (_u, i) => { cuerpo = String(i.body); return resultado('FEParamGetPtosVenta', puntos)(); }),
+    [{ numero: 1, tipo: 'CAE', bloqueado: false, baja: '' }, { numero: 2, tipo: 'CAE', bloqueado: true, baja: '20260101' }]);
+  assert.match(cuerpo, /<ar:Token>T&lt;&amp;&gt;</);
+  assert.deepEqual(await fePuntosVenta(AUTH, error('FEParamGetPtosVenta', 602)), []);
+  await assert.rejects(fePuntosVenta(AUTH, error('FEParamGetPtosVenta', 600)), conCodigo('600', /^Algo & más \(600\)$/));
+  assert.deepEqual(await feCondicionesIva(AUTH, resultado('FEParamGetCondicionIvaReceptor',
+    '<ResultGet><CondicionIvaReceptor><Id>5</Id><Desc>Consumidor Final</Desc><Cmp_Clase>B/C/49</Cmp_Clase></CondicionIvaReceptor></ResultGet>')),
+    [{ id: 5, nombre: 'Consumidor Final', clases: 'B/C/49' }]);
+  assert.equal(await feUltimo(AUTH, 1, 11, resultado('FECompUltimoAutorizado', '<PtoVta>1</PtoVta><CbteTipo>11</CbteTipo><CbteNro>0</CbteNro>')), 0);
+  await assert.rejects(feUltimo(AUTH, 1, 11, resultado('FECompUltimoAutorizado', '<PtoVta>1</PtoVta>')), conCodigo('respuesta'));
+});
+
+test('XML: entidades y etiquetas parecidas', () => {
+  const s = `<a b="c">'&amp;`;
+  assert.equal(desXml(escXml(s)), s);
+  assert.deepEqual(etiquetas('<x:Err><Code>1</Code></x:Err><Errors/><Err a="1"/>', 'Err'), ['<Code>1</Code>', '']);
+  assert.deepEqual(errores('<Errors><Err><Code>1</Code><Msg>m</Msg></Err></Errors>'), [{ codigo: '1', mensaje: 'm' }]);
+});

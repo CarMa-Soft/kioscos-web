@@ -744,3 +744,24 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
 - Los PR hacia `factura-electronica` **no** se publican en /prueba/ (`prueba-pr.yml` solo dispara con los PR hacia `main`):
   /prueba/ usa la base de producción.
 - La CLI de Supabase nunca con `supabase link`: siempre con `--db-url` o `--project-ref` explícitos.
+
+## Factura electrónica (ARCA)
+- Módulo **`factura_electronica`** (lo prende CarMa-Soft; ningún rubro lo trae, y cambiar el rubro lo saca como a los demás) y, además,
+  el dueño la activa (`fe_config.activa`, apagada de fábrica). Sin el módulo no se ve nada. **Nunca frena el cobro.**
+- **Solo homologación:** el `check` de `fe_config`, `fe_certificados` y `fe_tickets` no acepta otro entorno, y las direcciones de
+  producción no están en el código.
+- **Tablas sin ningún permiso** (ni para `service_role`): `fe_config` (datos fiscales, qué viene marcado al cobrar), `fe_certificados`
+  (un pendiente y un activo por negocio) y `fe_tickets` (el ticket de acceso). Nada fiscal va en `config`: `datos_inicio` la devuelve
+  entera a todos los usuarios.
+- **Función `arca`** (`supabase/functions/arca` + `_shared/arca/`): el permiso lo da `fe_permiso()` llamada como el usuario (dueño con el
+  módulo); lo demás, con las `fe_srv_*` (solo `service_role`). Acciones: `generar_pedido`, `cargar_certificado`, `probar`.
+  `cripto.ts`: clave RSA 2048 (WebCrypto), CSR, control del certificado y firma CMS con SHA-256 (`node-forge`, versión fija).
+  `soap.ts`: WSAA y wsfev1. Pruebas con respuestas simuladas: `deno test --deny-net supabase/functions/_shared`.
+- **La clave privada se genera en el servidor y nunca sale:** se guarda cifrada (AES-256-GCM) con el secreto `ARCA_CLAVE_MAESTRA`
+  (32 bytes en Base64, en Supabase → Edge Functions → Secrets), atada al negocio y al certificado. Sin ese secreto no se recupera: hay
+  que pedir otro certificado. El ticket también va cifrado. `ORIGENES_EXTRA` (solo pruebas): orígenes permitidos además de los publicados.
+- **Ticket de acceso:** dura 12 horas y se reutiliza; lo pide una sola llamada a la vez (`fe_srv_ticket`: vigente / pedir / esperar) y
+  después de un error se esperan 60 segundos. El TRA va sin `source` ni `destination` y con la hora 5 minutos atrás.
+- Renovar: un pedido nuevo no toca el certificado en uso; recién al cargar el nuevo se reemplaza y se descarta el ticket.
+- Pantalla: `factura_config.js`, desde Ajustes. Pruebas: `tests/90_fe_config.sql`.
+- Las migraciones de esta rama se renombran con una fecha posterior a las de `main` antes de unirlas (`base-pruebas.yml` usa `--include-all`).
