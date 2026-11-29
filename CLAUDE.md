@@ -697,6 +697,13 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
   teléfono y WhatsApp, lo que debe el cliente y los totales. **Sin señal:** la salida se guarda en el celular
   (`kioscos.reparto.salida.<negocio>.<id>`) y cada parada marcada va a una cola (`kioscos.reparto.cola.<negocio>`, una por parada) que se
   sube sola al volver la señal (evento online y cada 30 s); reintentar no duplica. tests/49.
+- **Pedidos ocasionales** (`pedidos_reparto`, "traeme 3 bidones el jueves"; cualquiera, desde Reparto → "+ Pedido" o la ficha del
+  cliente): cliente, recorrido (si no se dice, el único del cliente), fecha (tiene que ser un día del recorrido) o el próximo reparto,
+  productos y nota. Al salir (`crear_salida` → `pedidos_a_salida`) entran a la hoja de ruta: se suman al pedido fijo del cliente
+  (`pedido_de_parada`) o el cliente aparece como parada nueva al final; entran en la carga. Con la salida ya armada, entran en el
+  momento (si el repartidor no pasó por ese cliente). Cambiar o cancelar: mientras la parada esté pendiente (`rearmar_parada`: si el
+  cliente estaba solo por el pedido, se saca la parada). Al rendir o anular (trigger `salidas_pedidos`): entregado si la parada se
+  entregó; si no, vuelve a pendiente como "próximo reparto". La hoja de ruta muestra el pedido y su nota en la parada. tests/52.
 - **Rendición** (`rendir_salida`, solo el dueño, con su turno de caja abierto y sin paradas pendientes): las entregas del reparto **no**
   pasan por la caja en el momento (el turno es de quien está en el local); al rendir, cada parada entregada se registra como **venta del
   cliente** con `registrar_venta` (la `clave` de la parada: no se registra dos veces): lo que dejó al precio de la parada, **sin
