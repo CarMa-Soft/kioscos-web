@@ -690,7 +690,11 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
   teléfono y WhatsApp, lo que debe el cliente y los totales. **Sin señal:** la salida se guarda en el celular
   (`kioscos.reparto.salida.<negocio>.<id>`) y cada parada marcada va a una cola (`kioscos.reparto.cola.<negocio>`, una por parada) que se
   sube sola al volver la señal (evento online y cada 30 s); reintentar no duplica. tests/49.
-- **Próxima etapa: rendición** (decidido). Las entregas del reparto **no** pasan por la caja del turno en el momento (el turno es
-  de quien está en el local): **la plata entra a la caja cuando el repartidor rinde**, y ahí cada parada entregada se registra como
-  venta del cliente (`clave` de la parada: no se registra dos veces), con sus envases y su forma de pago: efectivo, transferencia y el
-  resto a cuenta (fiado).
+- **Rendición** (`rendir_salida`, solo el dueño, con su turno de caja abierto y sin paradas pendientes): las entregas del reparto **no**
+  pasan por la caja en el momento (el turno es de quien está en el local); al rendir, cada parada entregada se registra como **venta del
+  cliente** con `registrar_venta` (la `clave` de la parada: no se registra dos veces): lo que dejó al precio de la parada, **sin
+  promociones** (`p_sin_promos` con todas: se cobró lo que dice la hoja), sus envases (`p_envases`; el depósito o la venta del envase
+  como renglones, `cargos_envases_parada`), y los pagos: efectivo, "Transferencia" (tiene que estar entre las formas de pago) y el resto
+  **Fiado** (`p_forzar_limite`). Lo cobrado de más va a la cuenta del cliente (`cobrar_cliente`). Se anota el **efectivo que entregó**
+  el repartidor y la diferencia contra lo esperado. `anular_salida`: una salida sin entregas. Pantalla: "Rendir" en la hoja de ruta
+  (dueño): por cliente, mercadería que salió / entregó / vuelve, envases (llenos que dejó, vacíos que trajo) y el efectivo. tests/50.
