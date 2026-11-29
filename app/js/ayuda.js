@@ -112,6 +112,10 @@ const TEMAS = [
   // ---------- Reparto (módulo reparto)
   { s: 'Reparto', m: 'reparto', t: 'Recorridos y orden de visita', x: 'En <b>Reparto</b> están los recorridos (por zona o por día) con sus días de visita y su repartidor. Arriba dice cuáles tocan hoy. Adentro de cada uno, los clientes <b>en el orden en que se visitan</b>, con su dirección y su pedido fijo. El dueño crea los recorridos, agrega clientes y cambia el orden con ↑ ↓.' },
   { s: 'Reparto', m: 'reparto', t: 'Pedido fijo de un cliente (lo de siempre)', x: 'Lo que se le lleva en cada visita (por ejemplo, 2 bidones de agua). Se anota desde el recorrido (<b>Pedido fijo</b>) o desde la ficha del cliente. Lo va a usar la hoja de ruta del repartidor.' },
+  { s: 'Reparto', m: 'reparto', t: 'Salir a repartir con la hoja de ruta (en el celular)', x: `<ol><li>En <b>Reparto</b>, en el recorrido que toca hoy, tocá <b>Salir</b>: se arma la hoja de ruta con los clientes en orden y lo que se lleva a cada uno (arriba, la <b>carga</b>).</li>
+    <li>En cada cliente: <b>Entregado</b> (cambiá las cantidades si dejó otra cosa, los envases y lo que te pagó en efectivo o transferencia: el resto queda a su cuenta), <b>No estaba</b> o <b>No quiso</b>.</li>
+    <li>Tocá la dirección para abrir el mapa, o el teléfono para llamar o mandar WhatsApp.</li></ol>
+    <b>Sin señal</b> se sigue igual: lo marcado se guarda en el celular y se sube solo cuando vuelve la señal. La plata entra a la caja cuando rendís.` },
   // ---------- Envases (módulo envases)
   { s: 'Envases', m: 'envases', t: 'Entregar y retirar envases (bidones, sifones, garrafas)', x: `<ol><li>En <b>Clientes</b>, entrá a la ficha del cliente y tocá <b>Entregar / retirar envases</b>.</li>
     <li>Elegí el envase y poné cuántos <b>llenos dejaste</b>: los <b>vacíos que retiraste</b> se completan solos con el mismo número (canje). Si retiraste otra cantidad, cambiala.</li>

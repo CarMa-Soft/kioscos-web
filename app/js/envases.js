@@ -198,6 +198,9 @@ export async function cargarParaVender(ctx) {
   return datosVenta;
 }
 
+// Los tipos de envase que bajó cargarParaVender (para el reparto)
+export const tiposDeEnvase = () => datosVenta?.tipos || [];
+
 // Los envases de los productos de la venta: { tipo_id: llenos } (cantidades enteras; los productos por peso no llevan envase)
 export function envasesDeLaVenta(items) {
   if (!datosVenta) return {};
