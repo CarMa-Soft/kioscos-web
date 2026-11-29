@@ -5,6 +5,9 @@ import { $, $$, esc, numero, aviso, correr } from './ui.js';
 import { imprimir, ticketVenta } from './impresion.js';
 import { ATAJO_FABRICA, atajoDe, textoAtajo, atajoApretado, problemaAtajo } from './teclado.js';
 
+// Los módulos que puede tener un negocio (negocios.modulos; los activa CarMa-Soft, acá solo se muestran)
+const MODULOS = { reparto: 'Reparto: recorridos, pedidos fijos y rendición de los repartidores', envases: 'Envases retornables: comodato, depósito o venta' };
+
 export async function pantallaAjustes(vista, ctx) {
   const [c, motivos] = await Promise.all([llamar('estado_caja'), llamar('motivos_remito')]);
   let formas = c.formas_pago.filter(f => f !== 'Efectivo');
@@ -27,6 +30,11 @@ export async function pantallaAjustes(vista, ctx) {
         ${[['58', '58 mm (impresora térmica chica)'], ['76', '76 mm (comandera, como la Epson TM-U220)']].map(([v, t]) => `<option value="${v}" ${papel === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
       <div class="fila"><button class="btn primario">Guardar</button><button type="button" class="btn" id="prueba">Imprimir un ticket de prueba</button></div>
     </form>
+    <div class="form ancho recuadro-blanco" id="modulos"><h3>Módulos</h3>
+      <p class="muted chico">Lo de siempre (vender, caja, stock, clientes, compras) viene con la app. Los módulos suman funciones según el tipo
+        de negocio; para sumar o quitar uno, hablá con CarMa-Soft.</p>
+      <ul class="lista-modulos">${Object.entries(MODULOS).map(([m, t]) => `<li>${(ctx.negocio.modulos || []).includes(m) ? '✅' : '➖'} ${esc(t)}</li>`).join('')}</ul>
+    </div>
     <div class="form ancho recuadro-blanco" id="logo-negocio"><h3>Logo del negocio</h3>
       <p class="muted chico">Se ve al abrir la app, arriba en el menú y al elegir el usuario. Una imagen cuadrada (o casi) queda mejor; la app la achica sola.</p>
       <div class="logo-fila"><div class="logo-vista" id="logo-vista"></div>

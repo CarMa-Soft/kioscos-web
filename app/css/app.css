@@ -631,3 +631,6 @@ details.pagadas summary h3 { display: inline-block; }
 
 /* "¿Olvidaste tu PIN?": la pista del email del dueño */
 .pista-dueno { margin: 0; padding: .5rem .7rem; border-radius: 8px; background: #f0fdf4; color: #05603a; }
+
+/* Ajustes: módulos del negocio (solo se muestran) */
+.lista-modulos { list-style: none; padding: 0; margin: .4rem 0 0; display: grid; gap: .35rem; }
