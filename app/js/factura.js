@@ -159,29 +159,45 @@ async function emitir(c) {
 }
 const titulo = c => `Factura ${c.letra} ${numeroFactura(c)}`;
 
+// Cómo va la factura de lo que se acaba de cobrar: un cartel abajo, por encima del ✓ de la venta. El aviso común no alcanza: sale
+// atenuado detrás del ✓ y dura poco. Lo que salió bien se va solo; lo demás queda hasta cerrarlo.
+let ocultar = null;
+function cartel(texto, tipo, { imprimir: alImprimir = null, dura = 0 } = {}) {
+  clearTimeout(ocultar);
+  document.querySelector('#fe-cartel')?.remove();
+  const el = document.createElement('div');
+  el.id = 'fe-cartel'; el.className = `aviso flotante ${tipo}`; el.setAttribute('role', 'status');
+  Object.assign(el.style, { top: 'auto', bottom: '1rem', zIndex: 60 });
+  el.innerHTML = `<span>${esc(texto)}</span> ${alImprimir ? '<button type="button" class="btn chico" data-fe="imprimir">Imprimir</button> ' : ''}<button type="button" class="link" data-fe="cerrar" aria-label="Cerrar">✕</button>`;
+  document.body.append(el);
+  $('[data-fe=cerrar]', el).onclick = () => el.remove();
+  if (alImprimir) $('[data-fe=imprimir]', el).onclick = () => { el.remove(); correr(alImprimir); };
+  if (dura) ocultar = setTimeout(() => el.remove(), dura);
+}
+
 // Después de cobrar. No se espera: Vender sigue. Si el CAE llega enseguida se imprime la factura; si no, el ticket.
 export async function facturar(ctx, clave, venta, imprimirYa) {
   const x = leer(claveCola(ctx), []).find(y => y.clave === clave);
   const ticket = () => { if (imprimirYa) imprimir(ticketVenta(venta, ctx.config)); };
   if (!x) return ticket();
-  aviso('Pidiendo la factura a ARCA…', 'info');
+  cartel('Pidiendo la factura a ARCA…', 'info');
   const p = pedirAnotada(ctx, x);
   const c = await Promise.race([p.catch(e => ({ falla: e })), new Promise(r => setTimeout(() => r({ tarda: true }), IMPRESION_MS))]);
   if (c?.tarda) {
     ticket();
-    aviso(`ARCA está tardando: la factura de la venta #${venta.numero} queda pendiente`, 'info');
-    p.then(y => { if (y?.estado === 'autorizado') aviso(`Salió la ${titulo(y)}: imprimila desde la venta #${venta.numero} en Caja`, 'ok'); }).catch(() => {});
+    cartel(`ARCA está tardando: la factura de la venta #${venta.numero} queda pendiente`, 'info');
+    p.then(y => { if (y?.estado === 'autorizado') cartel(`Salió la ${titulo(y)} de la venta #${venta.numero}`, 'ok', { imprimir: () => imprimirFactura(y, ctx.config) }); }).catch(() => {});
     return;
   }
   if (c?.estado === 'autorizado') {
-    aviso(titulo(c), 'ok');
-    if (imprimirYa) await imprimirFactura(c, ctx.config).catch(() => { ticket(); aviso(`${titulo(c)}: no se pudo armar el QR para imprimirla. Imprimila después desde la venta #${venta.numero}`); });
+    cartel(`${titulo(c)} · venta #${venta.numero}`, 'ok', { imprimir: () => imprimirFactura(c, ctx.config), dura: 12000 });
+    if (imprimirYa) await imprimirFactura(c, ctx.config).catch(() => { ticket(); cartel(`${titulo(c)}: no se pudo armar el QR para imprimirla. Imprimila después desde la venta #${venta.numero}`, 'mal'); });
     return;
   }
   ticket();
-  if (c?.estado === 'rechazado') aviso(`ARCA rechazó la factura de la venta #${venta.numero}: ${c.error}`);
-  else if (c?.falla) aviso(`La venta #${venta.numero} se cobró, pero la factura no salió: ${c.falla.message}`);
-  else aviso(`La factura de la venta #${venta.numero} queda pendiente${c?.error ? `: ${c.error}` : ''}`, 'info');
+  if (c?.estado === 'rechazado') { avisados.add(c.id); cartel(`ARCA rechazó la factura de la venta #${venta.numero}: ${c.error}. Corregila desde la venta, en Caja.`, 'mal'); }
+  else if (c?.falla) cartel(`La venta #${venta.numero} se cobró, pero la factura no salió: ${c.falla.message}`, 'mal');
+  else cartel(`La factura de la venta #${venta.numero} queda pendiente${c?.error ? `: ${c.error}` : ''}. Se reintenta sola.`, 'info');
 }
 
 // ---------- Reintentos ----------
