@@ -741,3 +741,7 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
   **Fiado** (`p_forzar_limite`). Lo cobrado de más va a la cuenta del cliente (`cobrar_cliente`). Se anota el **efectivo que entregó**
   el repartidor y la diferencia contra lo esperado. `anular_salida`: una salida sin entregas. Pantalla: "Rendir" en la hoja de ruta
   (dueño): por cliente, mercadería que salió / entregó / vuelve, envases (llenos que dejó, vacíos que trajo) y el efectivo. tests/50.
+  **Falta rendir** (base 60, tests/57): hasta rendir, lo entregado no está en la cuenta del cliente, así que se avisa: el pedido trae
+  `parada` (el estado de su parada) y dice "entregado · falta rendir" con "Ir a rendir ›" en vez de Cambiar/Cancelar; la tarjeta de la
+  hoja de ruta abierta tiene "Abrir ›" y, con todo marcado, "✔ Todo marcado: falta rendir"; la ficha del cliente muestra lo entregado
+  sin rendir (`reparto_sin_rendir`: qué, cuánto y cuánto a cuenta).

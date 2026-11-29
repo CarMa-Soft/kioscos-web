@@ -664,6 +664,10 @@ details.pagadas summary h3 { display: inline-block; }
 
 /* Reparto: hoja de ruta en el celular */
 .rp-hoy.rendida { background: var(--suave); }
+.rp-hoy.falta { background: #b54708; }
+.rp-falta { color: #b54708; font-weight: 600; margin-right: auto; }
+.rp-salida .fila { align-items: center; justify-content: flex-end; }
+.rp-sin-rendir { background: #fffaeb; border: 1px solid #fedf89; border-radius: 8px; padding: .5rem .7rem; margin: .5rem 0; }
 .rp-salida.abierta { border-color: var(--info); }
 .rp-paradas { list-style: none; padding: 0; margin: 1rem 0; display: grid; gap: .6rem; }
 .rp-parada { background: #fff; border: 1px solid var(--borde); border-left: 5px solid var(--borde); border-radius: 10px; padding: .7rem .9rem; display: grid; gap: .25rem; }

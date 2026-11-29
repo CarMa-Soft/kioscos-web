@@ -39,12 +39,15 @@ export async function pantallaReparto(vista, ctx) {
     <div id="rp-cola"></div>
     ${pedidos.length ? `<h3>Pedidos para repartir</h3><div class="rp-lista">${pedidos.map(p => `<div class="rp-tarjeta rp-pedido-t">
         <div class="rp-nombre">${esc(p.cliente)} <span class="muted chico">${p.primero ? '🚀 el primero que salga' : `${p.fecha ? fechaCorta(p.fecha) : 'próximo reparto'} · ${esc(p.recorrido)}`}</span>
-          ${p.estado === 'en_salida' ? ' <span class="rp-hoy">en la hoja de ruta</span>' : ''}</div>
+          ${estadoPedido(p)}</div>
         <div>📦 ${esc(textoPedido(p.items))}</div>${p.nota ? `<div class="muted chico">📝 ${esc(p.nota)}</div>` : ''}
-        <div class="fila"><button class="btn chico" data-ed-pedido="${p.id}">Cambiar</button><button class="btn chico peligro" data-cancelar-pedido="${p.id}">Cancelar</button></div></div>`).join('')}</div>` : ''}
+        ${marcado(p) ? `<div class="fila"><button class="btn chico primario" data-ir-salida="${p.salida_id}">${p.parada === 'entregado' ? 'Ir a rendir ›' : 'Ver la hoja de ruta ›'}</button></div>`
+          : `<div class="fila"><button class="btn chico" data-ed-pedido="${p.id}">Cambiar</button><button class="btn chico peligro" data-cancelar-pedido="${p.id}">Cancelar</button></div>`}</div>`).join('')}</div>` : ''}
     ${sal.salidas.length ? `<h3>Hojas de ruta</h3><div class="rp-lista">${sal.salidas.map(s => `<div class="rp-tarjeta rp-salida ${s.estado}" data-salida="${s.id}">
         <div class="rp-nombre">${s.envio ? '🚚 Envío' : esc(s.recorrido || 'Salida')} <span class="muted chico">${fechaCorta(s.fecha)}${s.envio && s.creado ? ' ' + new Date(s.creado).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) : ''}</span>${s.estado === 'rendida' ? ' <span class="rp-hoy rendida">rendida</span>' : ''}</div>
-        <div class="muted">${esc(s.repartidor || '')} · ${s.paradas - s.pendientes} de ${s.paradas} paradas · ${plata(s.efectivo)} en efectivo</div></div>`).join('')}</div>` : ''}
+        <div class="muted">${esc(s.repartidor || '')} · ${s.paradas - s.pendientes} de ${s.paradas} paradas · ${plata(s.efectivo)} en efectivo</div>
+        ${s.estado === 'abierta' ? `<div class="fila">${s.paradas && !s.pendientes ? '<span class="rp-falta">✔ Todo marcado: falta rendir</span>' : ''}
+          <button class="btn chico ${s.paradas && !s.pendientes ? 'primario' : ''}">${s.paradas && !s.pendientes && admin ? 'Abrir y rendir ›' : 'Abrir ›'}</button></div>` : ''}</div>`).join('')}</div>` : ''}
     <h3>Recorridos</h3>
     <div class="rp-lista">${lista.length ? lista.map(r => `<div class="rp-tarjeta ${r.dias.includes(hoy) ? 'hoy' : ''}" data-id="${r.id}">
         <div class="rp-nombre">${esc(r.nombre)}${r.dias.includes(hoy) ? ' <span class="rp-hoy">hoy</span>' : ''}</div>
@@ -59,6 +62,7 @@ export async function pantallaReparto(vista, ctx) {
   $$('[data-cancelar-pedido]', vista).forEach(b => b.onclick = () => cancelarPedido(pedidos.find(p => p.id === +b.dataset.cancelarPedido), ctx.recargar));
   $$('.rp-tarjeta[data-id]', vista).forEach(el => tarjeta(el, () => abrir(+el.dataset.id)));
   $$('.rp-salida', vista).forEach(el => tarjeta(el, () => hoja(+el.dataset.salida)));
+  $$('[data-ir-salida]', vista).forEach(b => b.onclick = () => hoja(+b.dataset.irSalida));
   $$('[data-salir]', vista).forEach(b => b.onclick = () => correr(async () => {
     const s = await llamar('crear_salida', { p: { recorrido_id: +b.dataset.salir } });
     guardarSalida(s); hoja(s.id);
@@ -205,19 +209,32 @@ export function formPedidoFijo(cliente, pedido, despues) {
   $('#pf-buscar', m.el).focus();
 }
 
+// El repartidor ya pasó por ese cliente: el pedido no se cambia ni se cancela (se corrige en la hoja de ruta)
+const marcado = p => p.estado === 'en_salida' && p.parada && p.parada !== 'pendiente';
+const PARADA = { entregado: 'entregado · falta rendir', no_estaba: 'no estaba · falta rendir', no_quiso: 'no quiso · falta rendir' };
+function estadoPedido(p, texto) {
+  if (p.estado !== 'en_salida') return '';
+  const t = marcado(p) ? PARADA[p.parada] || 'marcado · falta rendir' : 'en la hoja de ruta';
+  return texto ? t : ` <span class="rp-hoy ${marcado(p) ? 'falta' : ''}">${t}</span>`;
+}
+
 // ---------- En la ficha del cliente ----------
 
 export async function repartoDelCliente(cont, cliente, ctx, alCambiar) {
   if (!cont || !(ctx.negocio.modulos || []).includes('reparto')) return;
-  const [r, peds] = await Promise.all([llamar('reparto_cliente', { p_cliente_id: cliente.id }), llamar('pedidos_reparto', { p_cliente_id: cliente.id })]);
+  const [r, peds, sin] = await Promise.all([llamar('reparto_cliente', { p_cliente_id: cliente.id }), llamar('pedidos_reparto', { p_cliente_id: cliente.id }),
+    llamar('reparto_sin_rendir', { p_cliente_id: cliente.id })]);
   cont.innerHTML = `<div class="c-titulo"><span aria-hidden="true">🚚</span><h3>Reparto</h3></div>
     <div class="env-cli"><p>${r.recorridos.length ? r.recorridos.map(x => `<b>${esc(x.nombre)}</b> (${esc(textoDias(x.dias))}) · ${x.orden}.º de ${x.de}`).join(' · ')
       : 'No está en ningún recorrido.' + (ctx.yo.rol === 'admin' ? ' Se agrega desde Reparto.' : '')}</p>
       <p>${r.pedido.length ? `Pedido fijo: <b>${esc(textoPedido(r.pedido))}</b>` : '<span class="muted">Sin pedido fijo.</span>'}
         · ${r.lat != null ? `<a href="https://www.google.com/maps/search/?api=1&query=${r.lat},${r.lng}" target="_blank" rel="noopener">📍 Ubicación guardada</a>`
           : '<span class="muted">sin ubicación (el repartidor la guarda desde la hoja de ruta, en la puerta)</span>'}</p>
-      ${peds.map(p => `<p>📦 Pedido para ${p.primero ? 'el primero que salga' : `${p.fecha ? fechaCorta(p.fecha) : 'el próximo reparto'} (${esc(p.recorrido)})`}: <b>${esc(textoPedido(p.items))}</b>${p.nota ? ` · ${esc(p.nota)}` : ''}
-        <button class="link" data-ed-pedido="${p.id}">cambiar</button> · <button class="link" data-cancelar-pedido="${p.id}">cancelar</button></p>`).join('')}
+      ${sin.map(x => `<div class="rp-sin-rendir">⏳ <b>Entregado ${x.envio ? 'en el envío' : 'en el reparto'} del ${fechaCorta(x.fecha)}, falta rendir:</b>
+        ${esc(textoPedido(x.items))} (${plata(x.total)})${x.a_cuenta > 0 ? ` · <b>${plata(x.a_cuenta)} a cuenta</b>` : ' · pagado'}.
+        <span class="muted chico">Pasa a su cuenta cuando se rinde la hoja de ruta.</span></div>`).join('')}
+      ${peds.filter(p => p.parada !== 'entregado').map(p => `<p>📦 Pedido para ${p.primero ? 'el primero que salga' : `${p.fecha ? fechaCorta(p.fecha) : 'el próximo reparto'} (${esc(p.recorrido)})`}: <b>${esc(textoPedido(p.items))}</b>${p.nota ? ` · ${esc(p.nota)}` : ''}
+        ${marcado(p) ? ` · <span class="muted">${estadoPedido(p, true)}</span>` : `<button class="link" data-ed-pedido="${p.id}">cambiar</button> · <button class="link" data-cancelar-pedido="${p.id}">cancelar</button>`}</p>`).join('')}
       <div class="fila"><button class="btn" id="rp-pedido">${r.pedido.length ? 'Cambiar pedido fijo' : 'Anotar pedido fijo'}</button>
         <button class="btn" id="rp-pedido-uno">+ Pedido para repartir</button></div></div>`;
   $('#rp-pedido', cont).onclick = () => formPedidoFijo(cliente, r.pedido, alCambiar);
