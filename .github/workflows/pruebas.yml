@@ -59,6 +59,10 @@ jobs:
       - name: Revisar las funciones de Supabase
         run: for f in supabase/functions/*/index.ts; do deno check "$f"; done
 
+      # Con respuestas simuladas: --deny-net no las deja salir a internet
+      - name: Pruebas de las funciones
+        run: deno test --deny-net supabase/functions/_shared
+
       - name: Correr las pruebas
         run: psql "$BASE" -X -q -v ON_ERROR_STOP=1 -f "$RUNNER_TEMP/pruebas.sql"
 

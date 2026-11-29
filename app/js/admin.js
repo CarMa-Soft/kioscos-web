@@ -11,7 +11,8 @@ const sb = createClient(SUPABASE_URL, SUPABASE_KEY, {
 });
 const app = $('#app');
 const RUBROS = { almacen: 'Kiosco / almacén', reparto: 'Venta y reparto' };
-const MODULOS = { balanza: 'Balanza', catalogo_general: 'Catálogo general', encargos: 'Encargos', envases: 'Envases', reparto: 'Reparto' };
+const MODULOS = { balanza: 'Balanza', catalogo_general: 'Catálogo general', encargos: 'Encargos', envases: 'Envases', reparto: 'Reparto',
+  factura_electronica: 'Factura electrónica' };
 const fecha = f => f ? new Date(f).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: '2-digit' }) : '—';
 
 async function rpc(nombre, args) {

@@ -1,6 +1,7 @@
 # Aplica las migraciones de la rama factura-electronica a la BASE DE PRUEBAS (proyecto "Kioscos pruebas FE"), nunca a
 # producción. Usa el secreto SUPABASE_DB_URL_PRUEBAS y la variable SUPABASE_REF_PRUEBAS (Settings → Secrets and variables
-# → Actions). Corta si la cadena no es la del proyecto de pruebas o si es la de producción.
+# → Actions). --include-all: main puede traer migraciones con fecha anterior a las de esta rama ya aplicadas.
+# Corta si la cadena no es la del proyecto de pruebas o si es la de producción.
 name: Actualizar la base de pruebas
 
 on:
@@ -41,7 +42,7 @@ jobs:
           version: 2.117.0
 
       - name: Migraciones que se van a aplicar
-        run: supabase db push --db-url "$SUPABASE_DB_URL" --dry-run
+        run: supabase db push --db-url "$SUPABASE_DB_URL" --include-all --dry-run
 
       - name: Aplicar
-        run: supabase db push --db-url "$SUPABASE_DB_URL" --yes
+        run: supabase db push --db-url "$SUPABASE_DB_URL" --include-all --yes

@@ -3,12 +3,16 @@
 import { llamar } from './base.js';
 import { $, $$, esc, numero, aviso, correr } from './ui.js';
 import { imprimir, ticketVenta } from './impresion.js';
+import { pantallaFacturaConfig } from './factura_config.js';
 import { ATAJO_FABRICA, atajoDe, textoAtajo, atajoApretado, problemaAtajo } from './teclado.js';
 
 // Los módulos que puede tener un negocio (negocios.modulos; los activa CarMa-Soft, acá solo se muestran)
 const MODULOS = { reparto: 'Reparto: recorridos, pedidos fijos y rendición de los repartidores', envases: 'Envases retornables: comodato, depósito o venta',
   balanza: 'Balanza: leer las etiquetas de la balanza al escanear', catalogo_general: 'Catálogo general: más de 75.000 productos de kioscos y almacenes para cargar rápido',
-  encargos: 'Encargos: lo que un cliente encarga (sin pagar o con seña) y se le entrega cuando llega' };
+  encargos: 'Encargos: lo que un cliente encarga (sin pagar o con seña) y se le entrega cuando llega',
+  factura_electronica: 'Factura electrónica (ARCA)' };
+// Los que no se listan si el negocio no los tiene
+const SOLO_SI_LO_TIENE = ['factura_electronica'];
 const RUBROS = { almacen: 'Kiosco / almacén', reparto: 'Venta y reparto (sodería, agua, gas, bebidas)' };
 
 export async function pantallaAjustes(vista, ctx) {
@@ -37,8 +41,11 @@ export async function pantallaAjustes(vista, ctx) {
       <p>Tipo de negocio: <b>${esc(RUBROS[ctx.negocio.rubro] || ctx.negocio.rubro || 'Kiosco / almacén')}</b></p>
       <p class="muted chico">Lo de siempre (vender, caja, stock, clientes, compras) viene con la app. Los módulos suman funciones según el tipo
         de negocio; para sumar o quitar uno, hablá con CarMa-Soft.</p>
-      <ul class="lista-modulos">${Object.entries(MODULOS).map(([m, t]) => `<li>${(ctx.negocio.modulos || []).includes(m) ? '✅' : '➖'} ${esc(t)}</li>`).join('')}</ul>
+      <ul class="lista-modulos">${Object.entries(MODULOS).filter(([m]) => !SOLO_SI_LO_TIENE.includes(m) || (ctx.negocio.modulos || []).includes(m)).map(([m, t]) => `<li>${(ctx.negocio.modulos || []).includes(m) ? '✅' : '➖'} ${esc(t)}</li>`).join('')}</ul>
     </div>
+    ${(ctx.negocio.modulos || []).includes('factura_electronica') ? `<div class="form ancho recuadro-blanco"><h3>Factura electrónica</h3>
+      <p class="muted chico">Datos fiscales, certificado de ARCA y prueba de conexión.</p>
+      <div class="fila"><button type="button" class="btn" id="fe-abrir">Configurar</button></div></div>` : ''}
     <div class="form ancho recuadro-blanco" id="logo-negocio"><h3>Logo del negocio</h3>
       <p class="muted chico">Se ve al abrir la app, arriba en el menú y al elegir el usuario. Una imagen cuadrada (o casi) queda mejor; la app la achica sola.</p>
       <div class="logo-fila"><div class="logo-vista" id="logo-vista"></div>
@@ -92,6 +99,7 @@ export async function pantallaAjustes(vista, ctx) {
       <div class="fila"><button class="btn primario">Guardar</button><button type="button" class="btn" id="atajo-fabrica">Volver a ${esc(textoAtajo(ATAJO_FABRICA))}</button></div>
     </form>
     <div class="form ancho recuadro-blanco"><h3>Lectura de facturas con IA</h3><div id="uso-ia" class="muted">…</div></div>`;
+  if ($('#fe-abrir')) $('#fe-abrir').onclick = () => correr(() => pantallaFacturaConfig(vista, ctx, () => pantallaAjustes(vista, ctx)));
   llamar('uso_ia').then(u => {
     $('#uso-ia').innerHTML = `Este mes: <b>${u.mes.lecturas}</b> lectura${+u.mes.lecturas === 1 ? '' : 's'} · US$ ${(+u.mes.costo_usd).toFixed(2)}
       · En total: ${u.total.lecturas} · US$ ${(+u.total.costo_usd).toFixed(2)}

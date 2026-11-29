@@ -422,3 +422,7 @@ verify_jwt = false
 # Factura desde el celular: la página del celular no inicia sesión; la autoriza el código del QR (lo controla la base).
 [functions.subir-factura]
 verify_jwt = false
+
+# Factura electrónica (ARCA). El permiso lo controla la base (fe_permiso, con la sesión y el PIN del usuario).
+[functions.arca]
+verify_jwt = false
