@@ -671,4 +671,17 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
   coincide con lo que corresponde. Todo en la misma transacción y con la clave de la venta (no se anota dos veces; sin conexión también).
   Sin cliente: solo canje o venta del envase. La devolución de un depósito en una venta sale de la caja en efectivo. tests/47.
   **Si se anula o devuelve la venta, los envases no se corrigen solos:** se corrigen desde la ficha del cliente.
-- Próxima etapa: el reparto (clientes de reparto, pedidos fijos, hoja de ruta en el celular y rendición).
+- El reparto sigue en "Reparto" (abajo).
+
+## Reparto (módulo reparto: app/js/reparto.js)
+- **Recorridos** (`recorridos`, sección **Reparto**): nombre (zona), días de visita (`dias` 1 lunes … 7 domingo), repartidor
+  (opcional, un usuario). Arriba dice cuáles tocan hoy. Adentro, sus **clientes en orden de visita** (`recorrido_clientes.orden`;
+  `ordenar_recorrido` reemplaza la lista entera: agregar, sacar, ↑ ↓). Crear, editar y ordenar: solo el dueño. Un cliente puede
+  estar en varios recorridos.
+- **Pedido fijo** (`pedidos_fijos`, "lo de siempre"): lo que se le lleva al cliente en cada visita. Lo anota cualquiera, desde el
+  recorrido o desde la ficha del cliente (`repartoDelCliente`: en qué recorrido está, en qué lugar, y su pedido). tests/48.
+- **Próximas etapas** (decidido): **hoja de ruta** (una salida = recorrido + día + repartidor: la carga sale de los pedidos fijos; en el
+  celular el repartidor marca cada parada entregado / no estaba / no quiso, con lo que dejó, los envases y cómo pagó, también sin
+  señal) y **rendición**. Las entregas del reparto **no** pasan por la caja del turno en el momento (el turno es de quien está en el
+  local): **la plata entra a la caja cuando el repartidor rinde**, y ahí cada entrega se registra como venta del cliente (con su fecha
+  de entrega, sus envases y su forma de pago: efectivo, transferencia o a cuenta/fiado).

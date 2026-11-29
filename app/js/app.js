@@ -16,6 +16,7 @@ import { pantallaPedidos } from './pedidos.js';
 import { pantallaProveedores } from './proveedores.js';
 import { pantallaRemitos } from './remitos.js';
 import { pantallaEnvases } from './envases.js';
+import { pantallaReparto } from './reparto.js';
 import { VERSION } from './version.js';
 import { recorridoPrimeraVez } from './recorrido.js';
 import { atajoDe, textoAtajo, esAtajo } from './teclado.js';
@@ -34,6 +35,7 @@ const SECCIONES = [
   { ruta: '#/vender', nombre: 'Vender', ico: '🛒', grupo: 'dia', fn: pantallaVender },
   { ruta: '#/caja', nombre: 'Caja', ico: '💵', grupo: 'dia', fn: pantallaCaja },
   { ruta: '#/clientes', nombre: 'Clientes', ico: '👥', grupo: 'dia', fn: pantallaClientes },
+  { ruta: '#/reparto', nombre: 'Reparto', ico: '🛻', grupo: 'dia', fn: pantallaReparto, modulo: 'reparto' },
   { ruta: '#/productos', nombre: 'Productos', ico: '🏷️', grupo: 'mercaderia', fn: pantallaProductos, admin: true },
   { ruta: '#/remitos', nombre: 'Entradas y salidas', ico: '🔄', grupo: 'mercaderia', fn: pantallaRemitos, admin: true },
   { ruta: '#/pedidos', nombre: 'Pedidos', ico: '📝', grupo: 'mercaderia', fn: pantallaPedidos, admin: true },

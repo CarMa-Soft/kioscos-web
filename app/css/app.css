@@ -643,3 +643,21 @@ details.pagadas summary h3 { display: inline-block; }
 .env-cli .fila { align-items: end; flex-wrap: wrap; }
 .env-cli details { margin-top: .6rem; }
 .env-resumen { min-height: 1.4em; font-weight: 600; }
+
+/* Reparto: recorridos y clientes en orden (módulo reparto) */
+.rp-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: .8rem; margin-top: 1rem; }
+.rp-tarjeta { background: #fff; border: 1px solid var(--borde); border-radius: 12px; padding: .9rem 1rem; }
+.rp-tarjeta.hoy { border-color: var(--primario); box-shadow: 0 0 0 1px var(--primario) inset; }
+.rp-nombre { font-weight: 700; font-size: 1.05rem; }
+.rp-hoy { background: var(--primario); color: #fff; border-radius: 999px; padding: 0 .5rem; font-size: .75rem; vertical-align: middle; }
+.rp-clientes { list-style: none; counter-reset: rp; padding: 0; margin: 1rem 0; display: grid; gap: .5rem; }
+.rp-clientes > li { counter-increment: rp; display: flex; gap: .8rem; align-items: center; background: #fff; border: 1px solid var(--borde); border-radius: 10px; padding: .6rem .8rem; }
+.rp-clientes > li::before { content: counter(rp); font-weight: 700; min-width: 1.6rem; height: 1.6rem; border-radius: 50%; background: var(--fondo); display: grid; place-items: center; }
+.rp-cli { flex: 1; min-width: 0; }
+.rp-acc { display: flex; gap: .3rem; flex-wrap: wrap; justify-content: flex-end; }
+.rp-dias { display: flex; flex-wrap: wrap; gap: .3rem 1rem; border: 1px solid var(--borde); border-radius: 8px; }
+.rp-elegir { display: grid; gap: .3rem; max-height: 50vh; overflow: auto; margin: .5rem 0; }
+.rp-op { text-align: left; font: inherit; background: #fff; border: 1px solid var(--borde); border-radius: 8px; padding: .5rem .7rem; cursor: pointer; display: grid; }
+.rp-op:hover { border-color: var(--primario); }
+.pf-cant { width: 6rem; text-align: right; }
+@media (max-width: 800px) { .rp-clientes > li { flex-wrap: wrap; } .rp-acc { width: 100%; justify-content: flex-start; } }
