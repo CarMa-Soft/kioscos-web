@@ -663,4 +663,12 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
   promedio) y corta si devuelve más de los que tiene. La plata va a `caja` del turno (`requiere_turno`) con la forma elegida (no Fiado).
 - En la **ficha del cliente** (clientes.js → `envasesDelCliente`): saldo por envase, "Entregar / retirar envases" (los vacíos se
   completan solos con los llenos: canje) y su forma habitual. `envases()` arma la sección: totales por tipo y quién tiene envases. tests/46.
-- Próxima etapa: envases al vender (producto con su tipo de envase en Vender) y el reparto.
+- **Al vender:** el producto lleva su envase (`productos.envase_tipo_id`, en el formulario del producto; `envase_producto`,
+  `productos_con_envase`). Al cobrar, si la venta tiene productos con envase, Vender pregunta (envases.js `elegirEnvasesVenta`) los
+  llenos que deja (los de los productos) y los vacíos que retira (de entrada, los mismos: canje). El depósito o la venta del envase se
+  suman a la venta como renglones Varios con `envase: true` (se cobran con la venta, también fiado); `registrar_venta(p_envases)` anota
+  los movimientos con `envases_mover` (la misma cuenta que `mover_envases`), atados a la venta, y corta si lo cobrado por envases no
+  coincide con lo que corresponde. Todo en la misma transacción y con la clave de la venta (no se anota dos veces; sin conexión también).
+  Sin cliente: solo canje o venta del envase. La devolución de un depósito en una venta sale de la caja en efectivo. tests/47.
+  **Si se anula o devuelve la venta, los envases no se corrigen solos:** se corrigen desde la ficha del cliente.
+- Próxima etapa: el reparto (clientes de reparto, pedidos fijos, hoja de ruta en el celular y rendición).

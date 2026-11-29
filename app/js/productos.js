@@ -210,6 +210,7 @@ export async function pantallaProductos(vista, ctx) {
       <label id="plu-box" ${v.por_peso ? '' : 'hidden'}>Código de balanza (PLU) <span class="muted">(el que tiene en la balanza, para leer sus etiquetas)</span>
         <input class="input mono" name="plu" maxlength="6" inputmode="numeric" value="${esc(v.plu || '')}"></label>
       <label class="check"><input type="checkbox" name="favorito" ${v.favorito ? 'checked' : ''}> Botón rápido en Vender <span class="muted">(para lo que no tiene código: pan, cigarrillos sueltos…)</span></label>
+      <label id="envase-box" hidden>Envase retornable <span class="muted">(al venderlo se anota el canje de envases)</span><select class="input" name="envase_tipo_id"></select></label>
       ${p ? `<label class="check"><input type="checkbox" name="activo" ${v.activo !== false ? 'checked' : ''}> Activo <span class="muted">(si lo destildás no aparece para vender)</span></label>` : ''}
       <div class="fila fin">${p ? '<button type="button" class="btn peligro izq" id="eliminar">Eliminar</button>' : ''}
         <button type="button" class="btn" data-cerrar>Cancelar</button><button class="btn primario">Guardar</button></div></form>`, { ancho: true });
@@ -271,6 +272,15 @@ export async function pantallaProductos(vista, ctx) {
       botonCamara(nuevo, { continuo: false, alLeer: c => { nuevo.value = c; agregarOtro(); } });
       pintarOtros();
     }
+    if ((ctx.negocio.modulos || []).includes('envases')) {   // módulo envases: elegir el envase del producto
+      Promise.all([llamar('envases'), llamar('productos_con_envase')]).then(([e, mapa]) => {
+        const sel = $('[name=envase_tipo_id]', m.el), actual = p ? String(mapa[p.id] ?? '') : '';
+        if (!sel || !e.tipos.length) return;
+        sel.innerHTML = `<option value="">No lleva envase</option>${e.tipos.map(t => `<option value="${t.id}" ${String(t.id) === actual ? 'selected' : ''}>${esc(t.nombre)}</option>`).join('')}`;
+        sel.dataset.antes = actual; sel.dataset.cargado = '1';
+        $('#envase-box', m.el).hidden = false;
+      }).catch(() => {});
+    }
     $('#f-prod', m.el).onsubmit = ev => {
       ev.preventDefault();
       const f = new FormData(ev.target);
@@ -286,6 +296,8 @@ export async function pantallaProductos(vista, ctx) {
       const auto = tilde && mg >= 0 && datos.costo > 0;
       correr(async () => {
         const r = await llamar('guardar_producto', { p: datos });
+        const env = $('[name=envase_tipo_id]', m.el);   // módulo envases: en qué envase va
+        if (env.dataset.cargado && env.value !== env.dataset.antes) await llamar('envase_producto', { p_producto_id: r.id, p_tipo_id: env.value ? +env.value : null });
         if (auto || p?.margen != null) await llamar('margen_producto', { p_id: r.id, p_margen: auto ? mg : null });
         m.cerrar();
         aviso(tilde && !auto ? 'Producto guardado con precio fijo: para el margen automático hacen falta el costo y el margen' : 'Producto guardado', tilde && !auto ? 'info' : 'ok');

@@ -183,3 +183,87 @@ async function moverEnvases(cliente, e, despues) {
     });
   };
 }
+
+// ---------- En Vender ----------
+
+// Lo que Vender necesita: los tipos (precios y forma) y qué producto va en qué envase. Queda en memoria: si se corta internet,
+// Vender sigue con lo último que bajó.
+let datosVenta = null;
+export async function cargarParaVender(ctx) {
+  if (!(ctx.negocio.modulos || []).includes('envases')) return (datosVenta = null);
+  try {
+    const [e, mapa] = await Promise.all([llamar('envases'), llamar('productos_con_envase')]);
+    datosVenta = { tipos: e.tipos, mapa };
+  } catch { /* sin internet: queda lo último que bajó (o nada) */ }
+  return datosVenta;
+}
+
+// Los envases de los productos de la venta: { tipo_id: llenos } (cantidades enteras; los productos por peso no llevan envase)
+export function envasesDeLaVenta(items) {
+  if (!datosVenta) return {};
+  const llenos = {};
+  for (const i of items) {
+    const t = i.producto_id && !i.por_peso && datosVenta.mapa[i.producto_id];
+    if (t) llenos[t] = (llenos[t] || 0) + Math.round(+i.cantidad || 0);
+  }
+  return llenos;
+}
+
+// Antes de cobrar, si la venta lleva envases: cuántos llenos deja (los de los productos) y cuántos vacíos retira (de entrada,
+// los mismos: canje), y en qué queda la diferencia. Devuelve null (volver a la venta) o
+// { envases: [{ tipo_id, entregados, retirados, modo }], cargos: [{ nombre, importe }] }: los cargos (depósito o venta del
+// envase) se suman a la venta como renglones. Si devuelve envases con depósito, esa plata sale de la caja (lo hace la base).
+export function elegirEnvasesVenta(items, cliente, previo = []) {
+  const llenos = envasesDeLaVenta(items);
+  const ids = Object.keys(llenos).map(Number).filter(id => llenos[id] > 0 || previo.some(p => p.tipo_id === id));
+  const tipos = ids.map(id => datosVenta?.tipos.find(t => t.id === id)).filter(Boolean);
+  if (!tipos.length) return Promise.resolve({ envases: [], cargos: [] });
+  return new Promise(resolver => {
+    let listo = false, m = null;
+    const fin = v => { if (listo) return; listo = true; m?.cerrar(); resolver(v); };
+    m = modal('Envases', `<form class="form" id="f-env-venta">
+      <p class="muted">${cliente ? `Para <b>${esc(cliente.nombre)}</b>.` : 'Sin cliente: solo canje o venta del envase (para prestar o cobrar depósito, elegí el cliente).'}
+        Los vacíos arrancan igual a los llenos (canje).</p>
+      ${tipos.map(t => { const pv = previo.find(p => p.tipo_id === t.id); return `<fieldset class="env-venta" data-tipo="${t.id}"><legend>${esc(t.nombre)}</legend>
+        <div class="fila"><label class="crece">Llenos que deja<input class="input" name="ent" inputmode="numeric" value="${llenos[t.id] || 0}"></label>
+          <label class="crece">Vacíos que retira<input class="input" name="ret" inputmode="numeric" value="${pv ? pv.retirados : llenos[t.id] || 0}"></label>
+          <label class="crece env-modo" hidden>Los de más<select class="input" name="modo">
+            ${Object.entries(MODOS).filter(([v]) => cliente || v === 'venta').map(([v, x]) => `<option value="${v}" ${(pv?.modo || (cliente ? t.modo : 'venta')) === v ? 'selected' : ''}>${x}</option>`).join('')}</select></label></div>
+        <p class="env-resumen"></p></fieldset>`; }).join('')}
+      <div class="fila fin"><button type="button" class="btn" data-cerrar>Volver a la venta</button><button class="btn primario" id="env-seguir">Seguir al cobro</button></div></form>`,
+      { alCerrar: () => fin(null) });
+    const calcular = () => {
+      let ok = true; const envases = [], cargos = [];
+      for (const fs of $$('.env-venta', m.el)) {
+        const t = tipos.find(x => x.id === +fs.dataset.tipo), q = n => $(`[name=${n}]`, fs);
+        const ent = Math.max(0, entero(q('ent').value)), ret = Math.max(0, entero(q('ret').value)), dif = ent - ret, modo = q('modo').value;
+        $('.env-modo', fs).hidden = !(dif > 0);
+        let txt = '';
+        if (!ent && !ret) txt = 'No deja ni retira.';
+        else if (!dif) txt = `Canje: ${s(ent, 'lleno', 'llenos')} por ${s(ret, 'vacío', 'vacíos')}.`;
+        else if (dif > 0) {
+          const imp = modo === 'deposito' ? dif * t.precio_deposito : modo === 'venta' ? dif * t.precio_venta : 0;
+          if (modo !== 'comodato' && !(+imp > 0)) { txt = `⚠️ "${t.nombre}" no tiene precio de ${modo === 'venta' ? 'venta' : 'depósito'} (sección Envases).`; ok = false; }
+          else {
+            txt = `Se queda con ${s(dif, 'envase', 'envases')} de más: ${MODO_CORTO[modo]}${imp ? ` · se suma ${plata(imp)} a la venta` : ''}.`;
+            if (imp) cargos.push({ nombre: `${modo === 'venta' ? 'Envase' : 'Depósito'} ${t.nombre}${dif > 1 ? ` ×${dif}` : ''}`, importe: Math.round(imp * 100) / 100 });
+          }
+        } else if (!cliente) { txt = '⚠️ Para que devuelva envases, elegí el cliente.'; ok = false; }
+        else txt = `Devuelve ${s(-dif, 'envase', 'envases')}: se descuentan de lo que tiene (si tenía depósito, se le devuelve de la caja).`;
+        $('.env-resumen', fs).textContent = txt;
+        if (ent || ret) envases.push({ tipo_id: t.id, entregados: ent, retirados: ret, modo: dif > 0 ? modo : null });
+      }
+      $('#env-seguir', m.el).disabled = !ok;
+      return { ok, envases, cargos };
+    };
+    // si cambian los llenos y los vacíos estaban iguales (canje), los vacíos siguen a los llenos
+    $$('.env-venta', m.el).forEach(fs => {
+      const ent = $('[name=ent]', fs), ret = $('[name=ret]', fs); let antes = ent.value;
+      ent.oninput = () => { if (ret.value === antes) ret.value = ent.value; antes = ent.value; calcular(); };
+      ret.oninput = calcular; $('[name=modo]', fs).onchange = calcular;
+    });
+    calcular();
+    $('#env-seguir', m.el).focus();
+    $('#f-env-venta', m.el).onsubmit = ev => { ev.preventDefault(); const r = calcular(); if (r.ok) fin({ envases: r.envases, cargos: r.cargos }); };
+  });
+}
