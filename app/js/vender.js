@@ -11,6 +11,7 @@ import { nuevoEncargo, verEncargos } from './encargos.js';
 import { calcularPromos, sugerencias, textoPromo } from './promos.js';
 import { delCatalogoGeneral, datosDelGeneral, textoContenido } from './catalogo_general.js';
 import * as sc from './sinconexion.js';
+import { cargarParaVender, elegirEnvasesVenta } from './envases.js';
 
 // Íconos (trazos SVG, toman el color del texto)
 const svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
@@ -101,6 +102,7 @@ let venta = vacia();
 cargaSinGuardar(() => venta.items.length);
 
 export async function pantallaVender(vista, ctx) {
+  const conModulo = m => (ctx.negocio.modulos || []).includes(m);   // catálogo general y encargos: según el rubro
   // Sin internet, con la caja y las promociones de la última vez (sinconexion.js): se puede seguir cobrando
   let caja, promosHoy;
   const guardada = () => { const g = sc.cajaGuardada(); if (!g) throw new Error('Sin conexión a internet: para cobrar sin internet, Vender se tiene que haber abierto antes con internet en esta PC'); sc.marcarSinConexion(); return g; };
@@ -112,6 +114,7 @@ export async function pantallaVender(vista, ctx) {
     } catch (e) { if (e.codigo !== 'red') throw e; ({ caja, promos: promosHoy } = guardada()); }
   }
   let promos = promosHoy;   // las de hoy (se vuelven a pedir si la base avisa que cambiaron)
+  cargarParaVender(ctx).catch(() => {});   // módulo envases: qué producto va en qué envase
   venta.sinPromos ??= [];
   const pct = f => f === 'Efectivo' ? 0 : +(caja.recargos?.[f] || 0);
   const formas = () => venta.cliente ? [...caja.formas_pago, 'Fiado'] : caja.formas_pago;
@@ -131,7 +134,7 @@ export async function pantallaVender(vista, ctx) {
         <div id="accesos"></div>
         <div class="v-barra">
           ${ctx.config.varios === false ? '' : `<button class="v-btn" id="varios">${ICO.mas} Varios / precio libre</button>`}
-          <button class="v-btn" id="encargo" title="Un cliente encarga algo sin pagarlo (o con seña)">📋 Encargo</button>
+          <button class="v-btn" id="encargo" ${conModulo('encargos') ? '' : 'hidden'} title="Un cliente encarga algo sin pagarlo (o con seña)">📋 Encargo</button>
           <button class="v-btn peligro" id="vaciar">${ICO.tacho} Vaciar</button>
           <button class="v-btn" id="sonido" aria-pressed="${conSonido()}" title="Sonido al agregar un producto (en esta PC)">${conSonido() ? '🔊' : '🔇'}</button>
           <span class="v-atajos"><kbd>F2</kbd> cobrar <kbd>F1</kbd> efectivo <kbd>F3</kbd> fiado <kbd>Esc</kbd> limpiar</span>
@@ -177,7 +180,7 @@ export async function pantallaVender(vista, ctx) {
     if (texto.length < 2 || /^\d{6,}$/.test(texto)) { res.hidden = true; sugeridos = []; return; }   // un código se agrega con Enter
     sugeridos = cat.buscar(texto, 12); marcado = 0;
     pintarSugeridos(texto);
-    if (texto.length >= 3) esperaGeneral = setTimeout(async () => {
+    if (texto.length >= 3 && conModulo('catalogo_general')) esperaGeneral = setTimeout(async () => {
       const n = ++pedidoGeneral;
       let r = [];
       try { r = await llamar('catalogo_general_buscar', { p_texto: texto, p_limite: 8 }); } catch { return; }
@@ -701,6 +704,18 @@ export async function pantallaVender(vista, ctx) {
     if (!caja.turno) return abrirCaja(caja, () => ctx.recargar());   // la venta en curso se mantiene: después se cobra
     const deMas = venta.items.find(i => i.encargo && +i.cantidad > i.encargo.max + 0.0005);
     if (deMas) return aviso(`Del encargo #${deMas.encargo.numero} se pueden entregar ${cant(deMas.encargo.max)} (lo que llegó y falta entregar)`);
+    // módulo envases: llenos que deja y vacíos que retira (canje, comodato, depósito o venta). El depósito o la venta del envase
+    // se suman a la venta como renglones marcados envase (la base controla que coincidan con lo que corresponde).
+    let env;
+    cobrando = true;
+    try { env = await elegirEnvasesVenta(venta.items.filter(i => !i.envase), venta.cliente, venta.envases || []); } finally { cobrando = false; }
+    if (!env) return enfocar();
+    const otros = venta.items.filter(i => !i.envase);
+    if (otros.length !== venta.items.length || env.cargos.length) {
+      venta.items = otros.concat(env.cargos.map(x => ({ producto_id: null, nombre: x.nombre, cantidad: 1, importe: x.importe, envase: true })));
+      pintar();
+    }
+    venta.envases = env.envases;
     const tt = totales();
     if (venta.dos) {
       if (!(numero(venta.dos.monto1) > 0)) { $('#m1')?.focus(); return aviso('Poné cuánto paga con el primer medio'); }
@@ -712,11 +727,12 @@ export async function pantallaVender(vista, ctx) {
     const args = {
       p_clave: venta.clave,
       p_items: venta.items.map(i => i.producto_id ? { producto_id: i.producto_id, cantidad: i.cantidad, ...(i.precio != null ? { precio: i.precio } : {}),
-        ...(i.etiqueta != null ? { importe: i.etiqueta } : {}) } : { nombre: i.nombre, importe: i.importe, ...(i.nuevo ? { nuevo: i.nuevo } : {}) }),
+        ...(i.etiqueta != null ? { importe: i.etiqueta } : {}) } : { nombre: i.nombre, importe: i.importe, ...(i.nuevo ? { nuevo: i.nuevo } : {}), ...(i.envase ? { envase: true } : {}) }),
       p_pagos: [...(tt.sena ? [{ forma: 'Seña', base: tt.sena }] : []), ...tt.pagos.filter(p => p.base > 0).map(p => ({ forma: p.forma, base: p.base }))],
       p_encargos: venta.items.filter(i => i.encargo).map(i => ({ id: i.encargo.id, cantidad: i.cantidad })),
       p_paga_con: pc > 0 ? pc : null, p_cliente_id: venta.cliente?.id ?? null, p_forzar_limite: false,
       p_descuento: tt.descuento, p_autorizacion: null, p_sin_promos: venta.sinPromos, p_promos: tt.promo,
+      ...(venta.envases?.length ? { p_envases: venta.envases } : {}),
     };
     cobrando = true;
     try {

@@ -5,6 +5,12 @@ import { $, $$, esc, numero, aviso, correr } from './ui.js';
 import { imprimir, ticketVenta } from './impresion.js';
 import { ATAJO_FABRICA, atajoDe, textoAtajo, atajoApretado, problemaAtajo } from './teclado.js';
 
+// Los módulos que puede tener un negocio (negocios.modulos; los activa CarMa-Soft, acá solo se muestran)
+const MODULOS = { reparto: 'Reparto: recorridos, pedidos fijos y rendición de los repartidores', envases: 'Envases retornables: comodato, depósito o venta',
+  balanza: 'Balanza: leer las etiquetas de la balanza al escanear', catalogo_general: 'Catálogo general: más de 75.000 productos de kioscos y almacenes para cargar rápido',
+  encargos: 'Encargos: lo que un cliente encarga (sin pagar o con seña) y se le entrega cuando llega' };
+const RUBROS = { almacen: 'Kiosco / almacén', reparto: 'Venta y reparto (sodería, agua, gas, bebidas)' };
+
 export async function pantallaAjustes(vista, ctx) {
   const [c, motivos] = await Promise.all([llamar('estado_caja'), llamar('motivos_remito')]);
   let formas = c.formas_pago.filter(f => f !== 'Efectivo');
@@ -27,6 +33,12 @@ export async function pantallaAjustes(vista, ctx) {
         ${[['58', '58 mm (impresora térmica chica)'], ['76', '76 mm (comandera, como la Epson TM-U220)']].map(([v, t]) => `<option value="${v}" ${papel === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
       <div class="fila"><button class="btn primario">Guardar</button><button type="button" class="btn" id="prueba">Imprimir un ticket de prueba</button></div>
     </form>
+    <div class="form ancho recuadro-blanco" id="modulos"><h3>Módulos</h3>
+      <p>Tipo de negocio: <b>${esc(RUBROS[ctx.negocio.rubro] || ctx.negocio.rubro || 'Kiosco / almacén')}</b></p>
+      <p class="muted chico">Lo de siempre (vender, caja, stock, clientes, compras) viene con la app. Los módulos suman funciones según el tipo
+        de negocio; para sumar o quitar uno, hablá con CarMa-Soft.</p>
+      <ul class="lista-modulos">${Object.entries(MODULOS).map(([m, t]) => `<li>${(ctx.negocio.modulos || []).includes(m) ? '✅' : '➖'} ${esc(t)}</li>`).join('')}</ul>
+    </div>
     <div class="form ancho recuadro-blanco" id="logo-negocio"><h3>Logo del negocio</h3>
       <p class="muted chico">Se ve al abrir la app, arriba en el menú y al elegir el usuario. Una imagen cuadrada (o casi) queda mejor; la app la achica sola.</p>
       <div class="logo-fila"><div class="logo-vista" id="logo-vista"></div>
@@ -45,13 +57,14 @@ export async function pantallaAjustes(vista, ctx) {
       <div class="fila"><button class="btn primario">Guardar</button></div>
     </form>
     <form class="form ancho recuadro-blanco" id="f-caja">
-      <h3>Balanza</h3>
+      <div id="balanza-box" ${(ctx.negocio.modulos || []).includes('balanza') ? '' : 'hidden'}><h3>Balanza</h3>
       <p class="muted">Las etiquetas de la balanza (EAN-13) traen el código de balanza (PLU) del producto y el peso o el importe.
         Cada producto por kilo tiene que tener su código de balanza en Productos.</p>
       <label class="check"><input type="checkbox" name="activa" ${c.balanza?.activa ? 'checked' : ''}> Leer etiquetas de balanza al escanear</label>
       <div class="fila"><label class="crece">Prefijo de las etiquetas<input class="input" name="prefijo" maxlength="2" inputmode="numeric" value="${esc(c.balanza?.prefijo || '20')}"></label>
         <label class="crece">La etiqueta trae<select class="input" name="tipo">
           ${[['peso', 'El peso (gramos)'], ['importe', 'El importe (pesos)'], ['importe_centavos', 'El importe (con centavos)']].map(([v, t]) => `<option value="${v}" ${c.balanza?.tipo === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label></div>
+      </div>
       <h3>Billetes para el cierre de caja</h3>
       <p class="muted">Los valores que aparecen al contar la caja. Separalos con comas (pueden salir billetes nuevos).</p>
       <input class="input" name="billetes" value="${esc((c.billetes || []).join(', '))}">

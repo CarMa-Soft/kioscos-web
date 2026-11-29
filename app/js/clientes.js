@@ -4,6 +4,8 @@
 import { llamar } from './base.js';
 import { $, $$, esc, plata, cant, fecha, dia, hoyDia, textoVence, numero, aviso, correr, modal, confirmar, telefonoWhatsApp, subpantalla, tarjeta } from './ui.js';
 import { verVenta } from './caja.js';
+import { envasesDelCliente } from './envases.js';
+import { repartoDelCliente } from './reparto.js';
 
 const nombreDeuda = d => d.venta_id ? `Compra #${d.numero}` : (d.concepto || 'Deuda');
 // En la ficha, la compra es un enlace al detalle de la venta (el mismo de Caja)
@@ -114,6 +116,8 @@ export async function pantallaClientes(vista, ctx) {
         <div class="c-tarjeta azul"><span class="c-ico">${ICO.alerta}</span><div><div class="etq">Límite de fiado</div>
           <div class="valor">${+c.limite ? plata(c.limite) : 'Sin límite'}</div>${+c.limite ? usoLimite(c, true) : ''}<div class="c-sub">plazo para pagar: ${esc(plazo)}</div></div></div>
       </div>
+      <section class="cf-envases" id="cf-reparto"></section>
+      <section class="cf-envases" id="cf-envases"></section>
       <div class="cf-cols"><section>
         <div class="c-titulo">${ICO.recibo}<h3>Compras pendientes</h3></div>
         <div class="tabla-caja c-tabla"><table class="tabla">${c.pendientes.length ? `<thead><tr><th>Compra</th><th>Fecha</th><th>Vence</th><th class="num">Importe</th><th class="num">Pagado</th><th class="num">Pendiente</th></tr></thead><tbody>
@@ -137,6 +141,8 @@ export async function pantallaClientes(vista, ctx) {
       if (!sub) sub = subpantalla(() => { sub = null; ctx.recargar(); });
       $('#volver').onclick = () => sub.cerrar();
       const otraVez = () => ficha(id);
+      repartoDelCliente($('#cf-reparto'), c, ctx, otraVez).catch(e => aviso(e.message));   // módulo reparto: recorrido y pedido fijo
+      envasesDelCliente($('#cf-envases'), c, ctx, otraVez).catch(e => aviso(e.message));   // módulo envases: su saldo y entregar / retirar
       $('#cobrar').onclick = () => cobrar(c, otraVez);
       $('#estado-pdf').onclick = () => correr(() => estadoPdf(c, ctx));
       $('#estado-wa').onclick = () => estadoWhatsApp(c, ctx);

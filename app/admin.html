@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Panel de CarMa-Soft: negocios, rubros, módulos y altas. Solo para las cuentas de CarMa-Soft (plataforma_admins);
+       usa su propia sesión (no toca la cuenta del negocio iniciada en la app). -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self'; img-src 'self' data:; connect-src 'self' https://jmktvtbyeifrminlrhpa.supabase.co; base-uri 'self'; form-action 'self'; object-src 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex">
+  <title>Panel de CarMa-Soft · Vendalia</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="img/favicon-32.png">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <div id="aviso" class="aviso flotante" hidden></div>
+  <div id="app" class="panel-cs"><p class="muted">Cargando…</p></div>
+  <script type="module" src="js/admin.js"></script>
+</body>
+</html>
