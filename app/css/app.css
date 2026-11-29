@@ -692,3 +692,9 @@ details.pagadas summary h3 { display: inline-block; }
 .pcs-fila { align-items: end; flex-wrap: wrap; gap: .8rem; }
 .pcs-modulos { display: flex; flex-wrap: wrap; gap: .2rem 1rem; border: 1px solid var(--borde); border-radius: 8px; padding: .3rem .7rem; margin: 0; }
 .pcs-acc { display: flex; gap: .4rem; flex-wrap: wrap; }
+
+/* Formulario del cliente: dos columnas parejas (en el celular, una); los botones siempre a la vista */
+.form-cli { grid-template-columns: 1fr 1fr; gap: .8rem 1rem; align-items: end; }
+.form-cli .doble { grid-column: 1 / -1; }
+.form-cli .form-pie { position: sticky; bottom: -1.25rem; background: #fff; padding: .7rem 0 .2rem; margin: 0; }
+@media (max-width: 600px) { .form-cli { grid-template-columns: 1fr; } }
