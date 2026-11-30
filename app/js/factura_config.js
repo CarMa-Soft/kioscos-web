@@ -6,6 +6,7 @@ import { $, $$, esc, aviso, correr, confirmar, subpantalla } from './ui.js';
 
 const CONDICIONES = { monotributo: 'Monotributo', responsable_inscripto: 'Responsable inscripto', exento: 'Exento' };
 const MODOS = { ticket: 'Ticket', factura: 'Factura', forma: 'Según la forma de pago' };
+const INTERNOS = { informar: 'Solo informarlos (el precio completo lleva IVA)', no_gravado: 'Como no gravado (no llevan IVA)', tributo: 'Como tributo (no llevan IVA)' };
 const fecha = iso => iso ? new Date(iso).toLocaleDateString('es-AR') : '';
 const cuitConGuiones = c => c ? `${c.slice(0, 2)}-${c.slice(2, 10)}-${c.slice(10)}` : '';
 
@@ -28,6 +29,8 @@ export async function pantallaFacturaConfig(vista, ctx, alVolver) {
         <label>Domicilio comercial<input class="input" name="domicilio" maxlength="120" value="${esc(c.domicilio)}"></label>
         <div class="fila"><label class="crece">Ingresos brutos<input class="input" name="iibb" maxlength="40" value="${esc(c.iibb)}"></label>
           <label class="crece">Inicio de actividades<input class="input" type="date" name="inicio_actividades" value="${esc(c.inicio_actividades || '')}"></label></div>
+        <label id="fe-internos" ${c.condicion_iva === 'responsable_inscripto' ? '' : 'hidden'}>Impuestos internos incluidos en los precios <span class="muted">(preguntale a tu contador: cambia el IVA de la factura)</span>
+          <select class="input" name="internos_modo"><option value="">Elegir…</option>${Object.entries(INTERNOS).map(([v, t]) => `<option value="${v}" ${c.internos_modo === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
         <label>Al cobrar, viene marcado<select class="input" name="modo">${Object.entries(MODOS).map(([v, t]) => `<option value="${v}" ${c.modo === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
         <fieldset id="fe-formas" ${c.modo === 'forma' ? '' : 'hidden'}><legend>Factura con estas formas de pago</legend>
           ${[...caja.formas_pago, 'Fiado'].map(f => `<label class="check"><input type="checkbox" name="forma" value="${esc(f)}" ${c.formas_factura.includes(f) ? 'checked' : ''}> ${esc(f)}</label>`).join('')}</fieldset>
@@ -53,9 +56,10 @@ export async function pantallaFacturaConfig(vista, ctx, alVolver) {
     $('#fe-volver').onclick = () => sub.cerrar();
     const f = $('#fe-datos');
     f.modo.onchange = () => { $('#fe-formas').hidden = f.modo.value !== 'forma'; };
+    f.condicion_iva.onchange = () => { $('#fe-internos').hidden = f.condicion_iva.value !== 'responsable_inscripto'; };
     f.onsubmit = e => {
       e.preventDefault();
-      const d = Object.fromEntries(['cuit', 'razon_social', 'condicion_iva', 'punto_venta', 'domicilio', 'iibb', 'inicio_actividades', 'modo'].map(k => [k, f[k].value.trim()]));
+      const d = Object.fromEntries(['cuit', 'razon_social', 'condicion_iva', 'punto_venta', 'domicilio', 'iibb', 'inicio_actividades', 'modo', 'internos_modo'].map(k => [k, f[k].value.trim()]));
       correr(async () => {
         c = await llamar('fe_guardar_config', { p: { ...d, activa: f.activa.checked, formas_factura: $$('[name=forma]', f).filter(x => x.checked).map(x => x.value) } });
         pintar(); aviso('Datos guardados', 'ok');

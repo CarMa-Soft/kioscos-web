@@ -96,28 +96,39 @@ export async function feUltimo(a: Auth, puntoVenta: number, tipo: number, pedir:
   return +n;
 }
 
-// ---------- Pedir el CAE (Factura C y Nota de crédito C, un comprobante por pedido) ----------
+// ---------- Pedir el CAE (Factura A, B y C, y Nota de crédito C; un comprobante por pedido) ----------
+// Los importes de las clases A y B (en la C el neto es el total)
+export interface Importes {
+  neto: number; iva_total: number; exento: number; no_gravado: number; tributos: number;
+  iva: { arca_id: number; base: number; importe: number }[];
+}
 export interface Asociado { tipo: number; punto_venta: number; numero: number; fecha: string; cuit: string }
 export interface PedidoCae {
   punto_venta: number; tipo: number; numero: number; fecha: string;   // fecha: AAAA-MM-DD
   importe: number; doc_tipo: number; doc_nro: string; condicion_iva: number;
+  importes?: Importes | null;
   asociado?: Asociado | null;                                        // la factura que acredita una nota de crédito
 }
 export interface RespuestaCae { resultado: string; cae: string; vence: string; observaciones: string; errores: { codigo: string; mensaje: string }[] }
 const imp = (n: number) => n.toFixed(2);
 export function armarPedido(p: PedidoCae): string {
-  if (p.tipo !== 11 && p.tipo !== 13) throw new Error('Tipo de comprobante sin programar');
-  const a = p.asociado;
+  if (![1, 6, 11, 13].includes(p.tipo)) throw new Error('Tipo de comprobante sin programar');
+  const a = p.asociado, conIva = p.tipo === 1 || p.tipo === 6, v = p.importes ?? null;
+  if (conIva !== !!v) throw new Error('Las clases A y B van con sus importes, y la C sin ellos');
   if ((p.tipo === 13) !== !!a) throw new Error('La nota de crédito va con su factura, y la factura sin asociado');
   return `<ar:FeCAEReq><ar:FeCabReq><ar:CantReg>1</ar:CantReg><ar:PtoVta>${p.punto_venta}</ar:PtoVta><ar:CbteTipo>${p.tipo}</ar:CbteTipo></ar:FeCabReq>`
     + `<ar:FeDetReq><ar:FECAEDetRequest><ar:Concepto>1</ar:Concepto><ar:DocTipo>${p.doc_tipo}</ar:DocTipo><ar:DocNro>${escXml(p.doc_nro)}</ar:DocNro>`
     + `<ar:CbteDesde>${p.numero}</ar:CbteDesde><ar:CbteHasta>${p.numero}</ar:CbteHasta><ar:CbteFch>${p.fecha.replace(/-/g, '')}</ar:CbteFch>`
     // Clase C: el neto es el total, sin IVA ni lista de alícuotas
-    + `<ar:ImpTotal>${imp(p.importe)}</ar:ImpTotal><ar:ImpTotConc>0.00</ar:ImpTotConc><ar:ImpNeto>${imp(p.importe)}</ar:ImpNeto><ar:ImpOpEx>0.00</ar:ImpOpEx>`
-    + `<ar:ImpTrib>0.00</ar:ImpTrib><ar:ImpIVA>0.00</ar:ImpIVA><ar:MonId>PES</ar:MonId><ar:MonCotiz>1</ar:MonCotiz>`
+    + `<ar:ImpTotal>${imp(p.importe)}</ar:ImpTotal><ar:ImpTotConc>${imp(v?.no_gravado ?? 0)}</ar:ImpTotConc><ar:ImpNeto>${imp(v ? v.neto : p.importe)}</ar:ImpNeto>`
+    + `<ar:ImpOpEx>${imp(v?.exento ?? 0)}</ar:ImpOpEx><ar:ImpTrib>${imp(v?.tributos ?? 0)}</ar:ImpTrib><ar:ImpIVA>${imp(v?.iva_total ?? 0)}</ar:ImpIVA><ar:MonId>PES</ar:MonId><ar:MonCotiz>1</ar:MonCotiz>`
     + `<ar:CondicionIVAReceptorId>${p.condicion_iva}</ar:CondicionIVAReceptorId>`
     + (a ? `<ar:CbtesAsoc><ar:CbteAsoc><ar:Tipo>${a.tipo}</ar:Tipo><ar:PtoVta>${a.punto_venta}</ar:PtoVta><ar:Nro>${a.numero}</ar:Nro><ar:Cuit>${escXml(a.cuit)}</ar:Cuit>`
       + `<ar:CbteFch>${a.fecha.replace(/-/g, '')}</ar:CbteFch></ar:CbteAsoc></ar:CbtesAsoc>` : '')
+    // Impuestos internos como tributo (4). La alícuota es informativa: ARCA controla que los importes sumen
+    + (v && v.tributos > 0 ? `<ar:Tributos><ar:Tributo><ar:Id>4</ar:Id><ar:Desc>Impuestos internos</ar:Desc><ar:BaseImp>${imp(v.neto)}</ar:BaseImp>`
+      + `<ar:Alic>${imp(v.neto > 0 ? Math.min(v.tributos / v.neto * 100, 999.99) : 0)}</ar:Alic><ar:Importe>${imp(v.tributos)}</ar:Importe></ar:Tributo></ar:Tributos>` : '')
+    + (v?.iva.length ? `<ar:Iva>${v.iva.map(x => `<ar:AlicIva><ar:Id>${x.arca_id}</ar:Id><ar:BaseImp>${imp(x.base)}</ar:BaseImp><ar:Importe>${imp(x.importe)}</ar:Importe></ar:AlicIva>`).join('')}</ar:Iva>` : '')
     + '</ar:FECAEDetRequest></ar:FeDetReq></ar:FeCAEReq>';
 }
 const notas = (xml: string) => etiquetas(etiqueta(xml, 'Observaciones'), 'Obs').map(o => ({ codigo: texto(o, 'Code'), mensaje: texto(o, 'Msg') }));

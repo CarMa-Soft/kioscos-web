@@ -29,8 +29,25 @@ async function imagenQr(texto) {
   return canvas.toDataURL('image/png');
 }
 
+const pct = n => String(+n).replace('.', ',') + '%';
+const renglon = (t, v) => `<tr><td>${t}</td><td class="n">${plata(v)}</td></tr>`;
+// Los renglones y el total. En A van netos, con el IVA por alícuota; en B y C, precios finales.
+function cuerpo(c) {
+  const d = c.detalle, ajuste = +d.ajuste, ren = (i, v) => `<tr><td>${cant(i.cantidad)}${i.por_peso ? ' kg' : ''} x ${esc(i.nombre)}${c.letra === 'A' ? ` <span class="chico">(${i.iva_tipo === 'gravado' ? pct(i.pct) : i.iva_tipo === 'exento' ? 'exento' : 'no grav.'})</span>` : ''}</td><td class="n">${plata(v)}</td></tr>`;
+  const total = `<tr class="grande"><td>TOTAL</td><td class="n">${plata(c.importe)}</td></tr>`;
+  if (c.letra === 'A') {
+    return `<table>${d.items.map(i => ren(i, i.neto)).join('')}</table><hr>
+    <table>${+d.neto ? renglon('Neto gravado', d.neto) : ''}${+d.no_gravado ? renglon('No gravado', d.no_gravado) : ''}${+d.exento ? renglon('Exento', d.exento) : ''}
+      ${d.iva.map(x => renglon(`IVA ${pct(x.pct)}`, x.importe)).join('')}${+d.tributos ? renglon('Impuestos internos', d.tributos) : ''}${total}</table>
+    ${[6, 13, 16].includes(+c.condicion_iva) ? '<div class="chico">El crédito fiscal discriminado en el presente comprobante solo podrá ser computado a efectos del Procedimiento permanente de transición al Régimen General.</div>' : ''}`;
+  }
+  return `<table>${d.items.map(i => ren(i, i.importe)).join('')}</table><hr>
+    <table>${Math.abs(ajuste) > 0.004 ? `<tr><td>${ajuste < 0 ? 'Descuentos' : 'Recargos'}${esNota(c) ? ' de la venta' : ''}</td><td class="n">${ajuste < 0 ? '-' : '+'}${plata(Math.abs(ajuste))}</td></tr>` : ''}${total}</table>
+    ${c.letra === 'B' ? `<hr><div class="chico">Régimen de Transparencia Fiscal al Consumidor (Ley 27.743)</div><table>${renglon('IVA Contenido', d.iva_total)}${renglon('Otros Impuestos Nacionales Indirectos', d.internos || 0)}</table>` : ''}`;
+}
+
 export function htmlFactura(c, cfg, qr) {
-  const e = c.emisor, ajuste = +c.detalle.ajuste, identificado = +c.doc_tipo !== 99;
+  const e = c.emisor, identificado = +c.doc_tipo !== 99;
   return `<div class="ticket${String(cfg.papel) === '76' ? ' p76' : ''}">
     ${c.entorno === 'homologacion' ? '<div class="c grande">PRUEBA - SIN VALOR FISCAL</div><hr>' : ''}
     <div class="c grande">${esc(e.razon_social)}</div>
@@ -45,9 +62,7 @@ export function htmlFactura(c, cfg, qr) {
     ${identificado ? `${c.receptor ? `<div>${esc(c.receptor)}</div>` : ''}<div>${DOC[c.doc_tipo] || 'Doc.'} ${esc(+c.doc_tipo === 80 ? cuitConGuiones(c.doc_nro) : c.doc_nro)}</div>
       ${c.domicilio ? `<div>${esc(c.domicilio)}</div>` : ''}` : ''}
     <div>${+c.condicion_iva === 5 ? 'A CONSUMIDOR FINAL' : esc(CONDICION_RECEPTOR[c.condicion_iva] || '')}</div><hr>
-    <table>${c.detalle.items.map(i => `<tr><td>${cant(i.cantidad)}${i.por_peso ? ' kg' : ''} x ${esc(i.nombre)}</td><td class="n">${plata(i.importe)}</td></tr>`).join('')}</table><hr>
-    <table>${Math.abs(ajuste) > 0.004 ? `<tr><td>${ajuste < 0 ? 'Descuentos' : 'Recargos'}${esNota(c) ? ' de la venta' : ''}</td><td class="n">${ajuste < 0 ? '-' : '+'}${plata(Math.abs(ajuste))}</td></tr>` : ''}
-      <tr class="grande"><td>TOTAL</td><td class="n">${plata(c.importe)}</td></tr></table><hr>
+    ${cuerpo(c)}<hr>
     <div class="c">CAE ${esc(c.cae)}</div><div class="c">Vencimiento del CAE: ${dia(c.cae_vence)}</div>
     <div class="c"><img src="${qr}" width="150" height="150" alt="QR de ARCA"></div>
     <div class="c chico">Ticket #${c.venta_numero}</div></div>`;

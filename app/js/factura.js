@@ -40,6 +40,8 @@ function cuitValido(c) {
   const s = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2].reduce((t, p, k) => t + p * c[k], 0), r = 11 - s % 11;
   return (r === 11 ? 0 : r === 10 ? 9 : r) === +c[10];
 }
+// La letra que va a salir: un responsable inscripto hace A a los que discriminan IVA (con CUIT) y B a los demás; el resto, C. La decide la base.
+const letraDe = d => !estado.ri ? estado.letra : +d.doc_tipo === 80 && [1, 6, 13, 16].includes(+d.condicion_iva) ? 'A' : 'B';
 // Los datos del receptor: consumidor final, o DNI / CUIT. datos: lo que se muestra de entrada; obligatorio: hay que identificarlo.
 function receptor(caja, { datos = null, obligatorio = false }) {
   let abierto = obligatorio || !!datos, tocado = false;
@@ -52,7 +54,7 @@ function receptor(caja, { datos = null, obligatorio = false }) {
   };
   function pintar() {
     if (!abierto) {
-      caja.innerHTML = '<p class="muted">A consumidor final · <button type="button" class="link" data-fe="abrir">Poner DNI o CUIT</button></p>';
+      caja.innerHTML = `<p class="muted">${estado.ri ? 'Factura B a consumidor final' : 'A consumidor final'} · <button type="button" class="link" data-fe="abrir">Poner DNI o CUIT</button></p>`;
       $('[data-fe=abrir]', caja).onclick = () => { abierto = tocado = true; pintar(); $('[data-fe=nro]', caja).focus(); };
       return;
     }
@@ -62,9 +64,13 @@ function receptor(caja, { datos = null, obligatorio = false }) {
         ${d.doc_tipo === 80 ? `<label class="crece">Condición frente al IVA<select class="input" data-fe="condicion">${Object.entries(CONDICION_RECEPTOR).map(([k, t]) => `<option value="${k}" ${+k === +d.condicion_iva ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>` : ''}</div>
       <div class="fila"><label class="crece">Nombre o razón social<input class="input" data-fe="nombre" maxlength="120" autocomplete="off" value="${esc(d.nombre)}"></label>
         <label class="crece">Domicilio<input class="input" data-fe="domicilio" maxlength="120" autocomplete="off" value="${esc(d.domicilio)}"></label></div>
+      ${estado.ri ? '<p class="muted chico" data-fe="letra"></p>' : ''}
       ${obligatorio ? '' : '<button type="button" class="link" data-fe="cerrar">Dejarla a consumidor final</button>'}</div>`;
     $('[data-fe=tipo]', caja).onchange = () => { leerForm(); d.condicion_iva = d.doc_tipo === 80 ? 1 : 5; pintar(); $('[data-fe=nro]', caja).focus(); };
     $$('input', caja).forEach(i => i.addEventListener('input', () => { tocado = true; }));
+    const letra = () => { leerForm(); if ($('[data-fe=letra]', caja)) $('[data-fe=letra]', caja).textContent = `Sale Factura ${letraDe(d)}${letraDe(d) === 'A' ? ': lleva la razón social y el domicilio' : ''}`; };
+    if ($('[data-fe=condicion]', caja)) $('[data-fe=condicion]', caja).onchange = letra;
+    letra();
     if ($('[data-fe=cerrar]', caja)) $('[data-fe=cerrar]', caja).onclick = () => { abierto = false; tocado = true; pintar(); };
   }
   pintar();
@@ -76,6 +82,7 @@ function receptor(caja, { datos = null, obligatorio = false }) {
       leerForm();
       if (d.doc_tipo === 96 && !/^\d{7,8}$/.test(d.doc_nro)) return 'El DNI tiene que tener 7 u 8 números';
       if (d.doc_tipo === 80 && !cuitValido(d.doc_nro)) return 'El CUIT no es válido: revisalo';
+      if (letraDe(d) === 'A' && (!d.nombre || !d.domicilio)) return 'Para la Factura A hacen falta la razón social y el domicilio';
       return '';
     },
     foco() { $('[data-fe=nro]', caja)?.focus(); },
@@ -95,7 +102,7 @@ export function enCobro(ctx, { total, pagos, cliente }) {
   };
   return {
     html: `<div id="fe-cobro"><div class="fila"><span>Comprobante</span><button type="button" class="btn chico" data-fe-elegir="0">Ticket</button>
-      <button type="button" class="btn chico" data-fe-elegir="1">Factura ${esc(estado.letra)} <kbd>F</kbd></button></div><div id="fe-receptor" hidden></div></div>`,
+      <button type="button" class="btn chico" data-fe-elegir="1">Factura ${estado.ri ? '' : esc(estado.letra)} <kbd>F</kbd></button></div><div id="fe-receptor" hidden></div></div>`,
     activar(el) {
       caja = $('#fe-cobro', el);
       rec = receptor($('#fe-receptor', caja), { obligatorio: total >= +estado.tope });
@@ -257,7 +264,7 @@ export function enVenta(v, ctx, el) {
         ${(c.notas || []).map((n, k) => `<p>${n.estado === 'autorizado' ? `<b>${esc(titulo(n))}</b> por ${plata(n.importe)} · CAE ${esc(n.cae)} <button type="button" class="btn chico" data-fe-nota="${k}" data-fe-hacer="imprimir">Imprimir</button>`
           : n.estado === 'rechazado' ? `<span class="mal">ARCA rechazó la nota de crédito por ${plata(n.importe)}: ${esc(n.error)}</span> <button type="button" class="btn chico" data-fe-nota="${k}" data-fe-hacer="reintentar">Reintentar</button>`
           : `Nota de crédito por ${plata(n.importe)} pendiente${n.error ? ` <span class="muted chico">(${esc(n.error)})</span>` : ''} · <button type="button" class="btn chico" data-fe-nota="${k}" data-fe-hacer="reintentar">Reintentar</button>`}</p>`).join('')}
-        ${sinAcreditar(c) > 0.004 ? `<p class="aviso-chico">Falta la nota de crédito por ${plata(sinAcreditar(c))}${activa(ctx) ? ' · <button type="button" class="btn chico" id="fe-acreditar">Emitirla</button>' : ': la factura electrónica está apagada'}</p>` : ''}`;
+        ${sinAcreditar(c) > 0.004 ? `<p class="aviso-chico">Falta la nota de crédito por ${plata(sinAcreditar(c))}${c.letra !== 'C' ? ': las notas de crédito A y B todavía no se emiten desde la app' : activa(ctx) ? ' · <button type="button" class="btn chico" id="fe-acreditar">Emitirla</button>' : ': la factura electrónica está apagada'}</p>` : ''}`;
     } else if (c.estado === 'rechazado') {
       el.innerHTML = `<p class="mal">ARCA rechazó la factura: ${esc(c.error)} ${puede ? '<button type="button" class="btn chico" id="fe-hacer">Corregir y volver a pedir</button>' : ''}</p>`;
     } else {
@@ -298,7 +305,7 @@ export function enVenta(v, ctx, el) {
 
 function pedirDesdeVenta(v, ctx, anterior, alTerminar) {
   const importe = +v.total - +v.devuelto;
-  const m = modal(`Facturar la venta #${v.numero}`, `<form id="fe-form"><p>Factura ${esc(estado.letra)} por <b>${plata(importe)}</b>, con fecha de hoy.</p><div id="fe-receptor-venta"></div>
+  const m = modal(`Facturar la venta #${v.numero}`, `<form id="fe-form"><p>Factura ${estado.ri ? '' : esc(estado.letra)} por <b>${plata(importe)}</b>, con fecha de hoy.</p><div id="fe-receptor-venta"></div>
     <div class="fila fin"><button type="button" class="btn" data-cerrar>Cancelar</button><button class="btn primario">Pedir la factura</button></div></form>`);
   const datos = anterior && +anterior.doc_tipo !== 99 ? { doc_tipo: +anterior.doc_tipo, doc_nro: anterior.doc_nro, condicion_iva: +anterior.condicion_iva, nombre: anterior.receptor, domicilio: anterior.domicilio } : null;
   const rec = receptor($('#fe-receptor-venta', m.el), { datos, obligatorio: importe >= +estado.tope });
