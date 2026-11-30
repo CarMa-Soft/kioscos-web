@@ -11,10 +11,10 @@ begin
   select * into f from public.fe_comprobantes where venta_id = p_venta and tipo in (1, 6) and estado = 'autorizado';
   select * into v from public.ventas where id = p_venta;
   if f.importe - coalesce((select sum(importe) from public.fe_comprobantes where asociado_id = f.id and estado <> 'cancelado'), 0)
-     <> case when v.anulada then 0 else v.total - public.devuelto_venta(v.id) end then raise notice 'total'; return false; end if;
+     <> (case when v.anulada then 0 else v.total - public.devuelto_venta(v.id) end) then raise notice 'total'; return false; end if;
   r := public.fe_brutos(f.detalle);
   for n in select * from public.fe_comprobantes where asociado_id = f.id and estado <> 'cancelado' loop
-    if n.tipo <> case f.tipo when 1 then 3 else 8 end then raise notice 'tipo'; return false; end if;
+    if n.tipo <> (case f.tipo when 1 then 3 else 8 end) then raise notice 'tipo'; return false; end if;
     if (n.detalle ->> 'neto')::numeric + (n.detalle ->> 'iva_total')::numeric + (n.detalle ->> 'exento')::numeric + (n.detalle ->> 'no_gravado')::numeric + (n.detalle ->> 'tributos')::numeric <> n.importe
        or (n.detalle ->> 'neto')::numeric <> (select coalesce(sum((x ->> 'base')::numeric), 0) from jsonb_array_elements(n.detalle -> 'iva') x)
        or (n.detalle ->> 'iva_total')::numeric <> (select coalesce(sum((x ->> 'importe')::numeric), 0) from jsonb_array_elements(n.detalle -> 'iva') x)
