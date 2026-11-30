@@ -76,7 +76,8 @@ select set_config('prueba.af6', (public.fe_pedir(current_setting('prueba.ak6')::
 select pruebas.ok(pruebas.cierra(current_setting('prueba.af6')::jsonb) and (current_setting('prueba.af6')::jsonb ->> 'importe')::numeric = 2481.67, 'el descuento se reparte y cierra');
 select set_config('prueba.ak7', gen_random_uuid()::text, false);
 select public.registrar_venta(current_setting('prueba.ak7')::uuid, '[{"nombre": "Varios", "importe": 0.01}, {"nombre": "Otro", "importe": 99.99}, {"nombre": "Otro más", "importe": 33.33}]', '[{"forma": "Efectivo", "base": 133.33}]');
-select pruebas.ok(pruebas.cierra(public.fe_pedir(current_setting('prueba.ak7')::uuid, '{}') -> 'detalle') and public.fe_de_venta((select (public.fe_pedir(current_setting('prueba.ak7')::uuid, '{}') ->> 'venta_id')::bigint)) -> 'detalle' -> 'iva' @> '[{"arca_id": 5}]', 'Varios usa el IVA del negocio');
+select set_config('prueba.af7', (public.fe_pedir(current_setting('prueba.ak7')::uuid, '{}') -> 'detalle')::text, false);
+select pruebas.ok(pruebas.cierra(current_setting('prueba.af7')::jsonb) and (current_setting('prueba.af7')::jsonb -> 'iva') @> '[{"arca_id": 5}]', 'Varios usa el IVA del negocio, y cierra');
 reset role;
 -- muchas combinaciones al azar: siempre cierra
 do $$
