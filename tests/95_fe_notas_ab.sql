@@ -33,6 +33,14 @@ select public.fe_guardar_config(current_setting('prueba.fe_datos')::jsonb || '{"
 select public.fe_guardar_impuestos(jsonb_build_object('ids', jsonb_build_array(current_setting('prueba.ab1')::bigint), 'iva', '21'));
 select public.fe_guardar_impuestos(jsonb_build_object('ids', jsonb_build_array(current_setting('prueba.ab2')::bigint), 'iva', '10.5'));
 
+-- las notas que faltaban de las pruebas anteriores (lo cancelado se vuelve a pedir) quedan emitidas
+select public.fe_revisar_notas();
+reset role;
+update public.fe_comprobantes set estado = 'autorizado', numero = 60000 + id, punto_venta = 3, fecha = '2027-02-07', cae = '12345678901234', emisor = '{"cuit": "20123456786"}'
+  where negocio_id = current_setting('prueba.neg_a')::uuid and estado = 'pendiente' and asociado_id is not null;
+set local role authenticated;
+select pruebas.ok(public.fe_revisar_notas() = '[]', 'no queda ninguna de antes');
+
 \echo == Factura A: devolución de un renglón, con el IVA de la factura
 select set_config('prueba.mv1', pg_temp.vender('mk1', 0, 'ab1', 'ab2', 'ab3')::text, false);
 select set_config('prueba.mf1', public.fe_pedir(current_setting('prueba.mk1')::uuid, '{"doc_tipo": 80, "doc_nro": "27000000006", "condicion_iva": 1, "nombre": "Cliente SA", "domicilio": "Calle 1"}') ->> 'id', false);
