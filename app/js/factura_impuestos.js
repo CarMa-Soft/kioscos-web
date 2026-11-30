@@ -5,11 +5,12 @@ import { llamar } from './base.js';
 import * as cat from './catalogo.js';
 import { $, $$, esc, plata, numero, aviso, correr, modal } from './ui.js';
 
-const IVA = { '21': '21%', '10.5': '10,5%', '27': '27%', '5': '5%', '2.5': '2,5%', '0': '0%', exento: 'Exento', no_gravado: 'No gravado' };
+const ALICUOTAS = [['21', '21%'], ['10.5', '10,5%'], ['27', '27%'], ['5', '5%'], ['2.5', '2,5%'], ['0', '0%'], ['exento', 'Exento'], ['no_gravado', 'No gravado']];   // en este orden
+const IVA = Object.fromEntries(ALICUOTAS);
 const norm = s => String(s ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 const num = n => String(+n).replace('.', ',');
 const textoInternos = x => !x?.internos_tipo ? '' : x.internos_tipo === 'pct' ? `${num(x.internos)}% del precio` : `${plata(x.internos)} por unidad`;
-const opcionesIva = (elegida, sinDefinir) => `${sinDefinir ? `<option value="" ${elegida ? '' : 'selected'}>${esc(sinDefinir)}</option>` : ''}${Object.entries(IVA).map(([v, t]) => `<option value="${v}" ${v === elegida ? 'selected' : ''}>${t}</option>`).join('')}`;
+const opcionesIva = (elegida, sinDefinir) => `${sinDefinir ? `<option value="" ${elegida ? '' : 'selected'}>${esc(sinDefinir)}</option>` : ''}${ALICUOTAS.map(([v, t]) => `<option value="${v}" ${v === elegida ? 'selected' : ''}>${t}</option>`).join('')}`;
 const camposInternos = x => `<label class="crece">Impuestos internos incluidos en el precio<select class="input" data-fi="tipo"><option value="">No tiene</option>
     <option value="pct" ${x?.internos_tipo === 'pct' ? 'selected' : ''}>% del precio de venta</option><option value="monto" ${x?.internos_tipo === 'monto' ? 'selected' : ''}>$ por unidad (o por kilo)</option></select></label>
   <label class="crece" data-fi="valor-l" ${x?.internos_tipo ? '' : 'hidden'}>Cuánto<input class="input" data-fi="valor" inputmode="decimal" autocomplete="off" value="${x?.internos_tipo ? esc(num(x.internos)) : ''}"></label>`;
