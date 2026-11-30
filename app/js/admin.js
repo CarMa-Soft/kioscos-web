@@ -5,6 +5,7 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/+esm';
 import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
 import { $, $$, esc, aviso, modal, confirmar } from './ui.js';
+import { facturaElectronica } from './admin_fe.js';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: 'vendalia-plataforma' },
@@ -59,7 +60,7 @@ function pintar(negocios, email) {
   app.className = 'panel-cs';
   app.innerHTML = `<div class="cabecera"><div><h2>Panel de CarMa-Soft</h2>
       <p class="muted">${negocios.length} negocio${negocios.length === 1 ? '' : 's'} · entraste como ${esc(email)}</p></div>
-      <div class="acciones"><button class="btn primario" id="alta">+ Nuevo negocio</button><button class="btn" id="salir">Salir</button></div></div>
+      <div class="acciones"><button class="btn primario" id="alta">+ Nuevo negocio</button><button class="btn" id="fe">Factura electrónica</button><button class="btn" id="salir">Salir</button></div></div>
     <p class="muted chico">Los cambios de rubro y módulos se ven en el negocio la próxima vez que abre o recarga la app.</p>
     <div class="pcs-lista">${negocios.map(n => `<div class="pcs-negocio ${n.activo ? '' : 'suspendido'}" data-id="${n.id}">
       <div class="pcs-cab"><b>${esc(n.nombre)}</b>${n.activo ? '' : ' <span class="etiqueta alerta">suspendido</span>'}
@@ -72,6 +73,7 @@ function pintar(negocios, email) {
     </div>`).join('')}</div>`;
   $('#salir').onclick = salir;
   $('#alta').onclick = altaNegocio;
+  $('#fe').onclick = () => hacer(() => facturaElectronica(rpc, hacer));
   $$('.pcs-negocio').forEach(el => {
     const n = negocios.find(x => x.id === el.dataset.id);
     const marcados = () => $$('.pcs-modulos input', el).filter(i => i.checked).map(i => i.value).sort();

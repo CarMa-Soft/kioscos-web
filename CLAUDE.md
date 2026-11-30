@@ -803,7 +803,7 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
 - Se factura lo que queda de la venta (menos lo devuelto), con fecha de hoy; `detalle.ajuste` son los descuentos y recargos. Una anulada no.
   Receptor: consumidor final (99, condición 5), DNI o CUIT; con cliente propone los de su ficha (`fe_cliente` → `cliente_fiscal`: la
   factura **solo lee** la ficha, que es el único lugar de esos datos). Desde
-  `fe_parametros.tope_sin_identificar` ($10.000.000; lo cambia CarMa-Soft por SQL) es obligatorio identificarlo.
+  `fe_parametros.tope_sin_identificar` ($10.000.000; lo cambia CarMa-Soft en su panel) es obligatorio identificarlo.
 - `impresion_fe.js`: la factura en el ancho del ticket, con CAE y QR (`textoQr`, especificación v1). En homologación dice "SIN VALOR FISCAL".
   Pruebas: `tests/91_fe_factura_c.sql`.
 - **Impuestos de los productos**: `fe_productos` (IVA: alícuota, `exento` o
@@ -811,9 +811,12 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
   fábrica; también para Varios). No toca `productos` ni `guardar_producto`. `fe_guardar_impuestos({ ids, iva?, internos? })` cambia solo lo
   que viene, todo o nada. `factura_impuestos.js`: en la ficha (`enFicha`) y a muchos (`boton` → Productos → 🧾 Impuestos); solo el dueño de un
   negocio con el módulo y condición responsable inscripto. Pruebas: `tests/93_fe_impuestos.sql`.
-- **Alícuotas** (`fe_alicuotas`): iguales para todos los negocios; las mantiene CarMa-Soft por SQL. Una nueva es un `insert` (código, nombre,
-  porcentaje y código de ARCA) y sale sola en las pantallas; una que no va más, `ofrecer = false` (los productos que la tienen se pasan con
-  Impuestos → "Los que tienen un IVA"). "Probar la conexión" avisa si no son las mismas que las de ARCA.
+- **Alícuotas** (`fe_alicuotas`) y **tope** para no identificar (`fe_parametros`): iguales para todos los negocios; los mantiene CarMa-Soft desde su panel
+  (admin.html → Factura electrónica, `admin_fe.js`, `plataforma_fe_*`), sin programar ni publicar. Una nueva (porcentaje y código de ARCA) sale sola en las
+  pantallas; `ofrecer = false` = no se elige más. **Reemplazo con fecha** (`fe_alicuotas_cambios`): `fe_alicuota_vigente(codigo, dia)` aplica los
+  reemplazos en orden de fecha, sin tocar los productos; `fe_calcular` usa el **día de la venta**. Las facturas hechas y sus notas no cambian, y los
+  precios de venta tampoco. "Probar la conexión" avisa si no son las mismas que las de ARCA. Las listas de Compras (`ALICUOTAS` de compras.js y
+  facturas.js) son aparte. Pruebas: `tests/98_fe_panel.sql`.
 - **Factura A (1) y B (6)**, de los responsables inscriptos: A con CUIT a condición 1, 6, 13 o 16 (pide razón social y domicilio); B a los demás
   (`fe_pedir` decide; `letraDe` en factura.js es solo para mostrarla). `fe_calcular` saca el neto y el IVA por alícuota del total cobrado: los
   descuentos y recargos se reparten entre los renglones y **siempre** neto + IVA + exento + no gravado + tributos = total. Cada renglón guarda
