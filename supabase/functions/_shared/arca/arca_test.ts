@@ -5,7 +5,7 @@ import { test } from 'node:test';
 // @ts-ignore node-forge no trae tipos
 import forgeSinTipos from 'npm:node-forge@1.4.4';
 import { cifrar, descifrar, firmarCms, generarClave, generarCsr, revisarCertificado } from './cripto.ts';
-import { armarTra, desXml, errores, escXml, etiquetas, FallaArca, feCondicionesIva, feConsultar, feDummy, fePuntosVenta, feSolicitar, feUltimo, loginCms, URL_WSAA, URL_WSFE } from './soap.ts';
+import { armarTra, desXml, errores, escXml, etiquetas, FallaArca, feCondicionesIva, feConsultar, feDummy, fePuntosVenta, feSolicitar, feTabla, feUltimo, loginCms, URL_WSAA, URL_WSFE } from './soap.ts';
 // deno-lint-ignore no-explicit-any
 const forge: any = forgeSinTipos;
 const CUIT = '20123456786';
@@ -118,6 +118,15 @@ test('wsfev1: estado, puntos de venta, condiciones y último', async () => {
   assert.deepEqual(await feCondicionesIva(AUTH, resultado('FEParamGetCondicionIvaReceptor',
     '<ResultGet><CondicionIvaReceptor><Id>5</Id><Desc>Consumidor Final</Desc><Cmp_Clase>B/C/49</Cmp_Clase></CondicionIvaReceptor></ResultGet>')),
     [{ id: 5, nombre: 'Consumidor Final', clases: 'B/C/49' }]);
+  const cond = (_u: string, i: RequestInit) => { cuerpo = String(i.body); return resultado('FEParamGetCondicionIvaReceptor', '<ResultGet/>')(); };
+  assert.deepEqual(await feCondicionesIva(AUTH, cond, 'B'), []);
+  assert.match(cuerpo, /<\/ar:Auth><ar:ClaseCmp>B<\/ar:ClaseCmp>/);
+  await feCondicionesIva(AUTH, cond);
+  assert.ok(!cuerpo.includes('ClaseCmp'));
+  assert.deepEqual(await feTabla(AUTH, 'Iva', resultado('FEParamGetTiposIva', '<ResultGet><IvaTipo><Id>5</Id><Desc>21%</Desc><FchHasta>NULL</FchHasta></IvaTipo><IvaTipo><Id>1</Id><Desc>viejo</Desc><FchHasta>20100101</FchHasta></IvaTipo></ResultGet>')),
+    [{ id: 5, nombre: '21%', hasta: '' }]);
+  assert.deepEqual(await feTabla(AUTH, 'Tributos', resultado('FEParamGetTiposTributos', '<ResultGet><TributoTipo><Id>4</Id><Desc>Impuestos Internos</Desc><FchHasta>NULL</FchHasta></TributoTipo></ResultGet>')),
+    [{ id: 4, nombre: 'Impuestos Internos', hasta: '' }]);
   assert.equal(await feUltimo(AUTH, 1, 11, resultado('FECompUltimoAutorizado', '<PtoVta>1</PtoVta><CbteTipo>11</CbteTipo><CbteNro>0</CbteNro>')), 0);
   await assert.rejects(feUltimo(AUTH, 1, 11, resultado('FECompUltimoAutorizado', '<PtoVta>1</PtoVta>')), conCodigo('respuesta'));
 });

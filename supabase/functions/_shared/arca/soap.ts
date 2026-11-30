@@ -79,9 +79,15 @@ export async function fePuntosVenta(a: Auth, pedir: Pedir = fetch) {
   return etiquetas(x, 'PtoVenta').map(p => ({ numero: +texto(p, 'Nro'), tipo: texto(p, 'EmisionTipo'), bloqueado: texto(p, 'Bloqueado') === 'S',
     baja: texto(p, 'FchBaja').replace(/^NULL$/i, '') }));
 }
-export async function feCondicionesIva(a: Auth, pedir: Pedir = fetch) {
-  const x = sinErrores(await wsfe('FEParamGetCondicionIvaReceptor', auth(a), pedir));
+// clase: 'A', 'B' o 'C'; sin clase, todas
+export async function feCondicionesIva(a: Auth, pedir: Pedir = fetch, clase = '') {
+  const x = sinErrores(await wsfe('FEParamGetCondicionIvaReceptor', auth(a) + (clase ? `<ar:ClaseCmp>${escXml(clase)}</ar:ClaseCmp>` : ''), pedir));
   return etiquetas(x, 'CondicionIvaReceptor').map(c => ({ id: +texto(c, 'Id'), nombre: texto(c, 'Desc'), clases: texto(c, 'Cmp_Clase') }));
+}
+// Las tablas de ARCA: alícuotas de IVA y otros tributos, las vigentes
+export async function feTabla(a: Auth, cual: 'Iva' | 'Tributos', pedir: Pedir = fetch) {
+  const x = sinErrores(await wsfe(`FEParamGetTipos${cual}`, auth(a), pedir));
+  return etiquetas(x, cual === 'Iva' ? 'IvaTipo' : 'TributoTipo').map(t => ({ id: +texto(t, 'Id'), nombre: texto(t, 'Desc'), hasta: texto(t, 'FchHasta').replace(/^NULL$/i, '') })).filter(t => !t.hasta);
 }
 export async function feUltimo(a: Auth, puntoVenta: number, tipo: number, pedir: Pedir = fetch): Promise<number> {
   const x = sinErrores(await wsfe('FECompUltimoAutorizado', `${auth(a)}<ar:PtoVta>${puntoVenta}</ar:PtoVta><ar:CbteTipo>${tipo}</ar:CbteTipo>`, pedir));
