@@ -805,5 +805,11 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
   factura **solo lee** la ficha, que es el único lugar de esos datos). Desde
   `fe_parametros.tope_sin_identificar` ($10.000.000; lo cambia CarMa-Soft por SQL) es obligatorio identificarlo.
 - `impresion_fe.js`: la factura en el ancho del ticket, con CAE y QR (`textoQr`, especificación v1). En homologación dice "SIN VALOR FISCAL".
-  Faltan: nota de crédito (etapa 4) y A/B (etapa 3). Pruebas: `tests/91_fe_factura_c.sql`.
+  Falta: A/B (etapa 3). Pruebas: `tests/91_fe_factura_c.sql`.
+- **Nota de crédito C (tipo 13), sin disparadores:** se compara *facturado − ya acreditado − lo que queda de la venta* (`fe_falta_acreditar`)
+  y por la diferencia `fe_revisar_notas` encola la nota (asociada con `asociado_id` → `CbtesAsoc`, mismo receptor). La app la llama al
+  devolver o anular (`revisarNotas` en caja.js, sin esperar) y cada minuto: da igual si la devolución fue antes de facturar, mientras se
+  emitía, sin internet o con la factura apagada. Una rechazada cuenta como acreditada (no se crea otra): se reintenta con
+  `fe_reintentar_nota`. Si el negocio cambió de CUIT no se emite. `devoluciones` guarda cuáles ya tuvo en cuenta cada comprobante (para los
+  renglones). `fe_de_venta` trae la factura con sus `notas`. Pruebas: `tests/92_fe_notas_credito.sql` (`pruebas.cuadra_fe`).
 - Las migraciones de esta rama se renombran con una fecha posterior a las de `main` antes de unirlas (`base-pruebas.yml` usa `--include-all`).

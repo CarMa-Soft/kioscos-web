@@ -6,7 +6,7 @@
 import { llamar, funcion } from './base.js';
 import { $, $$, esc, plata, aviso, correr, modal } from './ui.js';
 import { imprimir, ticketVenta } from './impresion.js';
-import { CONDICION_RECEPTOR, imprimirFactura, numeroFactura } from './impresion_fe.js';
+import { CONDICION_RECEPTOR, esNota, imprimirFactura, numeroFactura } from './impresion_fe.js';
 
 const MODULO = 'factura_electronica';
 const REINTENTO_MS = 60 * 1000, IMPRESION_MS = 15 * 1000, VENCE_MS = 8 * 86400 * 1000;
@@ -156,7 +156,8 @@ async function emitir(c) {
   if (c.estado !== 'pendiente' && c.estado !== 'enviando') return c;
   return await funcion('arca', { accion: 'emitir', id: c.id });
 }
-const titulo = c => `Factura ${c.letra} ${numeroFactura(c)}`;
+const titulo = c => `${esNota(c) ? 'Nota de crédito' : 'Factura'} ${c.letra} ${numeroFactura(c)}`;
+const cual = c => esNota(c) ? 'la nota de crédito' : 'la factura';
 
 // Cómo va la factura de lo que se acaba de cobrar: un cartel abajo, por encima del ✓ de la venta. El aviso común no alcanza: sale
 // atenuado detrás del ✓ y dura poco. Lo que salió bien se va solo; lo demás queda hasta cerrarlo.
@@ -209,19 +210,43 @@ function trabajar() {
       if (Date.now() - x.desde > VENCE_MS) { quitar(ctx, x.clave); continue; }
       try { await pedirAnotada(ctx, x); } catch (e) { if (e.codigo === 'red' || e.codigo === 'sesion') return; }
     }
+    await llamar('fe_revisar_notas');      // devoluciones y anulaciones de ventas facturadas: encola sus notas de crédito
     const lista = await llamar('fe_pendientes');
     for (const c of lista) {
       if (c.estado !== 'rechazado') { await emitir(c); continue; }
-      if (!avisados.has(c.id)) { avisados.add(c.id); aviso(`ARCA rechazó la factura de la venta #${c.venta_numero}: ${c.error}. Corregila desde la venta, en Caja.`); }
+      if (!avisados.has(c.id)) { avisados.add(c.id); aviso(`ARCA rechazó ${cual(c)} de la venta #${c.venta_numero}: ${c.error}. Está en la venta, en Caja.`); }
     }
   })().catch(() => {}).finally(() => { trabajando = null; });
   return trabajando;
+}
+
+// ---------- Notas de crédito ----------
+// Caja la llama después de devolver o anular. No se espera: la devolución ya está hecha. La base compara lo facturado con lo que quedó
+// de cada venta; si falta acreditar algo, encola la nota y acá se emite. Si algo falla, lo retoma el reintento de cada minuto.
+export function revisarNotas(ctx) {
+  if (!tieneModulo(ctx)) return;
+  (async () => {
+    if (ctxActual?.negocio.id !== ctx.negocio.id || !estado) await cargarEstado(ctx);
+    if (!activa(ctx)) return;
+    reloj ??= setInterval(() => trabajar(), REINTENTO_MS);
+    for (const nueva of await llamar('fe_revisar_notas')) {
+      cartel('Pidiendo la nota de crédito a ARCA…', 'info');
+      let c;
+      try { c = await emitir(nueva); } catch (e) { c = { ...nueva, error: e.message }; }
+      const venta = `de la venta #${nueva.venta_numero}`;
+      if (c.estado === 'autorizado') cartel(`${titulo(c)} ${venta}`, 'ok', { imprimir: () => imprimirFactura(c, ctx.config), dura: 12000 });
+      else if (c.estado === 'rechazado') { avisados.add(c.id); cartel(`ARCA rechazó la nota de crédito ${venta}: ${c.error}. Está en la venta, en Caja.`, 'mal'); }
+      else cartel(`La nota de crédito ${venta} queda pendiente${c.error ? `: ${c.error}` : ''}. Se reintenta sola.`, 'info');
+    }
+  })().catch(() => { /* sin conexión: queda para el reintento */ });
 }
 
 // ---------- Detalle de la venta (Caja) ----------
 export function enVenta(v, ctx, el) {
   if (!el || !tieneModulo(ctx)) return;
   const admin = () => ctx.yo.rol === 'admin';
+  // la misma cuenta que la base (fe_falta_acreditar)
+  const sinAcreditar = c => +c.importe - (c.notas || []).reduce((s, n) => s + +n.importe, 0) - (v.anulada ? 0 : Math.max(+v.total - +v.devuelto, 0));
   async function pintar(c) {
     const puede = activa(ctx) && !v.anulada && +v.total - +v.devuelto > 0.004;
     if (!c) {
@@ -229,12 +254,31 @@ export function enVenta(v, ctx, el) {
     } else if (c.estado === 'autorizado') {
       el.innerHTML = `<p><b>${esc(titulo(c))}</b> por ${plata(c.importe)} · CAE ${esc(c.cae)} <button type="button" class="btn chico" id="fe-imprimir">Imprimir factura</button></p>
         ${c.observaciones && admin() ? `<p class="muted chico">ARCA: ${esc(c.observaciones)}</p>` : ''}
-        ${v.anulada || +v.devuelto ? '<p class="aviso-chico">La venta tuvo una anulación o devolución: la nota de crédito todavía no se emite desde la app.</p>' : ''}`;
+        ${(c.notas || []).map((n, k) => `<p>${n.estado === 'autorizado' ? `<b>${esc(titulo(n))}</b> por ${plata(n.importe)} · CAE ${esc(n.cae)} <button type="button" class="btn chico" data-fe-nota="${k}" data-fe-hacer="imprimir">Imprimir</button>`
+          : n.estado === 'rechazado' ? `<span class="mal">ARCA rechazó la nota de crédito por ${plata(n.importe)}: ${esc(n.error)}</span> <button type="button" class="btn chico" data-fe-nota="${k}" data-fe-hacer="reintentar">Reintentar</button>`
+          : `Nota de crédito por ${plata(n.importe)} pendiente${n.error ? ` <span class="muted chico">(${esc(n.error)})</span>` : ''} · <button type="button" class="btn chico" data-fe-nota="${k}" data-fe-hacer="reintentar">Reintentar</button>`}</p>`).join('')}
+        ${sinAcreditar(c) > 0.004 ? `<p class="aviso-chico">Falta la nota de crédito por ${plata(sinAcreditar(c))}${activa(ctx) ? ' · <button type="button" class="btn chico" id="fe-acreditar">Emitirla</button>' : ': la factura electrónica está apagada'}</p>` : ''}`;
     } else if (c.estado === 'rechazado') {
       el.innerHTML = `<p class="mal">ARCA rechazó la factura: ${esc(c.error)} ${puede ? '<button type="button" class="btn chico" id="fe-hacer">Corregir y volver a pedir</button>' : ''}</p>`;
     } else {
       el.innerHTML = `<p>Factura pendiente${c.error ? ` <span class="muted chico">(${esc(c.error)})</span>` : ''} · <button type="button" class="btn chico" id="fe-reintentar">Reintentar</button></p>`;
     }
+    const releer = async () => pintar(await llamar('fe_de_venta', { p_venta_id: v.id }));
+    $$('[data-fe-nota]', el).forEach(b => {
+      const n = c.notas[+b.dataset.feNota];
+      b.onclick = () => correr(async () => {
+        if (b.dataset.feHacer === 'imprimir') return imprimirFactura(n, ctx.config);
+        b.disabled = true;
+        try {
+          const r = await emitir(n.estado === 'rechazado' ? await llamar('fe_reintentar_nota', { p_id: n.id }) : n);
+          if (r.estado === 'autorizado') aviso(titulo(r), 'ok');
+        } finally { await releer(); }
+      });
+    });
+    if ($('#fe-acreditar', el)) $('#fe-acreditar', el).onclick = e => {
+      e.currentTarget.disabled = true;
+      correr(async () => { try { for (const n of await llamar('fe_revisar_notas')) await emitir(n); } finally { await releer(); } });
+    };
     if ($('#fe-imprimir', el)) $('#fe-imprimir', el).onclick = () => correr(() => imprimirFactura(c, ctx.config));
     if ($('#fe-hacer', el)) $('#fe-hacer', el).onclick = () => pedirDesdeVenta(v, ctx, c, n => pintar(n));
     if ($('#fe-reintentar', el)) $('#fe-reintentar', el).onclick = e => {

@@ -90,22 +90,29 @@ export async function feUltimo(a: Auth, puntoVenta: number, tipo: number, pedir:
   return +n;
 }
 
-// ---------- Pedir el CAE (Factura C, un comprobante por pedido) ----------
+// ---------- Pedir el CAE (Factura C y Nota de crédito C, un comprobante por pedido) ----------
+export interface Asociado { tipo: number; punto_venta: number; numero: number; fecha: string; cuit: string }
 export interface PedidoCae {
   punto_venta: number; tipo: number; numero: number; fecha: string;   // fecha: AAAA-MM-DD
   importe: number; doc_tipo: number; doc_nro: string; condicion_iva: number;
+  asociado?: Asociado | null;                                        // la factura que acredita una nota de crédito
 }
 export interface RespuestaCae { resultado: string; cae: string; vence: string; observaciones: string; errores: { codigo: string; mensaje: string }[] }
 const imp = (n: number) => n.toFixed(2);
 export function armarPedido(p: PedidoCae): string {
-  if (p.tipo !== 11) throw new Error('Tipo de comprobante sin programar');
+  if (p.tipo !== 11 && p.tipo !== 13) throw new Error('Tipo de comprobante sin programar');
+  const a = p.asociado;
+  if ((p.tipo === 13) !== !!a) throw new Error('La nota de crédito va con su factura, y la factura sin asociado');
   return `<ar:FeCAEReq><ar:FeCabReq><ar:CantReg>1</ar:CantReg><ar:PtoVta>${p.punto_venta}</ar:PtoVta><ar:CbteTipo>${p.tipo}</ar:CbteTipo></ar:FeCabReq>`
     + `<ar:FeDetReq><ar:FECAEDetRequest><ar:Concepto>1</ar:Concepto><ar:DocTipo>${p.doc_tipo}</ar:DocTipo><ar:DocNro>${escXml(p.doc_nro)}</ar:DocNro>`
     + `<ar:CbteDesde>${p.numero}</ar:CbteDesde><ar:CbteHasta>${p.numero}</ar:CbteHasta><ar:CbteFch>${p.fecha.replace(/-/g, '')}</ar:CbteFch>`
-    // Factura C: el neto es el total, sin IVA ni lista de alícuotas
+    // Clase C: el neto es el total, sin IVA ni lista de alícuotas
     + `<ar:ImpTotal>${imp(p.importe)}</ar:ImpTotal><ar:ImpTotConc>0.00</ar:ImpTotConc><ar:ImpNeto>${imp(p.importe)}</ar:ImpNeto><ar:ImpOpEx>0.00</ar:ImpOpEx>`
     + `<ar:ImpTrib>0.00</ar:ImpTrib><ar:ImpIVA>0.00</ar:ImpIVA><ar:MonId>PES</ar:MonId><ar:MonCotiz>1</ar:MonCotiz>`
-    + `<ar:CondicionIVAReceptorId>${p.condicion_iva}</ar:CondicionIVAReceptorId></ar:FECAEDetRequest></ar:FeDetReq></ar:FeCAEReq>`;
+    + `<ar:CondicionIVAReceptorId>${p.condicion_iva}</ar:CondicionIVAReceptorId>`
+    + (a ? `<ar:CbtesAsoc><ar:CbteAsoc><ar:Tipo>${a.tipo}</ar:Tipo><ar:PtoVta>${a.punto_venta}</ar:PtoVta><ar:Nro>${a.numero}</ar:Nro><ar:Cuit>${escXml(a.cuit)}</ar:Cuit>`
+      + `<ar:CbteFch>${a.fecha.replace(/-/g, '')}</ar:CbteFch></ar:CbteAsoc></ar:CbtesAsoc>` : '')
+    + '</ar:FECAEDetRequest></ar:FeDetReq></ar:FeCAEReq>';
 }
 const notas = (xml: string) => etiquetas(etiqueta(xml, 'Observaciones'), 'Obs').map(o => ({ codigo: texto(o, 'Code'), mensaje: texto(o, 'Msg') }));
 export async function feSolicitar(a: Auth, p: PedidoCae, pedir: Pedir = fetch): Promise<RespuestaCae> {
