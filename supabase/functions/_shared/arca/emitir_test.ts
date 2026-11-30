@@ -47,6 +47,7 @@ class BaseFalsa implements Base<Comp> {
 }
 
 class ArcaFalsa implements Arca {
+  pedidos: PedidoCae[] = [];
   emitidos: (PedidoCae & { cae: string })[] = [];
   falla: Partial<Record<'ingresar' | 'ultimo' | 'consultar' | 'antes' | 'despues', boolean>> = {};
   oculto = false;                                            // emitido, pero la consulta todavía no lo muestra
@@ -60,6 +61,7 @@ class ArcaFalsa implements Arca {
     return Promise.resolve(!e || this.oculto ? null : { resultado: 'A', cae: e.cae, vence: '20270211', importe: e.importe, doc_tipo: e.doc_tipo, doc_nro: e.doc_nro, fecha: e.fecha });
   }
   async solicitar(_a: unknown, p: PedidoCae): Promise<RespuestaCae> {
+    this.pedidos.push(p);
     this.corta('antes');
     const fija = this.responder?.(p);
     if (fija) return fija;
@@ -201,6 +203,18 @@ test('10016: el punto de venta lo usó otro sistema', async () => {
   assert.equal((await emitir(2, b, a)).estado, 'pendiente');
   assert.equal((await emitir(2, b, a)).numero, 3);
   assert.equal(a.emitidos.length, 3);
+});
+
+test('nota de crédito: la factura asociada va también al repetir el pedido', async () => {
+  const { b, a } = armar();
+  const asociado = { tipo: 11, punto_venta: 3, numero: 5, fecha: HOY, cuit: '20123456786' }, tomar = b.tomar.bind(b);
+  b.tomar = async (id: number) => ({ ...await tomar(id), tipo: 13, asociado });
+  a.falla.antes = true;
+  await emitir(1, b, a);
+  a.falla = {};
+  assert.equal((await emitir(1, b, a)).estado, 'autorizado');
+  assert.deepEqual(a.pedidos.map(p => [p.tipo, p.asociado]), [[13, asociado], [13, asociado]]);
+  cuadra(b, a);
 });
 
 test('rechazos y fallas de ARCA', async () => {

@@ -136,6 +136,12 @@ test('wsfev1: pedir el CAE de una Factura C', async () => {
   const solo = await feSolicitar(AUTH, p, responde(sobre('<R><FECAESolicitarResult><Errors><Err><Code>10000</Code><Msg>Emisor</Msg></Err></Errors></FECAESolicitarResult></R>')));
   assert.deepEqual([solo.resultado, solo.errores[0].codigo], ['', '10000']);
   await assert.rejects(feSolicitar(AUTH, { ...p, tipo: 6 }, r('')), /sin programar/);
+  // nota de crédito C: con su factura asociada, después de la condición del receptor
+  const asociado = { tipo: 11, punto_venta: 3, numero: 7, fecha: '2027-01-31', cuit: CUIT };
+  await feSolicitar(AUTH, { ...p, tipo: 13, numero: 1, asociado }, (_u, i) => { cuerpo = String(i.body); return r('<Resultado>A</Resultado><CAE>12345678901234</CAE><CAEFchVto>20270211</CAEFchVto>')(); });
+  assert.match(cuerpo, /<ar:CbteTipo>13<.*<ar:CondicionIVAReceptorId>5<\/ar:CondicionIVAReceptorId><ar:CbtesAsoc><ar:CbteAsoc><ar:Tipo>11<\/ar:Tipo><ar:PtoVta>3<\/ar:PtoVta><ar:Nro>7<\/ar:Nro><ar:Cuit>20123456786<\/ar:Cuit><ar:CbteFch>20270131<\/ar:CbteFch><\/ar:CbteAsoc><\/ar:CbtesAsoc><\/ar:FECAEDetRequest>/s);
+  await assert.rejects(feSolicitar(AUTH, { ...p, tipo: 13 }, r('')), /va con su factura/);
+  await assert.rejects(feSolicitar(AUTH, { ...p, asociado }, r('')), /va con su factura/);
 });
 
 test('wsfev1: consultar un comprobante', async () => {

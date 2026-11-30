@@ -9,6 +9,7 @@ export const CONDICION_RECEPTOR = { 1: 'IVA Responsable Inscripto', 4: 'IVA Suje
 const DOC = { 80: 'CUIT', 96: 'DNI' };
 const dia = f => f ? f.split('-').reverse().join('/') : '';
 const cuitConGuiones = c => `${c.slice(0, 2)}-${c.slice(2, 10)}-${c.slice(10)}`;
+export const esNota = c => +c.tipo === 13;
 export const numeroFactura = c => `${String(c.punto_venta).padStart(5, '0')}-${String(c.numero).padStart(8, '0')}`;
 
 // Especificación del QR de ARCA, versión 1. El documento del receptor va solo si está identificado.
@@ -38,13 +39,14 @@ export function htmlFactura(c, cfg, qr) {
     <div class="c">${esc(CONDICION_EMISOR[e.condicion_iva] || '')}</div>
     ${e.iibb ? `<div class="c">Ingresos brutos: ${esc(e.iibb)}</div>` : ''}
     <div class="c">Inicio de actividades: ${dia(e.inicio_actividades)}</div><hr>
-    <div class="c grande">FACTURA ${esc(c.letra)}</div><div class="c">Cód. ${String(c.tipo).padStart(3, '0')}</div>
-    <div class="c">N° ${numeroFactura(c)}</div><div class="c">Fecha: ${dia(c.fecha)}</div><hr>
+    <div class="c grande">${esNota(c) ? 'NOTA DE CRÉDITO' : 'FACTURA'} ${esc(c.letra)}</div><div class="c">Cód. ${String(c.tipo).padStart(3, '0')}</div>
+    <div class="c">N° ${numeroFactura(c)}</div><div class="c">Fecha: ${dia(c.fecha)}</div>
+    ${esNota(c) && c.asociado ? `<div class="c">Factura asociada: ${esc(c.letra)} ${numeroFactura(c.asociado)} del ${dia(c.asociado.fecha)}</div>` : ''}<hr>
     ${identificado ? `${c.receptor ? `<div>${esc(c.receptor)}</div>` : ''}<div>${DOC[c.doc_tipo] || 'Doc.'} ${esc(+c.doc_tipo === 80 ? cuitConGuiones(c.doc_nro) : c.doc_nro)}</div>
       ${c.domicilio ? `<div>${esc(c.domicilio)}</div>` : ''}` : ''}
     <div>${+c.condicion_iva === 5 ? 'A CONSUMIDOR FINAL' : esc(CONDICION_RECEPTOR[c.condicion_iva] || '')}</div><hr>
     <table>${c.detalle.items.map(i => `<tr><td>${cant(i.cantidad)}${i.por_peso ? ' kg' : ''} x ${esc(i.nombre)}</td><td class="n">${plata(i.importe)}</td></tr>`).join('')}</table><hr>
-    <table>${Math.abs(ajuste) > 0.004 ? `<tr><td>${ajuste < 0 ? 'Descuentos' : 'Recargos'}</td><td class="n">${ajuste < 0 ? '-' : '+'}${plata(Math.abs(ajuste))}</td></tr>` : ''}
+    <table>${Math.abs(ajuste) > 0.004 ? `<tr><td>${ajuste < 0 ? 'Descuentos' : 'Recargos'}${esNota(c) ? ' de la venta' : ''}</td><td class="n">${ajuste < 0 ? '-' : '+'}${plata(Math.abs(ajuste))}</td></tr>` : ''}
       <tr class="grande"><td>TOTAL</td><td class="n">${plata(c.importe)}</td></tr></table><hr>
     <div class="c">CAE ${esc(c.cae)}</div><div class="c">Vencimiento del CAE: ${dia(c.cae_vence)}</div>
     <div class="c"><img src="${qr}" width="150" height="150" alt="QR de ARCA"></div>

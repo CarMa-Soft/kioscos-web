@@ -117,6 +117,7 @@ async function probar(p: Permiso) {
         : 'ARCA no informa ninguno para este CUIT');
       await correr('Condiciones frente al IVA', () => feCondicionesIva(a), r => r.map(x => `${x.id} ${x.nombre} [${x.clases}]`).join(', '));
       if (p.punto_venta) await correr('Última Factura C', () => feUltimo(a, p.punto_venta!, 11), r => `punto de venta ${p.punto_venta}: ${r}`);
+      if (p.punto_venta) await correr('Última Nota de crédito C', () => feUltimo(a, p.punto_venta!, 13), r => `punto de venta ${p.punto_venta}: ${r}`);
     }
   }
   return { pasos };

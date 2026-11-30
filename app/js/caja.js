@@ -252,7 +252,7 @@ export function verVenta(id, ctx, alCambiar = () => ctx.recargar()) {
       const resto = +v.total - +v.devuelto;
       const fiado = v.pagos.filter(p => p.forma === 'Fiado').reduce((s, p) => s + +p.monto, 0) * (+v.total ? resto / +v.total : 0), deCaja = resto - fiado;
       if (!await confirmar('Anular venta', `${+v.devuelto ? `Ya tuvo devoluciones por ${plata(v.devuelto)}: se anula solo lo que quedó. ` : ''}Se devuelve el stock${deCaja > 0.004 ? `, salen ${plata(deCaja)} de la caja del turno abierto` : ''}${fiado > 0.004 ? ` y se le descuentan ${plata(fiado)} de la cuenta a ${v.cliente.nombre}` : ''}.`, 'Anular')) return;
-      correr(async () => { await llamar('anular_venta', { p_id: v.id, p_motivo: null }); m.cerrar(); aviso(`Venta #${v.numero} anulada`, 'ok'); await cat.actualizar(); alCambiar(); });
+      correr(async () => { await llamar('anular_venta', { p_id: v.id, p_motivo: null }); fe.revisarNotas(ctx); m.cerrar(); aviso(`Venta #${v.numero} anulada`, 'ok'); await cat.actualizar(); alCambiar(); });
     };
   });
 }
@@ -309,6 +309,7 @@ function devolver(v, formasPago, ctx, alCambiar) {
         if (!token) return;
         r = await llamar('devolver_venta', { ...args, p_autorizacion: token });
       }
+      fe.revisarNotas(ctx);   // si la venta estaba facturada, su nota de crédito (no se espera)
       m.cerrar();
       await cat.actualizar();
       // comprobante con lugar para la firma del cliente
