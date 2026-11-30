@@ -25,7 +25,7 @@ jobs:
       SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL_PRUEBAS }}
       REF_PRUEBAS: ${{ vars.SUPABASE_REF_PRUEBAS }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Revisar que sea la base de pruebas
         run: |
