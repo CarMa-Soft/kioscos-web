@@ -126,7 +126,7 @@ async function probar(p: Permiso) {
       }
       await correr('Otros tributos', () => feTabla(a, 'Tributos'), r => r.map(x => `${x.id} ${x.nombre}`).join(', '));
       if (p.punto_venta) await correr('Última Factura C', () => feUltimo(a, p.punto_venta!, 11), r => `punto de venta ${p.punto_venta}: ${r}`);
-      if (p.punto_venta) for (const [letra, tipo] of [['A', 1], ['B', 6]] as const) await correr(`Última Factura ${letra}`, () => feUltimo(a, p.punto_venta!, tipo), r => `punto de venta ${p.punto_venta}: ${r}`);
+      if (p.punto_venta) for (const [cual, tipo] of [['Factura A', 1], ['Factura B', 6], ['Nota de crédito A', 3], ['Nota de crédito B', 8]] as const) await correr(`Última ${cual}`, () => feUltimo(a, p.punto_venta!, tipo), r => `punto de venta ${p.punto_venta}: ${r}`);
       if (p.punto_venta) await correr('Última Nota de crédito C', () => feUltimo(a, p.punto_venta!, 13), r => `punto de venta ${p.punto_venta}: ${r}`);
     }
   }

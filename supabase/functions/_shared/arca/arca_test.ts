@@ -159,6 +159,13 @@ test('wsfev1: pedir el CAE de una Factura C', async () => {
   assert.match(cuerpo, /<ar:CbteTipo>13<.*<ar:CondicionIVAReceptorId>5<\/ar:CondicionIVAReceptorId><ar:CbtesAsoc><ar:CbteAsoc><ar:Tipo>11<\/ar:Tipo><ar:PtoVta>3<\/ar:PtoVta><ar:Nro>7<\/ar:Nro><ar:Cuit>20123456786<\/ar:Cuit><ar:CbteFch>20270131<\/ar:CbteFch><\/ar:CbteAsoc><\/ar:CbtesAsoc><\/ar:FECAEDetRequest>/s);
   await assert.rejects(feSolicitar(AUTH, { ...p, tipo: 13 }, r('')), /va con su factura/);
   await assert.rejects(feSolicitar(AUTH, { ...p, asociado }, r('')), /va con su factura/);
+  // notas A y B: con su factura y sus importes, primero el asociado
+  for (const tipo of [3, 8]) {
+    await feSolicitar(AUTH, { ...p, tipo, importe: 2925, importes, asociado: { ...asociado, tipo: tipo - 2 } }, (_u, i) => { cuerpo = String(i.body); return r('<Resultado>A</Resultado><CAE>12345678901234</CAE>')(); });
+    assert.match(cuerpo, new RegExp(`<ar:CbteTipo>${tipo}<.*<ar:ImpNeto>2000\\.00<.*<ar:CbtesAsoc>.*<ar:Tipo>${tipo - 2}<.*</ar:CbtesAsoc><ar:Tributos>.*</ar:Tributos><ar:Iva>.*</ar:Iva></ar:FECAEDetRequest>`, 's'));
+    await assert.rejects(feSolicitar(AUTH, { ...p, tipo, importes }, r('')), /va con su factura/);
+    await assert.rejects(feSolicitar(AUTH, { ...p, tipo, asociado }, r('')), /van con sus importes/);
+  }
 });
 
 test('wsfev1: consultar un comprobante', async () => {

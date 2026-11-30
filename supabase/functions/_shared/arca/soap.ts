@@ -96,7 +96,7 @@ export async function feUltimo(a: Auth, puntoVenta: number, tipo: number, pedir:
   return +n;
 }
 
-// ---------- Pedir el CAE (Factura A, B y C, y Nota de crédito C; un comprobante por pedido) ----------
+// ---------- Pedir el CAE (Factura y Nota de crédito A, B y C; un comprobante por pedido) ----------
 // Los importes de las clases A y B (en la C el neto es el total)
 export interface Importes {
   neto: number; iva_total: number; exento: number; no_gravado: number; tributos: number;
@@ -112,10 +112,10 @@ export interface PedidoCae {
 export interface RespuestaCae { resultado: string; cae: string; vence: string; observaciones: string; errores: { codigo: string; mensaje: string }[] }
 const imp = (n: number) => n.toFixed(2);
 export function armarPedido(p: PedidoCae): string {
-  if (![1, 6, 11, 13].includes(p.tipo)) throw new Error('Tipo de comprobante sin programar');
-  const a = p.asociado, conIva = p.tipo === 1 || p.tipo === 6, v = p.importes ?? null;
+  if (![1, 3, 6, 8, 11, 13].includes(p.tipo)) throw new Error('Tipo de comprobante sin programar');
+  const a = p.asociado, conIva = p.tipo < 11, v = p.importes ?? null;
   if (conIva !== !!v) throw new Error('Las clases A y B van con sus importes, y la C sin ellos');
-  if ((p.tipo === 13) !== !!a) throw new Error('La nota de crédito va con su factura, y la factura sin asociado');
+  if ([3, 8, 13].includes(p.tipo) !== !!a) throw new Error('La nota de crédito va con su factura, y la factura sin asociado');
   return `<ar:FeCAEReq><ar:FeCabReq><ar:CantReg>1</ar:CantReg><ar:PtoVta>${p.punto_venta}</ar:PtoVta><ar:CbteTipo>${p.tipo}</ar:CbteTipo></ar:FeCabReq>`
     + `<ar:FeDetReq><ar:FECAEDetRequest><ar:Concepto>1</ar:Concepto><ar:DocTipo>${p.doc_tipo}</ar:DocTipo><ar:DocNro>${escXml(p.doc_nro)}</ar:DocNro>`
     + `<ar:CbteDesde>${p.numero}</ar:CbteDesde><ar:CbteHasta>${p.numero}</ar:CbteHasta><ar:CbteFch>${p.fecha.replace(/-/g, '')}</ar:CbteFch>`
