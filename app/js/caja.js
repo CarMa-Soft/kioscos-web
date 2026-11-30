@@ -4,6 +4,7 @@ import * as sc from './sinconexion.js';
 import * as cat from './catalogo.js';
 import { $, $$, esc, plata, cant, hora, fecha, numero, aviso, correr, modal, confirmar, pedirAutorizacion } from './ui.js';
 import { imprimir, ticketVenta, ticketDevolucion, ticketCierre } from './impresion.js';
+import * as fe from './factura.js';
 
 // Íconos (trazos SVG, toman el color del texto). Los estilos son los de Hoy, Clientes y Proveedores (clases c- en app.css).
 const svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
@@ -78,6 +79,7 @@ export async function pantallaCaja(vista, ctx) {
   $('#egreso').onclick = () => movimiento('egreso');
   if ($('#cerrar')) $('#cerrar').onclick = () => cerrar();
   $$('[data-venta]').forEach(b => b.onclick = () => verVenta(+b.dataset.venta, ctx));
+  fe.enLista(vista, ctx, e.ventas);   // columna Comprobante: sin factura electrónica no hace nada
 
   function movimiento(tipo) {
     const m = modal(tipo === 'ingreso' ? 'Ingreso de plata' : 'Egreso de plata', `<form class="form" id="f-mov">
@@ -239,9 +241,11 @@ export function verVenta(id, ctx, alCambiar = () => ctx.recargar()) {
           <div class="muted chico">${d.items.map(x => `${cant(x.cantidad)} ${esc(x.nombre)}${x.vuelve_stock ? '' : ' (no volvió al stock)'}`).join(', ')}${d.motivo ? ' · ' + esc(d.motivo) : ''}</div></td>
         <td>${d.forma === 'Fiado' ? 'a su cuenta' : esc(d.forma)}</td><td class="num">${plata(d.total)}</td>
         <td class="num"><button class="link" data-imp-dev="${d.id}">Imprimir</button></td></tr>`).join('')}</tbody></table>` : ''}
+      <div id="fe-venta"></div>
       <div class="fila fin">${puedeDevolver ? '<button class="btn izq" id="devolver">Devolver productos</button>' : ''}
         <button class="btn" id="reimprimir">Imprimir ticket</button>
         ${admin && !v.anulada ? '<button class="btn peligro" id="anular">Anular venta</button>' : ''}<button class="btn primario" data-cerrar>Cerrar</button></div>`, { ancho: true });
+    fe.enVenta(v, ctx, $('#fe-venta', m.el));   // factura electrónica: sin el módulo queda vacío
     if ($('#devolver', m.el)) $('#devolver', m.el).onclick = () => { m.cerrar(); correr(async () => devolver(v, (await llamar('estado_caja')).formas_pago, ctx, alCambiar)); };
     $('#reimprimir', m.el).onclick = () => imprimir(ticketVenta(v, ctx.config));
     $$('[data-imp-dev]', m.el).forEach(b => b.onclick = () => imprimir(ticketDevolucion(v.devoluciones.find(d => d.id === +b.dataset.impDev), v, ctx.config)));
@@ -249,7 +253,7 @@ export function verVenta(id, ctx, alCambiar = () => ctx.recargar()) {
       const resto = +v.total - +v.devuelto;
       const fiado = v.pagos.filter(p => p.forma === 'Fiado').reduce((s, p) => s + +p.monto, 0) * (+v.total ? resto / +v.total : 0), deCaja = resto - fiado;
       if (!await confirmar('Anular venta', `${+v.devuelto ? `Ya tuvo devoluciones por ${plata(v.devuelto)}: se anula solo lo que quedó. ` : ''}Se devuelve el stock${deCaja > 0.004 ? `, salen ${plata(deCaja)} de la caja del turno abierto` : ''}${fiado > 0.004 ? ` y se le descuentan ${plata(fiado)} de la cuenta a ${v.cliente.nombre}` : ''}.`, 'Anular')) return;
-      correr(async () => { await llamar('anular_venta', { p_id: v.id, p_motivo: null }); m.cerrar(); aviso(`Venta #${v.numero} anulada`, 'ok'); await cat.actualizar(); alCambiar(); });
+      correr(async () => { await llamar('anular_venta', { p_id: v.id, p_motivo: null }); fe.revisarNotas(ctx); m.cerrar(); aviso(`Venta #${v.numero} anulada`, 'ok'); await cat.actualizar(); alCambiar(); });
     };
   });
 }
@@ -306,6 +310,7 @@ function devolver(v, formasPago, ctx, alCambiar) {
         if (!token) return;
         r = await llamar('devolver_venta', { ...args, p_autorizacion: token });
       }
+      fe.revisarNotas(ctx);   // si la venta estaba facturada, su nota de crédito (no se espera)
       m.cerrar();
       await cat.actualizar();
       // comprobante con lugar para la firma del cliente

@@ -4,6 +4,7 @@ import * as cat from './catalogo.js';
 import { $, $$, esc, ROL, aviso, correr, modal, siVenceLaSesion, hayCargaSinGuardar } from './ui.js';
 import { pantallaVender } from './vender.js';
 import { pantallaCaja } from './caja.js';
+import { pantallaComprobantes } from './comprobantes.js';
 import { pantallaProductos } from './productos.js';
 import { pantallaUsuarios, cambiarMiPin } from './usuarios.js';
 import { pantallaClientes } from './clientes.js';
@@ -34,6 +35,7 @@ const SECCIONES = [
   { ruta: '#/inicio', nombre: 'Hoy', ico: '🏠', grupo: 'dia', fn: pantallaInicio },
   { ruta: '#/vender', nombre: 'Vender', ico: '🛒', grupo: 'dia', fn: pantallaVender },
   { ruta: '#/caja', nombre: 'Caja', ico: '💵', grupo: 'dia', fn: pantallaCaja },
+  { ruta: '#/comprobantes', nombre: 'Comprobantes', ico: '📄', grupo: 'dia', fn: pantallaComprobantes, modulo: 'factura_electronica' },
   { ruta: '#/clientes', nombre: 'Clientes', ico: '👥', grupo: 'dia', fn: pantallaClientes },
   { ruta: '#/reparto', nombre: 'Reparto', ico: '🛻', grupo: 'dia', fn: pantallaReparto, modulo: 'reparto' },
   { ruta: '#/productos', nombre: 'Productos', ico: '🏷️', grupo: 'mercaderia', fn: pantallaProductos, admin: true },

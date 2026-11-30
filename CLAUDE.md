@@ -754,3 +754,93 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
   "para el primero que salga" y lo mete ya en esa hoja (agrega la parada al final si no estaba; si ya pasó por ese cliente, no). La hoja
   de ruta abierta se vuelve a leer cada 45 s (con señal y sin ventana abierta, respetando la cola) y lo nuevo se resalta (🆕) y se avisa:
   en pantalla, vibración y, si se dio permiso ("🔔 Avisarme"), notificación del celular (por el service worker).
+
+## Factura electrónica (ARCA): entorno de pruebas
+- Se desarrolla en la rama larga `factura-electronica`; cada etapa va en su rama y su PR **hacia `factura-electronica`**
+  (`gh pr create --base factura-electronica`). Ya se pasó a `main` **apagada**: ningún negocio tiene el módulo y solo habla con ARCA de
+  homologación, así que **no hay que prendérselo a un negocio real** hasta la etapa de producción. Lo nuevo se prueba en la rama larga y pasa a
+  `main` con un PR desde otra rama (la rama del PR se borra al unir).
+- **Migraciones:** las de la factura llegan hasta `20270210150000`: toda migración nueva, de cualquiera, lleva una fecha posterior a la última de `main`
+  (si no, `base.yml` corta).
+- **Base de pruebas aparte:** proyecto "Kioscos pruebas FE" (organización "CarMa-Soft pruebas", ref `poysfeiygmujelhbckcj`).
+  Secreto `SUPABASE_DB_URL_PRUEBAS` y variable `SUPABASE_REF_PRUEBAS` en GitHub Actions.
+- `pruebas.yml` corre en una base temporal (ver "Pruebas"), también para los PR hacia `factura-electronica`.
+  `base.yml` y `funciones.yml` corren solo desde `main`.
+- `base-pruebas.yml` y `funciones-pruebas.yml`: al unir a `factura-electronica`, aplican las migraciones y publican las
+  funciones en el proyecto de pruebas (controlan que no sea el de producción). Las funciones se publican con
+  `SUPABASE_ACCESS_TOKEN_PRUEBAS`: un token limitado a ese proyecto (Edge Functions), que vence: renovarlo.
+- **Probar en el navegador:** `node tools/servidor-pruebas.js` → http://localhost:5181, con `.env.pruebas` en la raíz
+  (`SUPABASE_URL` y la clave publishable `SUPABASE_KEY` del proyecto de pruebas; está en `.gitignore`). Arma `config.js` y la
+  CSP con la base de pruebas y muestra una cinta naranja "BASE DE PRUEBAS". No arranca si apunta a producción.
+- Los PR hacia `factura-electronica` **no** se publican en /prueba/ (`prueba-pr.yml` solo dispara con los PR hacia `main`):
+  /prueba/ usa la base de producción.
+- La CLI de Supabase nunca con `supabase link`: siempre con `--db-url` o `--project-ref` explícitos.
+
+## Factura electrónica (ARCA)
+- Módulo **`factura_electronica`** (lo prende CarMa-Soft; ningún rubro lo trae, y cambiar el rubro lo saca como a los demás) y, además,
+  el dueño la activa (`fe_config.activa`, apagada de fábrica). Sin el módulo no se ve nada. **Nunca frena el cobro.**
+- **Solo homologación:** el `check` de `fe_config`, `fe_certificados` y `fe_tickets` no acepta otro entorno, y las direcciones de
+  producción no están en el código.
+- **Tablas sin ningún permiso** (ni para `service_role`): `fe_config` (datos fiscales, qué viene marcado al cobrar), `fe_certificados`
+  (un pendiente y un activo por negocio) y `fe_tickets` (el ticket de acceso). Nada fiscal va en `config`: `datos_inicio` la devuelve
+  entera a todos los usuarios.
+- **Función `arca`** (`supabase/functions/arca` + `_shared/arca/`): el permiso lo da `fe_permiso()` llamada como el usuario (dueño con el
+  módulo); lo demás, con las `fe_srv_*` (solo `service_role`). Acciones: `generar_pedido`, `cargar_certificado`, `probar`.
+  `cripto.ts`: clave RSA 2048 (WebCrypto), CSR, control del certificado y firma CMS con SHA-256 (`node-forge`, versión fija).
+  `soap.ts`: WSAA y wsfev1. Pruebas con respuestas simuladas: `deno test --deny-net supabase/functions/_shared`.
+- **La clave privada se genera en el servidor y nunca sale:** se guarda cifrada (AES-256-GCM) con el secreto `ARCA_CLAVE_MAESTRA`
+  (32 bytes en Base64, en Supabase → Edge Functions → Secrets), atada al negocio y al certificado. Sin ese secreto no se recupera: hay
+  que pedir otro certificado. El ticket también va cifrado. `ORIGENES_EXTRA` (solo pruebas): orígenes permitidos además de los publicados.
+- **Ticket de acceso:** dura 12 horas y se reutiliza; lo pide una sola llamada a la vez (`fe_srv_ticket`: vigente / pedir / esperar) y
+  después de un error se esperan 60 segundos. El TRA va sin `source` ni `destination` y con la hora 5 minutos atrás.
+- Renovar: un pedido nuevo no toca el certificado en uso; recién al cargar el nuevo se reemplaza y se descarta el ticket.
+- Pantalla: `factura_config.js`, desde Ajustes. Pruebas: `tests/90_fe_config.sql`.
+- **Facturar una venta (Factura C, tipo 11; monotributo o exento):** no se tocó `registrar_venta` ni hay disparadores nuevos. La ventana de
+  cobro de Vender muestra Ticket / Factura (`enCobro` de `factura.js`; null con la factura apagada); lo elegido se anota en la PC con la
+  clave de la venta (`anotar`, localStorage `kioscos.fe-cola.<negocio>`) y después de registrarla se pide (`fe_pedir`) y se emite
+  (`facturar`, sin esperar). Si la venta se hizo sin conexión, se pide cuando ya subió. Cada minuto se reintenta lo pendiente (sin `pg_cron`).
+  `enVenta` (detalle de la venta, en Caja): Facturar, Reintentar, Corregir, Imprimir. Puede facturar cualquier usuario.
+- **Cola `fe_comprobantes`:** pendiente → enviando → autorizado / rechazado (cancelado: la venta se anuló antes). Una por venta; una sola
+  `enviando` por punto de venta y tipo; el número se guarda **antes** de pedir el CAE. `emitir.ts` decide qué hacer: si no se sabe qué pasó
+  queda `enviando` y se consulta por su número (`FECompConsultar`) antes de repetir; cada intento lleva su marca (`toma`). Por eso **el punto
+  de venta tiene que ser exclusivo de la app**. Pruebas de los cortes: `emitir_test.ts`.
+- Se factura lo que queda de la venta (menos lo devuelto), con fecha de hoy; `detalle.ajuste` son los descuentos y recargos. Una anulada no.
+  Receptor: consumidor final (99, condición 5), DNI o CUIT; con cliente propone los de su ficha (`fe_cliente` → `cliente_fiscal`: la
+  factura **solo lee** la ficha, que es el único lugar de esos datos). Desde
+  `fe_parametros.tope_sin_identificar` ($10.000.000; lo cambia CarMa-Soft en su panel) es obligatorio identificarlo.
+- `impresion_fe.js`: la factura en el ancho del ticket, con CAE y QR (`textoQr`, especificación v1). En homologación dice "SIN VALOR FISCAL".
+  Pruebas: `tests/91_fe_factura_c.sql`.
+- **Impuestos de los productos**: `fe_productos` (IVA: alícuota, `exento` o
+  `no_gravado`; internos incluidos en el precio, en % o por unidad). Sin fila o `iva` null = sin definir: vale `fe_config.iva_defecto` (21 de
+  fábrica; también para Varios). No toca `productos` ni `guardar_producto`. `fe_guardar_impuestos({ ids, iva?, internos? })` cambia solo lo
+  que viene, todo o nada. `factura_impuestos.js`: en la ficha (`enFicha`) y a muchos (`boton` → Productos → 🧾 Impuestos); solo el dueño de un
+  negocio con el módulo y condición responsable inscripto. Pruebas: `tests/93_fe_impuestos.sql`.
+- **Alícuotas** (`fe_alicuotas`) y **tope** para no identificar (`fe_parametros`): iguales para todos los negocios; los mantiene CarMa-Soft desde su panel
+  (admin.html → Factura electrónica, `admin_fe.js`, `plataforma_fe_*`), sin programar ni publicar. Una nueva (porcentaje y código de ARCA) sale sola en las
+  pantallas; `ofrecer = false` = no se elige más. **Reemplazo con fecha** (`fe_alicuotas_cambios`): `fe_alicuota_vigente(codigo, dia)` aplica los
+  reemplazos en orden de fecha, sin tocar los productos; `fe_calcular` usa el **día de la venta**. Las facturas hechas y sus notas no cambian, y los
+  precios de venta tampoco. "Probar la conexión" avisa si no son las mismas que las de ARCA. Las listas de Compras (`ALICUOTAS` de compras.js y
+  facturas.js) son aparte. Pruebas: `tests/98_fe_panel.sql`.
+- **Factura A (1) y B (6)**, de los responsables inscriptos: A con CUIT a condición 1, 6, 13 o 16 (pide razón social y domicilio); B a los demás
+  (`fe_pedir` decide; `letraDe` en factura.js es solo para mostrarla). `fe_calcular` saca el neto y el IVA por alícuota del total cobrado: los
+  descuentos y recargos se reparten entre los renglones y **siempre** neto + IVA + exento + no gravado + tributos = total. Cada renglón guarda
+  su alícuota en `detalle` al pedirla: si cambia el producto, la factura no. Internos (`fe_config.internos_modo`, sin valor de fábrica: sin
+  elegirlo no se activa): `informar`, `no_gravado` o `tributo` (4). Impresión: A netos con IVA por alícuota (y la leyenda a monotributistas);
+  B con el bloque de Transparencia Fiscal. No está la A con leyenda de retención (51). Pruebas: `tests/94_fe_ab.sql`.
+  Sus notas (`fe_importes_nota`) comparan **por alícuota**, con las de la factura; los centavos de redondeo en contra se acomodan en la
+  alícuota mayor y el total es exacto. Pruebas: `tests/95_fe_notas_ab.sql` (`pruebas.cuadra_ab`).
+- **Notas de crédito C (13), A (3) y B (8), sin disparadores:** se compara *facturado − ya acreditado − lo que queda de la venta* (`fe_falta_acreditar`)
+  y por la diferencia `fe_revisar_notas` encola la nota (asociada con `asociado_id` → `CbtesAsoc`, mismo receptor). La app la llama al
+  devolver o anular (`revisarNotas` en caja.js, sin esperar) y cada minuto: da igual si la devolución fue antes de facturar, mientras se
+  emitía, sin internet o con la factura apagada. Una rechazada cuenta como acreditada (no se crea otra): se reintenta con
+  `fe_reintentar_nota`. Si el negocio cambió de CUIT no se emite. `devoluciones` guarda cuáles ya tuvo en cuenta cada comprobante (para los
+  renglones). `fe_de_venta` trae la factura con sus `notas`. Pruebas: `tests/92_fe_notas_credito.sql` (`pruebas.cuadra_fe`).
+- **Comprobantes** (`comprobantes.js`, sección del menú con el módulo): todas las facturas y notas, de cualquier turno (`fe_listar`: con texto busca
+  en todas las fechas; los totales, solo del dueño; `fe_comprobante`: uno con los relacionados). La usan todos. **Caja:** `enLista` agrega la columna
+  Comprobante a la lista del turno (`fe_de_ventas`). **Hoy:** `enInicio` avisa al dueño de rechazados, pendientes y certificado por vencer
+  (`fe_resumen`). Pruebas: `tests/96_fe_listas.sql`.
+- **Registro de ARCA** (`fe_registro`, un año; solo el dueño, `registro_arca.js`: Comprobantes → Registro de ARCA, y el historial de cada comprobante):
+  `_shared/arca/registro.ts` envuelve el pedido HTTP (`conRegistro`) y anota cada llamada con `fe_srv_registrar`, sin esperar y sin frenar nada si falla.
+  Guarda lo enviado (sin `Auth`) y lo recibido; del ingreso, solo el resultado. El token, la firma, el certificado y la clave no entran: los saca
+  la función y la tabla los rechaza con un `check`. Una llamada nueva a ARCA tiene que usar ese `pedir`. Pruebas: `tests/97_fe_registro.sql`, `registro_test.ts`.
+- Una migración que todavía está solo en `factura-electronica` se renombra, si hace falta, con una fecha posterior a las de `main` antes de pasarla (`base-pruebas.yml` usa `--include-all`).
