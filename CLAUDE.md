@@ -757,7 +757,11 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
 
 ## Factura electrónica (ARCA): entorno de pruebas
 - Se desarrolla en la rama larga `factura-electronica`; cada etapa va en su rama y su PR **hacia `factura-electronica`**
-  (`gh pr create --base factura-electronica`), nunca hacia `main`. Nada se une a `main` hasta que se decida pasar a producción.
+  (`gh pr create --base factura-electronica`). Ya se pasó a `main` **apagada**: ningún negocio tiene el módulo y solo habla con ARCA de
+  homologación, así que **no hay que prendérselo a un negocio real** hasta la etapa de producción. Lo nuevo se prueba en la rama larga y pasa a
+  `main` con un PR desde otra rama (la rama del PR se borra al unir).
+- **Migraciones:** las de la factura llegan hasta `20270210150000`: toda migración nueva, de cualquiera, lleva una fecha posterior a la última de `main`
+  (si no, `base.yml` corta).
 - **Base de pruebas aparte:** proyecto "Kioscos pruebas FE" (organización "CarMa-Soft pruebas", ref `poysfeiygmujelhbckcj`).
   Secreto `SUPABASE_DB_URL_PRUEBAS` y variable `SUPABASE_REF_PRUEBAS` en GitHub Actions.
 - `pruebas.yml` corre en una base temporal (ver "Pruebas"), también para los PR hacia `factura-electronica`.
@@ -839,4 +843,4 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
   `_shared/arca/registro.ts` envuelve el pedido HTTP (`conRegistro`) y anota cada llamada con `fe_srv_registrar`, sin esperar y sin frenar nada si falla.
   Guarda lo enviado (sin `Auth`) y lo recibido; del ingreso, solo el resultado. El token, la firma, el certificado y la clave no entran: los saca
   la función y la tabla los rechaza con un `check`. Una llamada nueva a ARCA tiene que usar ese `pedir`. Pruebas: `tests/97_fe_registro.sql`, `registro_test.ts`.
-- Las migraciones de esta rama se renombran con una fecha posterior a las de `main` antes de unirlas (`base-pruebas.yml` usa `--include-all`).
+- Una migración que todavía está solo en `factura-electronica` se renombra, si hace falta, con una fecha posterior a las de `main` antes de pasarla (`base-pruebas.yml` usa `--include-all`).
