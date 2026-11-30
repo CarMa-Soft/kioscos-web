@@ -31,13 +31,13 @@ async function imagenQr(texto) {
 
 const pct = n => String(+n).replace('.', ',') + '%';
 const renglon = (t, v) => `<tr><td>${t}</td><td class="n">${plata(v)}</td></tr>`;
-// Los renglones y el total. En A van netos, con el IVA por alícuota; en B y C, precios finales.
+// Los renglones y el total. En A van netos, con el neto (si hay más de una) y el IVA de cada alícuota; en B y C, precios finales.
 function cuerpo(c) {
   const d = c.detalle, ajuste = +d.ajuste, ren = (i, v) => `<tr><td>${cant(i.cantidad)}${i.por_peso ? ' kg' : ''} x ${esc(i.nombre)}${c.letra === 'A' ? ` <span class="chico">(${i.iva_tipo === 'gravado' ? pct(i.pct) : i.iva_tipo === 'exento' ? 'exento' : 'no grav.'})</span>` : ''}</td><td class="n">${plata(v)}</td></tr>`;
   const total = `<tr class="grande"><td>TOTAL</td><td class="n">${plata(c.importe)}</td></tr>`;
   if (c.letra === 'A') {
     return `<table>${d.items.map(i => ren(i, i.neto)).join('')}</table><hr>
-    <table>${+d.neto ? renglon('Neto gravado', d.neto) : ''}${+d.no_gravado ? renglon('No gravado', d.no_gravado) : ''}${+d.exento ? renglon('Exento', d.exento) : ''}
+    <table>${d.iva.length > 1 ? d.iva.map(x => renglon(`Neto gravado ${pct(x.pct)}`, x.base)).join('') : +d.neto ? renglon('Neto gravado', d.neto) : ''}${+d.no_gravado ? renglon('No gravado', d.no_gravado) : ''}${+d.exento ? renglon('Exento', d.exento) : ''}
       ${d.iva.map(x => renglon(`IVA ${pct(x.pct)}`, x.importe)).join('')}${+d.tributos ? renglon('Impuestos internos', d.tributos) : ''}${total}</table>
     ${[6, 13, 16].includes(+c.condicion_iva) ? '<div class="chico">El crédito fiscal discriminado en el presente comprobante solo podrá ser computado a efectos del Procedimiento permanente de transición al Régimen General.</div>' : ''}`;
   }
