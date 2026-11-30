@@ -7,6 +7,7 @@ import * as cat from './catalogo.js';
 import { verARevisar, verParaReponer } from './productos.js';
 import { vencimientosModal } from './proveedores.js';
 import { aQuien } from './entregas.js';
+import * as fe from './factura.js';
 
 // Íconos (trazos SVG, toman el color del texto). Los estilos son los de Clientes y Proveedores (clases c- en app.css).
 const svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
@@ -38,6 +39,7 @@ export async function pantallaInicio(vista, ctx) {
       <div class="acciones"><a class="btn primario" href="#/vender">Vender</a>${admin ? '<a class="btn" href="#/reportes">Reportes</a>' : ''}</div></div>
     ${aRevisar ? `<div class="p-aviso fila-aviso"><span>Hay <b>${aRevisar}</b> producto${aRevisar === 1 ? '' : 's'} para revisar (creado${aRevisar === 1 ? '' : 's'} en la caja o desde el catálogo sin costo o categoría).</span>
       <button class="btn chico" id="ir-revisar">Revisarlos</button></div>` : ''}
+    <div id="fe-inicio"></div>
     <div class="c-tarjetas de-a-tres">
       <div class="c-tarjeta verde" id="t-ventas" title="Ver las ventas del turno en Caja"><span class="c-ico">${ICO.ventas}</span><div><div class="etq">Ventas de hoy${r.propias ? ' (tuyas)' : ''}</div><div class="valor">${plata(r.total)}</div>
         <div class="c-sub">${r.tickets} venta${r.tickets === 1 ? '' : 's'}${+r.devuelto ? ` · devuelto ${plata(r.devuelto)}` : ''}</div></div></div>
@@ -71,6 +73,7 @@ export async function pantallaInicio(vista, ctx) {
   const q = sel => vista.querySelector(sel);
   contar(q('#t-ventas .valor'), r.total);
   if (admin) contar(q('#t-ganancia .valor'), r.ganancia);
+  fe.enInicio(ctx, q('#fe-inicio'));   // factura electrónica: solo si hay algo para mirar
   if (r.turno) contar(q('#t-caja .valor'), r.turno.esperado);
   contar(q('#t-fiado .valor'), r.fiado_pendiente);
   activarGraficos(vista);

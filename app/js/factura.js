@@ -248,6 +248,47 @@ export function revisarNotas(ctx) {
   })().catch(() => { /* sin conexión: queda para el reintento */ });
 }
 
+// ---------- En las listas ----------
+// "Factura B 00001-00000004", o cómo está. Devuelve HTML.
+export function etiqueta(c) {
+  const que = `${esNota(c) ? 'Nota de crédito' : 'Factura'} ${esc(c.letra)}`;
+  if (c.estado === 'autorizado') return `<b>${que} ${numeroFactura(c)}</b>`;
+  return c.estado === 'rechazado' ? `<span class="etiqueta alerta">${que} rechazada</span>` : `<span class="etiqueta pendiente">${que} pendiente</span>`;
+}
+// Un comprobante pendiente, o una nota rechazada (la factura rechazada se corrige desde la venta)
+export async function reintentar(c) {
+  return emitir(c.estado === 'rechazado' ? await llamar('fe_reintentar_nota', { p_id: c.id }) : c);
+}
+
+// Caja: la columna Comprobante en la lista de ventas (después de la hora). Sin el módulo, la lista queda como siempre.
+export function enLista(vista, ctx, ventas) {
+  if (!tieneModulo(ctx) || !ventas?.length) return;
+  (async () => {
+    if (ctxActual?.negocio.id !== ctx.negocio.id || !estado) await cargarEstado(ctx);
+    const de = await llamar('fe_de_ventas', { p_ids: ventas.map(v => v.id) });
+    const tabla = $('[data-venta]', vista)?.closest('table');
+    if (!tabla || $('.fe-col', tabla) || (!activa(ctx) && !Object.keys(de).length)) return;
+    const poner = (fila, etq, html) => { const x = document.createElement(etq); x.className = 'fe-col'; x.innerHTML = html; fila.children[1].after(x); };
+    poner(tabla.tHead.rows[0], 'th', 'Comprobante');
+    $$('[data-venta]', tabla).forEach(b => poner(b.closest('tr'), 'td', de[b.dataset.venta]?.map(c => `<div>${etiqueta(c)}</div>`).join('') || '<span class="muted">Ticket (no fiscal)</span>'));
+  })().catch(() => { /* sin conexión: la lista queda como estaba */ });
+}
+
+// Hoy (dueño): un aviso, solo si hay algo para mirar. Al tocar "ver", Comprobantes abre con ese estado.
+export const abrirCon = { estado: '' };
+export function enInicio(ctx, el) {
+  if (!el || !tieneModulo(ctx) || ctx.yo.rol !== 'admin') return;
+  llamar('fe_resumen').then(r => {
+    if (!el.isConnected) return;
+    const dias = r.certificado_vence ? Math.floor((Date.parse(r.certificado_vence) - Date.now()) / 86400000) : null, lineas = [];
+    if (r.rechazados) lineas.push(`❌ ${r.rechazados} comprobante${r.rechazados === 1 ? '' : 's'} rechazado${r.rechazados === 1 ? '' : 's'} por ARCA · <button type="button" class="link" data-fe-ver="rechazado">ver</button>`);
+    if (r.pendientes) lineas.push(`⏳ ${r.pendientes} comprobante${r.pendientes === 1 ? '' : 's'} sin emitir · <button type="button" class="link" data-fe-ver="pendiente">ver</button>`);
+    if (r.activa && dias != null && dias < 30) lineas.push(dias < 0 ? '⚠️ El certificado de ARCA está vencido: no se puede facturar. Renovalo en Ajustes → Factura electrónica.' : `⚠️ El certificado de ARCA vence en ${dias} día${dias === 1 ? '' : 's'}: renovalo en Ajustes → Factura electrónica.`);
+    el.innerHTML = lineas.length ? `<div class="p-aviso">${lineas.map(l => `<div>${l}</div>`).join('')}</div>` : '';
+    $$('[data-fe-ver]', el).forEach(b => b.onclick = () => { abrirCon.estado = b.dataset.feVer; ctx.ir('#/comprobantes'); });
+  }).catch(() => {});
+}
+
 // ---------- Detalle de la venta (Caja) ----------
 export function enVenta(v, ctx, el) {
   if (!el || !tieneModulo(ctx)) return;
