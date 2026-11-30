@@ -6,7 +6,7 @@
 //   tickets) y, solo en el proyecto de pruebas, ORIGENES_EXTRA (http://localhost:5181).
 // - Solo homologación (ver ../_shared/arca/soap.ts). Las claves, los tickets y los certificados nunca se escriben en los registros.
 import { cifrar, descifrar, firmarCms, generarClave, generarCsr, revisarCertificado } from '../_shared/arca/cripto.ts';
-import { armarTra, type Auth, FallaArca, feCondicionesIva, feConsultar, feDummy, fePuntosVenta, feSolicitar, feUltimo, loginCms } from '../_shared/arca/soap.ts';
+import { armarTra, type Auth, FallaArca, feCondicionesIva, feConsultar, feDummy, fePuntosVenta, feSolicitar, feTabla, feUltimo, loginCms } from '../_shared/arca/soap.ts';
 import { emitir, type Toma } from '../_shared/arca/emitir.ts';
 
 class Falla extends Error {
@@ -116,6 +116,9 @@ async function probar(p: Permiso) {
       await correr('Puntos de venta', () => fePuntosVenta(a), r => r.length ? r.map(x => `${x.numero} (${x.tipo}${x.bloqueado ? ', bloqueado' : ''}${x.baja ? ', dado de baja' : ''})`).join(', ')
         : 'ARCA no informa ninguno para este CUIT');
       await correr('Condiciones frente al IVA', () => feCondicionesIva(a), r => r.map(x => `${x.id} ${x.nombre} [${x.clases}]`).join(', '));
+      for (const clase of ['A', 'B']) await correr(`Condiciones para la clase ${clase}`, () => feCondicionesIva(a, fetch, clase), r => r.map(x => `${x.id} ${x.nombre}`).join(', ') || 'ninguna');
+      await correr('Alícuotas de IVA', () => feTabla(a, 'Iva'), r => r.map(x => `${x.id} = ${x.nombre}`).join(', '));
+      await correr('Otros tributos', () => feTabla(a, 'Tributos'), r => r.map(x => `${x.id} ${x.nombre}`).join(', '));
       if (p.punto_venta) await correr('Última Factura C', () => feUltimo(a, p.punto_venta!, 11), r => `punto de venta ${p.punto_venta}: ${r}`);
       if (p.punto_venta) await correr('Última Nota de crédito C', () => feUltimo(a, p.punto_venta!, 13), r => `punto de venta ${p.punto_venta}: ${r}`);
     }

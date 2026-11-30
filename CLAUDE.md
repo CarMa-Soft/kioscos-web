@@ -805,7 +805,12 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
   factura **solo lee** la ficha, que es el único lugar de esos datos). Desde
   `fe_parametros.tope_sin_identificar` ($10.000.000; lo cambia CarMa-Soft por SQL) es obligatorio identificarlo.
 - `impresion_fe.js`: la factura en el ancho del ticket, con CAE y QR (`textoQr`, especificación v1). En homologación dice "SIN VALOR FISCAL".
-  Falta: A/B (etapa 3). Pruebas: `tests/91_fe_factura_c.sql`.
+  Falta: A/B (etapa 3: los impuestos de los productos ya están). Pruebas: `tests/91_fe_factura_c.sql`.
+- **Impuestos de los productos** (etapa 3, parte 1; todavía no los usa ninguna factura): `fe_productos` (IVA: alícuota, `exento` o
+  `no_gravado`; internos incluidos en el precio, en % o por unidad). Sin fila o `iva` null = sin definir: vale `fe_config.iva_defecto` (21 de
+  fábrica; también para Varios). No toca `productos` ni `guardar_producto`. `fe_guardar_impuestos({ ids, iva?, internos? })` cambia solo lo
+  que viene, todo o nada. `factura_impuestos.js`: en la ficha (`enFicha`) y a muchos (`boton` → Productos → 🧾 Impuestos); solo el dueño de un
+  negocio con el módulo y condición responsable inscripto. Pruebas: `tests/93_fe_impuestos.sql`.
 - **Nota de crédito C (tipo 13), sin disparadores:** se compara *facturado − ya acreditado − lo que queda de la venta* (`fe_falta_acreditar`)
   y por la diferencia `fe_revisar_notas` encola la nota (asociada con `asociado_id` → `CbtesAsoc`, mismo receptor). La app la llama al
   devolver o anular (`revisarNotas` en caja.js, sin esperar) y cada minuto: da igual si la devolución fue antes de facturar, mientras se

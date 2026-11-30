@@ -8,6 +8,7 @@ import { pantallaPromociones } from './promociones.js';
 import { preciosModal } from './precios.js';
 import { porProducto, aQuien } from './entregas.js';
 import { importarProductos } from './importar.js';
+import * as fi from './factura_impuestos.js';
 import { UNIDADES, CATEGORIAS, idCategoria, delCatalogoGeneral, pantallaCatalogoGeneral } from './catalogo_general.js';
 
 // Lo que se eligió en la lista se mantiene al ir y volver de la sección
@@ -58,7 +59,7 @@ export async function pantallaProductos(vista, ctx) {
   const valorVenta = activos.reduce((s, p) => s + Math.max(0, +p.stock) * +p.precio, 0);
   const nReponer = cuenta('reponer'), nSinStock = cuenta('sin-stock');
   vista.innerHTML = `<div class="cabecera"><h2>Productos <span class="muted">(${activos.length})</span></h2>
-      <div class="acciones p-acciones"><button class="btn" id="lista-precios">🏷️ Lista de precios</button><button class="btn" id="promociones" title="3x2, 2 por $X, la 2ª al 50%…: se aplican solas en Vender">🎁 Promociones</button><button class="btn" id="aumento">Precios y márgenes</button><button class="btn" id="categorias">Categorías</button><button class="btn" id="general" ${(ctx.negocio.modulos || []).includes('catalogo_general') ? '' : 'hidden'} title="Recorré la góndola escaneando: los que están en el catálogo general (más de 75.000) vienen con nombre, marca y contenido; los que no, los cargás ahí mismo">📦 Cargar productos</button><button class="btn" id="importar" title="Cargar o actualizar muchos productos desde una planilla de Excel o CSV">📥 Importar</button><button class="btn primario" id="nuevo">＋ Nuevo producto</button></div></div>
+      <div class="acciones p-acciones"><button class="btn" id="fe-imp" hidden>🧾 Impuestos</button><button class="btn" id="lista-precios">🏷️ Lista de precios</button><button class="btn" id="promociones" title="3x2, 2 por $X, la 2ª al 50%…: se aplican solas en Vender">🎁 Promociones</button><button class="btn" id="aumento">Precios y márgenes</button><button class="btn" id="categorias">Categorías</button><button class="btn" id="general" ${(ctx.negocio.modulos || []).includes('catalogo_general') ? '' : 'hidden'} title="Recorré la góndola escaneando: los que están en el catálogo general (más de 75.000) vienen con nombre, marca y contenido; los que no, los cargás ahí mismo">📦 Cargar productos</button><button class="btn" id="importar" title="Cargar o actualizar muchos productos desde una planilla de Excel o CSV">📥 Importar</button><button class="btn primario" id="nuevo">＋ Nuevo producto</button></div></div>
     <div class="c-tarjetas">
       <div class="c-tarjeta verde"><span class="c-ico">${ICO.productos}</span><div><div class="etq">Productos activos</div><div class="valor">${activos.length}</div>
         <div class="c-sub">${bajas.length ? `${bajas.length} desactivado${bajas.length === 1 ? '' : 's'}` : 'ninguno desactivado'}</div></div></div>
@@ -102,6 +103,7 @@ export async function pantallaProductos(vista, ctx) {
       return (typeof x === 'string' ? x.localeCompare(y, 'es') : x - y) * dir || a.nombre.localeCompare(b.nombre, 'es');
     });
   };
+  fi.boton($('#fe-imp'), ctx, { productos: activos, categorias: cats, visibles });   // solo responsables inscriptos con factura electrónica
   const hayFiltros = () => filtro.trim() || categoria || grupo !== 'todos';
 
   const COLS = [['nombre', 'Producto', ''], ['categoria', 'Categoría', ''], ['stock', 'Stock', 'num'], ['costo', 'Costo', 'num'], ['precio', 'Precio', 'num'], ['margen', 'Margen', 'num']];
@@ -212,6 +214,7 @@ export async function pantallaProductos(vista, ctx) {
         <input class="input mono" name="plu" maxlength="6" inputmode="numeric" value="${esc(v.plu || '')}"></label>
       <label class="check"><input type="checkbox" name="favorito" ${v.favorito ? 'checked' : ''}> Botón rápido en Vender <span class="muted">(para lo que no tiene código: pan, cigarrillos sueltos…)</span></label>
       <label id="envase-box" hidden>Envase retornable <span class="muted">(al venderlo se anota el canje de envases)</span><select class="input" name="envase_tipo_id"></select></label>
+      <div id="fe-impuestos"></div>
       ${p ? `<label class="check"><input type="checkbox" name="activo" ${v.activo !== false ? 'checked' : ''}> Activo <span class="muted">(si lo destildás no aparece para vender)</span></label>` : ''}
       <div class="fila fin">${p ? '<button type="button" class="btn peligro izq" id="eliminar">Eliminar</button>' : ''}
         <button type="button" class="btn" data-cerrar>Cancelar</button><button class="btn primario">Guardar</button></div></form>`, { ancho: true });
@@ -282,6 +285,7 @@ export async function pantallaProductos(vista, ctx) {
         $('#envase-box', m.el).hidden = false;
       }).catch(() => {});
     }
+    const impuestos = fi.enFicha(p, ctx, $('#fe-impuestos', m.el));   // IVA e internos: vacío si no corresponde
     $('#f-prod', m.el).onsubmit = ev => {
       ev.preventDefault();
       const f = new FormData(ev.target);
@@ -291,12 +295,14 @@ export async function pantallaProductos(vista, ctx) {
         favorito: f.get('favorito') === 'on', ...(p ? { activo: f.get('activo') === 'on' } : {}),
         marca: f.get('marca').trim(), contenido: numero(f.get('contenido')) > 0 ? numero(f.get('contenido')) : null, unidad: f.get('unidad') };
       if (!(datos.precio >= 0)) return aviso('Revisá el precio');
+      if (impuestos.problema()) return aviso(impuestos.problema());
       if (datos.costo > datos.precio && !confirm('El costo es mayor que el precio de venta. ¿Guardar igual?')) return;
       // margen automático: hace falta el costo; sin costo, se guarda con precio fijo (y se avisa)
       const tilde = f.get('margen_auto') === 'on', mg = numero(f.get('margen'));
       const auto = tilde && mg >= 0 && datos.costo > 0;
       correr(async () => {
         const r = await llamar('guardar_producto', { p: datos });
+        await impuestos.guardar(r.id);
         const env = $('[name=envase_tipo_id]', m.el);   // módulo envases: en qué envase va
         if (env.dataset.cargado && env.value !== env.dataset.antes) await llamar('envase_producto', { p_producto_id: r.id, p_tipo_id: env.value ? +env.value : null });
         if (auto || p?.margen != null) await llamar('margen_producto', { p_id: r.id, p_margen: auto ? mg : null });
