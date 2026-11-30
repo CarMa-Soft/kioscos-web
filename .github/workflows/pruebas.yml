@@ -24,9 +24,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Versión fija: con "latest" la acción le pregunta a GitHub cuál es la última y a veces choca con el límite de consultas
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 3.4.0
 
       # Solo la base (sin el resto de los servicios): arranca más rápido
       - name: Levantar la base de prueba

@@ -233,6 +233,14 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
   `estado_caja()` los devuelve (`formas_pago`, `recargos`, `tope_descuento`).
 
 ## Clientes y fiado (etapa 4a)
+- **Ficha del cliente** (`formCliente` de clientes.js, en dos columnas como en GScom): nombre o razón social, DNI o CUIT, teléfono
+  (WhatsApp), email, dirección, localidad, condición frente al IVA, fiado, plazo y notas. **Es el único lugar de los datos fiscales**
+  del cliente, con los **códigos de ARCA** (los de la factura electrónica): `doc_tipo` 96 DNI / 80 CUIT (sale del largo; el CUIT se
+  controla con su verificador, `es_cuit`), `documento` (solo números), `condicion_iva` 5 consumidor final (de entrada), 6 monotributo,
+  1 responsable inscripto, 4 exento, 13, 15, 16 (`IVA` en clientes.js); distinta de 5 pide CUIT. La factura los toma con
+  `cliente_fiscal(id)` → `{ doc_tipo, doc_nro, condicion_iva, nombre, domicilio }` (la forma de `fe_cliente`; domicilio = dirección y localidad). `guardar_cliente` actualiza los datos nuevos solo si vienen (otras
+  pantallas guardan el cliente sin ellos). Elegir un cliente en Reparto (`elegirCliente`: recorrido, pedidos, hoja de ruta) tiene
+  **+ Nuevo cliente**: lo da de alta ahí mismo (con lo buscado como nombre o teléfono) y queda elegido. tests/55.
 - Cuenta del cliente en `cc`: monto > 0 suma deuda (`cargo` por compra fiada, `ajuste`), < 0 la baja (`pago`, `ajuste`).
   Saldo = suma (positivo = debe). `Fiado` es una forma de pago más en `registrar_venta` (con `p_cliente_id`): va a la
   cuenta, no a la caja. Si el cliente tiene límite y lo pasaría, la base corta con `hint = 'limite'` y no registra nada;
@@ -719,6 +727,12 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
   sin librerías ni cambios de CSP. Al marcar una parada se encola sin esperar, y si el navegador da la posición (permiso del
   repartidor; nunca de forma continua) se vuelve a mandar con `ubicacion`; en la rendición, 📍 al lado del cliente muestra dónde se
   marcó. Sin permiso o sin GPS, todo funciona igual. tests/53.
+- **Envío rápido** (`crear_envio`, Reparto → "🚚 Envío rápido"): una salida **sin recorrido** (`recorrido_id` null; varias por día) para
+  llevar algo ya: repartidor, cliente y lo que lleva (se anota como un pedido de ese envío) y los pedidos pendientes que se tilden (los
+  del cliente vienen tildados; los "para el primero que salga" se sugieren). Después es una salida como cualquiera (marcar, + Cliente,
+  rendir). **"Para el primero que salga"**: pedido sin recorrido ni fecha (`guardar_pedido_reparto` con `primero: true`); entra solo
+  en la próxima salida de recorrido que se arme (`pedidos_a_salida`), o en un envío si se lo elige; si no se entregó, vuelve a pendiente.
+  tests/56.
 - **Rendición** (`rendir_salida`, solo el dueño, con su turno de caja abierto y sin paradas pendientes): las entregas del reparto **no**
   pasan por la caja en el momento (el turno es de quien está en el local); al rendir, cada parada entregada se registra como **venta del
   cliente** con `registrar_venta` (la `clave` de la parada: no se registra dos veces): lo que dejó al precio de la parada, **sin
@@ -727,6 +741,19 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
   **Fiado** (`p_forzar_limite`). Lo cobrado de más va a la cuenta del cliente (`cobrar_cliente`). Se anota el **efectivo que entregó**
   el repartidor y la diferencia contra lo esperado. `anular_salida`: una salida sin entregas. Pantalla: "Rendir" en la hoja de ruta
   (dueño): por cliente, mercadería que salió / entregó / vuelve, envases (llenos que dejó, vacíos que trajo) y el efectivo. tests/50.
+  **Falta rendir** (base 60, tests/57): hasta rendir, lo entregado no está en la cuenta del cliente, así que se avisa: el pedido trae
+  `parada` (el estado de su parada) y dice "entregado · falta rendir", sin Cambiar/Cancelar ni otro botón; la tarjeta de la
+  hoja de ruta abierta tiene "Abrir ›" y, con todo marcado, "✔ Todo marcado: falta rendir"; la ficha del cliente muestra lo entregado
+  sin rendir (`reparto_sin_rendir`: qué, cuánto y cuánto a cuenta).
+  **Rendir juntas** (base 61, tests/58): con 2 o más hojas con todo marcado, "Rendirlas juntas ›" en Reparto. Se agrupan por
+  repartidor y se cuenta el efectivo de cada uno una vez: `rendir_salidas({ grupos: [{ ids, efectivo_contado }], notas })`, todo o
+  nada; reparte lo contado entre sus hojas en orden (a cada una lo suyo mientras alcance, el resto a la última) y llama a
+  `rendir_salida` por cada una. "+ Sumar un cliente a esta hoja de ruta" (`agregar_parada`) está al pie de la hoja, no junto a Rendir.
+  **En la calle** (base 62, tests/59): Reparto separa las hojas abiertas en "🛵 En la calle ahora" (con paradas sin marcar) y "Para
+  rendir". "+ Sumarle un pedido" (o, en "+ Pedido", la opción "🛵 … En la calle ahora") llama a `sumar_pedido_a_salida`: crea el pedido
+  "para el primero que salga" y lo mete ya en esa hoja (agrega la parada al final si no estaba; si ya pasó por ese cliente, no). La hoja
+  de ruta abierta se vuelve a leer cada 45 s (con señal y sin ventana abierta, respetando la cola) y lo nuevo se resalta (🆕) y se avisa:
+  en pantalla, vibración y, si se dio permiso ("🔔 Avisarme"), notificación del celular (por el service worker).
 
 ## Factura electrónica (ARCA): entorno de pruebas
 - Se desarrolla en la rama larga `factura-electronica`; cada etapa va en su rama y su PR **hacia `factura-electronica`**
@@ -774,7 +801,8 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
   queda `enviando` y se consulta por su número (`FECompConsultar`) antes de repetir; cada intento lleva su marca (`toma`). Por eso **el punto
   de venta tiene que ser exclusivo de la app**. Pruebas de los cortes: `emitir_test.ts`.
 - Se factura lo que queda de la venta (menos lo devuelto), con fecha de hoy; `detalle.ajuste` son los descuentos y recargos. Una anulada no.
-  Receptor: consumidor final (99, condición 5), DNI o CUIT (`fe_clientes` guarda los del cliente). Desde
+  Receptor: consumidor final (99, condición 5), DNI o CUIT; con cliente propone los de su ficha (`fe_cliente` → `cliente_fiscal`: la
+  factura **solo lee** la ficha, que es el único lugar de esos datos). Desde
   `fe_parametros.tope_sin_identificar` ($10.000.000; lo cambia CarMa-Soft por SQL) es obligatorio identificarlo.
 - `impresion_fe.js`: la factura en el ancho del ticket, con CAE y QR (`textoQr`, especificación v1). En homologación dice "SIN VALOR FISCAL".
   Faltan: nota de crédito (etapa 4) y A/B (etapa 3). Pruebas: `tests/91_fe_factura_c.sql`.
