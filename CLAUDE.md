@@ -828,4 +828,8 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
   emitía, sin internet o con la factura apagada. Una rechazada cuenta como acreditada (no se crea otra): se reintenta con
   `fe_reintentar_nota`. Si el negocio cambió de CUIT no se emite. `devoluciones` guarda cuáles ya tuvo en cuenta cada comprobante (para los
   renglones). `fe_de_venta` trae la factura con sus `notas`. Pruebas: `tests/92_fe_notas_credito.sql` (`pruebas.cuadra_fe`).
+- **Comprobantes** (`comprobantes.js`, sección del menú con el módulo): todas las facturas y notas, de cualquier turno (`fe_listar`: con texto busca
+  en todas las fechas; los totales, solo del dueño; `fe_comprobante`: uno con los relacionados). La usan todos. **Caja:** `enLista` agrega la columna
+  Comprobante a la lista del turno (`fe_de_ventas`). **Hoy:** `enInicio` avisa al dueño de rechazados, pendientes y certificado por vencer
+  (`fe_resumen`). Pruebas: `tests/96_fe_listas.sql`.
 - Las migraciones de esta rama se renombran con una fecha posterior a las de `main` antes de unirlas (`base-pruebas.yml` usa `--include-all`).

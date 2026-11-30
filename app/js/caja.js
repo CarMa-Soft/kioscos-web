@@ -79,6 +79,7 @@ export async function pantallaCaja(vista, ctx) {
   $('#egreso').onclick = () => movimiento('egreso');
   if ($('#cerrar')) $('#cerrar').onclick = () => cerrar();
   $$('[data-venta]').forEach(b => b.onclick = () => verVenta(+b.dataset.venta, ctx));
+  fe.enLista(vista, ctx, e.ventas);   // columna Comprobante: sin factura electrónica no hace nada
 
   function movimiento(tipo) {
     const m = modal(tipo === 'ingreso' ? 'Ingreso de plata' : 'Egreso de plata', `<form class="form" id="f-mov">
