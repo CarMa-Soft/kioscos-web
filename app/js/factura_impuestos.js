@@ -3,7 +3,7 @@
 // a la vez (Productos → Impuestos). Lo que queda sin definir usa el valor del negocio.
 import { llamar } from './base.js';
 import * as cat from './catalogo.js';
-import { $, $$, esc, plata, numero, aviso, correr, modal } from './ui.js';
+import { $, $$, esc, plata, dia, numero, aviso, correr, modal } from './ui.js';
 
 // Las alícuotas vienen de la base (fe_alicuotas): las mantiene CarMa-Soft
 let ALICUOTAS = [], IVA = {};
@@ -77,6 +77,7 @@ async function impuestosModal(ctx, { productos, categorias, visibles }) {
   const lista = visibles(), excluidos = new Set();
   const m = modal('Impuestos de los productos', `<div class="form ancho">
     <form class="fila" id="fi-defecto"><label class="crece">Para lo sin definir y lo vendido como Varios<select class="input" name="iva">${opcionesIva(r.iva_defecto)}</select></label><button class="btn">Guardar</button></form>
+    ${(r.cambios || []).map(k => `<p class="aviso info">Desde el ${dia(k.desde)}, lo que tiene IVA ${esc(IVA[k.de])} pasa solo a ${esc(IVA[k.a])}: no hace falta cambiar los productos. Los precios de venta no cambian.</p>`).join('')}
     <div class="fila"><label class="crece">¿A qué productos?<select class="input" id="fi-ambito">
         <option value="sin">Los que faltan definir (${sinDefinir().length})</option><option value="buscar">Los que coinciden con una búsqueda (ej: cigarrillos)</option>
         <option value="vista">Los que estás viendo en la lista (${lista.length})</option><option value="todos">Todos los productos (${productos.length})</option>
