@@ -41,7 +41,6 @@ select pruebas.ok(public.fe_estado() @> '{"activa": true, "letra": "C", "modo": 
 
 \echo == Permisos
 select pruebas.falla($$select * from public.fe_comprobantes$$, 'permission denied', 'fe_comprobantes no se lee directo');
-select pruebas.falla($$select * from public.fe_clientes$$, 'permission denied', 'fe_clientes');
 select pruebas.falla($$select * from public.fe_parametros$$, 'permission denied', 'fe_parametros');
 select pruebas.falla($$select public.fe_srv_tomar(public.mi_negocio(), 1)$$, 'permission denied', 'fe_srv_tomar es de la función arca');
 select pruebas.falla($$select public.fe_srv_resultado(public.mi_negocio(), 1, gen_random_uuid(), 'autorizado', '{}')$$, 'permission denied', 'fe_srv_resultado');
@@ -154,12 +153,14 @@ select pruebas.ok((select jsonb_array_length(detalle -> 'items') = 1 and (detall
 
 \echo == Datos fiscales del cliente
 set local role authenticated;
-select set_config('prueba.fcli', public.guardar_cliente(jsonb_build_object('nombre', 'Cliente FE')) ->> 'id', false);
-select pruebas.ok(public.fe_cliente(current_setting('prueba.fcli')::bigint) is null, 'un cliente sin datos fiscales');
+select set_config('prueba.fcli', public.guardar_cliente('{"nombre": "Cliente FE"}') ->> 'id', false);
+select pruebas.ok(public.fe_cliente(current_setting('prueba.fcli')::bigint) is null, 'un cliente sin documento');
+select public.guardar_cliente(jsonb_build_object('id', current_setting('prueba.fcli'), 'nombre', 'Cliente FE', 'documento', '27-00000000-6', 'condicion_iva', 6, 'direccion', 'Calle 1', 'localidad', 'Pueblo'));
+select pruebas.ok(public.fe_cliente(current_setting('prueba.fcli')::bigint) = '{"doc_tipo": 80, "doc_nro": "27000000006", "condicion_iva": 6, "nombre": "Cliente FE", "domicilio": "Calle 1, Pueblo"}', 'los datos salen de su ficha');
 select set_config('prueba.fc5', gen_random_uuid()::text, false);
 select public.registrar_venta(current_setting('prueba.fc5')::uuid, '[{"nombre": "Uno", "importe": 100}]', '[{"forma": "Efectivo", "base": 100}]', p_cliente_id => current_setting('prueba.fcli')::bigint);
-select public.fe_pedir(current_setting('prueba.fc5')::uuid, '{"doc_tipo": 80, "doc_nro": "27000000006", "condicion_iva": 6, "nombre": "Cliente FE SRL", "domicilio": "Calle 1", "guardar": true}');
-select pruebas.ok(public.fe_cliente(current_setting('prueba.fcli')::bigint) @> '{"doc_tipo": 80, "doc_nro": "27000000006", "condicion_iva": 6, "nombre": "Cliente FE SRL"}', 'se guardan con la factura');
+select public.fe_pedir(current_setting('prueba.fc5')::uuid, '{"doc_tipo": 96, "doc_nro": "12345678", "nombre": "Otro nombre", "domicilio": "Otra calle", "guardar": true}');
+select pruebas.ok(public.fe_cliente(current_setting('prueba.fcli')::bigint) @> '{"doc_tipo": 80, "doc_nro": "27000000006", "nombre": "Cliente FE", "domicilio": "Calle 1, Pueblo"}', 'facturar con otros datos no cambia la ficha');
 select pruebas.como('b0000000-0000-4000-8000-0000000000c2', current_setting('prueba.fe_beto'));
 select pruebas.falla(format('select public.fe_cliente(%s)', current_setting('prueba.fcli')), '.', 'B no los ve');
 reset role;

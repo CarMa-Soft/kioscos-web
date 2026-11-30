@@ -41,14 +41,14 @@ function cuitValido(c) {
   return (r === 11 ? 0 : r === 10 ? 9 : r) === +c[10];
 }
 // Los datos del receptor: consumidor final, o DNI / CUIT. datos: lo que se muestra de entrada; obligatorio: hay que identificarlo.
-function receptor(caja, { datos = null, obligatorio = false, conCliente = false }) {
+function receptor(caja, { datos = null, obligatorio = false }) {
   let abierto = obligatorio || !!datos, tocado = false;
-  let d = { doc_tipo: 96, doc_nro: '', condicion_iva: 5, nombre: '', domicilio: '', guardar: conCliente, ...datos };
+  let d = { doc_tipo: 96, doc_nro: '', condicion_iva: 5, nombre: '', domicilio: '', ...datos };
   const leerForm = () => {
     if (!$('[data-fe=nro]', caja)) return;
     const v = k => $(`[data-fe=${k}]`, caja)?.value.trim() ?? '';
     d = { ...d, doc_tipo: +v('tipo'), doc_nro: digitos(v('nro')), nombre: v('nombre'), domicilio: v('domicilio'),
-      condicion_iva: +v('tipo') === 96 ? 5 : +(v('condicion') || 1), guardar: conCliente && !!$('[data-fe=guardar]', caja)?.checked };
+      condicion_iva: +v('tipo') === 96 ? 5 : +(v('condicion') || 1) };
   };
   function pintar() {
     if (!abierto) {
@@ -62,7 +62,6 @@ function receptor(caja, { datos = null, obligatorio = false, conCliente = false 
         ${d.doc_tipo === 80 ? `<label class="crece">Condición frente al IVA<select class="input" data-fe="condicion">${Object.entries(CONDICION_RECEPTOR).map(([k, t]) => `<option value="${k}" ${+k === +d.condicion_iva ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>` : ''}</div>
       <div class="fila"><label class="crece">Nombre o razón social<input class="input" data-fe="nombre" maxlength="120" autocomplete="off" value="${esc(d.nombre)}"></label>
         <label class="crece">Domicilio<input class="input" data-fe="domicilio" maxlength="120" autocomplete="off" value="${esc(d.domicilio)}"></label></div>
-      ${conCliente ? `<label class="check"><input type="checkbox" data-fe="guardar" ${d.guardar ? 'checked' : ''}> Guardar estos datos en el cliente</label>` : ''}
       ${obligatorio ? '' : '<button type="button" class="link" data-fe="cerrar">Dejarla a consumidor final</button>'}</div>`;
     $('[data-fe=tipo]', caja).onchange = () => { leerForm(); d.condicion_iva = d.doc_tipo === 80 ? 1 : 5; pintar(); $('[data-fe=nro]', caja).focus(); };
     $$('input', caja).forEach(i => i.addEventListener('input', () => { tocado = true; }));
@@ -70,7 +69,7 @@ function receptor(caja, { datos = null, obligatorio = false, conCliente = false 
   }
   pintar();
   return {
-    // los datos guardados del cliente llegan después: solo si todavía no se tocó nada
+    // los datos de la ficha del cliente llegan después: solo si todavía no se tocó nada
     poner(x) { if (!x || tocado) return; d = { ...d, ...x, doc_tipo: +x.doc_tipo, condicion_iva: +x.condicion_iva }; abierto = true; pintar(); },
     problema() {
       if (!abierto) return '';
@@ -99,7 +98,7 @@ export function enCobro(ctx, { total, pagos, cliente }) {
       <button type="button" class="btn chico" data-fe-elegir="1">Factura ${esc(estado.letra)} <kbd>F</kbd></button></div><div id="fe-receptor" hidden></div></div>`,
     activar(el) {
       caja = $('#fe-cobro', el);
-      rec = receptor($('#fe-receptor', caja), { obligatorio: total >= +estado.tope, conCliente: !!cliente });
+      rec = receptor($('#fe-receptor', caja), { obligatorio: total >= +estado.tope });
       $$('[data-fe-elegir]', caja).forEach(b => { b.onclick = () => { factura = b.dataset.feElegir === '1'; pintar(); b.blur(); }; });
       pintar();
       if (cliente) llamar('fe_cliente', { p_cliente_id: cliente.id }).then(x => rec.poner(x)).catch(() => {});
@@ -258,7 +257,7 @@ function pedirDesdeVenta(v, ctx, anterior, alTerminar) {
   const m = modal(`Facturar la venta #${v.numero}`, `<form id="fe-form"><p>Factura ${esc(estado.letra)} por <b>${plata(importe)}</b>, con fecha de hoy.</p><div id="fe-receptor-venta"></div>
     <div class="fila fin"><button type="button" class="btn" data-cerrar>Cancelar</button><button class="btn primario">Pedir la factura</button></div></form>`);
   const datos = anterior && +anterior.doc_tipo !== 99 ? { doc_tipo: +anterior.doc_tipo, doc_nro: anterior.doc_nro, condicion_iva: +anterior.condicion_iva, nombre: anterior.receptor, domicilio: anterior.domicilio } : null;
-  const rec = receptor($('#fe-receptor-venta', m.el), { datos, obligatorio: importe >= +estado.tope, conCliente: !!v.cliente });
+  const rec = receptor($('#fe-receptor-venta', m.el), { datos, obligatorio: importe >= +estado.tope });
   if (v.cliente && !datos) llamar('fe_cliente', { p_cliente_id: v.cliente.id }).then(x => rec.poner(x)).catch(() => {});
   let pidiendo = false;
   $('#fe-form', m.el).onsubmit = e => {
