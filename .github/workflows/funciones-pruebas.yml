@@ -35,7 +35,7 @@ jobs:
           if [ "$REF_PRUEBAS" = "jmktvtbyeifrminlrhpa" ]; then echo "::error::SUPABASE_REF_PRUEBAS es el proyecto de producción."; exit 1; fi
           echo "Proyecto de pruebas: $REF_PRUEBAS"
 
-      - uses: supabase/setup-cli@v1
+      - uses: supabase/setup-cli@v3
         with:
           version: 2.117.0
 
