@@ -1,9 +1,10 @@
 // Comprobantes (módulo factura_electronica): todas las facturas y notas de crédito, de cualquier turno. Buscar, reimprimir, reintentar.
 // La usan todos; los totales son solo del dueño.
 import { llamar } from './base.js';
-import { $, $$, esc, plata, fecha, hoyDia, sumarDias, aviso, correr, modal } from './ui.js';
+import { $, $$, esc, plata, fecha, hoyDia, sumarDias, aviso, correr, modal, subpantalla } from './ui.js';
 import { verVenta } from './caja.js';
 import { abrirCon, etiqueta, reintentar } from './factura.js';
+import { historial, registroArca } from './registro_arca.js';
 import { CONDICION_RECEPTOR, imprimirFactura, esNota } from './impresion_fe.js';
 
 const LUPA = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>';
@@ -16,12 +17,13 @@ const dia = f => f ? f.split('-').reverse().join('/') : '';
 const f = { texto: '', clase: '', letra: '', estado: '', desde: '', hasta: '' };
 
 export async function pantallaComprobantes(vista, ctx) {
+  const admin = ctx.yo.rol === 'admin';
   if (abrirCon.estado) {   // desde Hoy: ese estado, en todas las fechas
     Object.assign(f, { texto: '', clase: '', letra: '', estado: abrirCon.estado, desde: '2020-01-01', hasta: hoyDia() });
     abrirCon.estado = '';
   }
   if (!f.desde) Object.assign(f, { desde: sumarDias(hoyDia(), -30), hasta: hoyDia() });
-  vista.innerHTML = `<div class="cabecera"><h2>Comprobantes</h2></div>
+  vista.innerHTML = `<div class="cabecera"><h2>Comprobantes</h2>${admin ? '<div class="acciones"><button class="btn" id="co-registro">Registro de ARCA</button></div>' : ''}</div>
     <div id="co-totales"></div>
     <div class="c-filtros"><label class="c-buscar">${LUPA}<input id="co-texto" placeholder="Buscar por número, cliente, DNI o CUIT, CAE o venta…" maxlength="60" value="${esc(f.texto)}" autocomplete="off"></label>
       <div class="chips" id="co-clases">${CLASES.map(([k, t]) => `<button type="button" class="chip" data-clase="${k}">${t}</button>`).join('')}</div>
@@ -61,9 +63,10 @@ export async function pantallaComprobantes(vista, ctx) {
       ${c.error ? `<p class="mal">${esc(c.error)}</p>` : ''}${c.observaciones ? `<p class="muted chico">ARCA: ${esc(c.observaciones)}</p>` : ''}
       <table class="tabla"><tbody>${c.detalle.items.map(i => `<tr><td>${esc(i.nombre)}</td><td class="num">${plata(i.importe)}</td></tr>`).join('')}</tbody></table>
       ${c.relacionados.length ? `<h3>Relacionados</h3>${c.relacionados.map(x => `<p><button type="button" class="link" data-rel="${x.id}">${etiqueta(x)}</button> · ${plata(x.importe)}</p>`).join('')}` : ''}
-      <div class="fila fin"><button class="btn izq" id="co-venta">Ver la venta</button>${ok ? '' : '<button class="btn" id="co-reintentar">Reintentar</button>'}
+      <div class="fila fin"><button class="btn izq" id="co-venta">Ver la venta</button>${admin ? '<button class="btn" id="co-historial">Historial con ARCA</button>' : ''}${ok ? '' : '<button class="btn" id="co-reintentar">Reintentar</button>'}
         ${ok ? '<button class="btn" id="co-imprimir">Imprimir</button>' : ''}<button class="btn primario" data-cerrar>Cerrar</button></div>`, { ancho: true });
     $('#co-venta', m.el).onclick = () => { m.cerrar(); verVenta(c.venta_id, ctx, recargar); };
+    if (admin) $('#co-historial', m.el).onclick = () => correr(() => historial(c));
     $$('[data-rel]', m.el).forEach(b => b.onclick = () => { m.cerrar(); correr(() => ver(+b.dataset.rel)); });
     if ($('#co-imprimir', m.el)) $('#co-imprimir', m.el).onclick = () => correr(() => imprimirFactura(c, ctx.config));
     if ($('#co-reintentar', m.el)) $('#co-reintentar', m.el).onclick = e => {
@@ -81,6 +84,12 @@ export async function pantallaComprobantes(vista, ctx) {
     };
   }
 
+  if (admin) $('#co-registro').onclick = () => correr(async () => {
+    vista.innerHTML = '<div class="cabecera"><h2>Registro de ARCA</h2><div class="acciones"><button class="btn" id="co-volver">← Comprobantes</button></div></div><div id="co-cuerpo"></div>';
+    const sub = subpantalla(() => correr(() => pantallaComprobantes(vista, ctx)));
+    $('#co-volver').onclick = () => sub.cerrar();
+    await registroArca($('#co-cuerpo'));
+  });
   $('#co-texto').oninput = e => { f.texto = e.target.value.trim(); clearTimeout(espera); espera = setTimeout(recargar, 350); };
   $$('[data-clase]', vista).forEach(b => b.onclick = () => { f.clase = b.dataset.clase; recargar(); });
   for (const k of ['letra', 'estado', 'desde', 'hasta']) $(`#co-${k}`).onchange = e => { f[k] = e.target.value; recargar(); };

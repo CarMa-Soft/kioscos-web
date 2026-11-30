@@ -832,4 +832,8 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
   en todas las fechas; los totales, solo del dueño; `fe_comprobante`: uno con los relacionados). La usan todos. **Caja:** `enLista` agrega la columna
   Comprobante a la lista del turno (`fe_de_ventas`). **Hoy:** `enInicio` avisa al dueño de rechazados, pendientes y certificado por vencer
   (`fe_resumen`). Pruebas: `tests/96_fe_listas.sql`.
+- **Registro de ARCA** (`fe_registro`, un año; solo el dueño, `registro_arca.js`: Comprobantes → Registro de ARCA, y el historial de cada comprobante):
+  `_shared/arca/registro.ts` envuelve el pedido HTTP (`conRegistro`) y anota cada llamada con `fe_srv_registrar`, sin esperar y sin frenar nada si falla.
+  Guarda lo enviado (sin `Auth`) y lo recibido; del ingreso, solo el resultado. El token, la firma, el certificado y la clave no entran: los saca
+  la función y la tabla los rechaza con un `check`. Una llamada nueva a ARCA tiene que usar ese `pedir`. Pruebas: `tests/97_fe_registro.sql`, `registro_test.ts`.
 - Las migraciones de esta rama se renombran con una fecha posterior a las de `main` antes de unirlas (`base-pruebas.yml` usa `--include-all`).

@@ -6,7 +6,8 @@
 //   tickets) y, solo en el proyecto de pruebas, ORIGENES_EXTRA (http://localhost:5181).
 // - Solo homologación (ver ../_shared/arca/soap.ts). Las claves, los tickets y los certificados nunca se escriben en los registros.
 import { cifrar, descifrar, firmarCms, generarClave, generarCsr, revisarCertificado } from '../_shared/arca/cripto.ts';
-import { armarTra, type Auth, FallaArca, feCondicionesIva, feConsultar, feDummy, fePuntosVenta, feSolicitar, feTabla, feUltimo, loginCms } from '../_shared/arca/soap.ts';
+import { armarTra, type Auth, FallaArca, feCondicionesIva, feConsultar, feDummy, fePuntosVenta, feSolicitar, feTabla, feUltimo, loginCms, type Pedir } from '../_shared/arca/soap.ts';
+import { conRegistro } from '../_shared/arca/registro.ts';
 import { emitir, type Toma } from '../_shared/arca/emitir.ts';
 
 class Falla extends Error {
@@ -48,8 +49,28 @@ function maestra(): string {
 const usoClave = (neg: string, id: string) => `clave|${neg}|${id}`;
 const usoTicket = (neg: string, id: string) => `ticket|${neg}|${id}`;
 
+// El registro de lo que se habla con ARCA en este pedido. Se anota sin esperar (al final se le da unos segundos para terminar) y, si falla, no
+// cambia nada: la factura sale igual.
+interface Registro { pedir: Pedir; comprobante: number | null; terminar(): Promise<void> }
+function registro(neg: string, usuario: number | null): Registro {
+  const anotados: Promise<unknown>[] = [];
+  const r: Registro = {
+    comprobante: null,
+    pedir: conRegistro(l => {
+      anotados.push(servicio('fe_srv_registrar', { p_neg: neg, p_usuario: usuario, p_comprobante: r.comprobante, p: l })
+        .catch(e => console.error('arca: no se pudo anotar', l.operacion, (e as Error)?.message)));
+    }),
+    terminar: async () => {
+      let reloj: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([Promise.allSettled(anotados), new Promise(ok => { reloj = setTimeout(ok, 3000); })]);
+      clearTimeout(reloj);
+    },
+  };
+  return r;
+}
+
 // El ticket de acceso del negocio: el guardado si sirve; si no, pide uno
-async function ingresar(neg: string, cuit: string): Promise<Auth> {
+async function ingresar(neg: string, cuit: string, pedir: Pedir): Promise<Auth> {
   const c = await servicio<Certificado | null>('fe_srv_certificado', { p_neg: neg, p_estado: 'activo' });
   if (!c?.certificado) throw new Falla('Falta cargar el certificado de ARCA');
   if (c.vence && Date.parse(c.vence) <= Date.now()) throw new Falla('El certificado de ARCA está vencido: generá un pedido nuevo');
@@ -58,7 +79,7 @@ async function ingresar(neg: string, cuit: string): Promise<Auth> {
   if (t.estado === 'esperar') throw new Falla(`${t.error ? `ARCA no dio acceso: ${t.error}. ` : 'Ya se está pidiendo acceso a ARCA. '}Probá de nuevo en ${t.segundos} segundos.`, 409);
   try {
     const clave = await descifrar(c.clave, maestra(), usoClave(neg, c.id));
-    const ta = await loginCms(firmarCms(armarTra('wsfe'), c.certificado, clave));
+    const ta = await loginCms(firmarCms(armarTra('wsfe'), c.certificado, clave), pedir);
     await servicio('fe_srv_guardar_ticket', { p_neg: neg, p_certificado: c.id, p_vence: ta.vence,
       p_cifrado: await cifrar(JSON.stringify({ token: ta.token, sign: ta.sign }), maestra(), usoTicket(neg, c.id)) });
     return { token: ta.token, sign: ta.sign, cuit };
@@ -90,17 +111,20 @@ async function cargarCertificado(p: Permiso, d: Json) {
 }
 
 // Emite (o termina de emitir) un comprobante. Devuelve cómo quedó.
-function emitirComprobante(neg: string, id: number) {
+function emitirComprobante(neg: string, id: number, reg: Registro) {
+  const { pedir } = reg;
   return emitir<Json>(id, {
-    tomar: i => servicio<Toma>('fe_srv_tomar', { p_neg: neg, p_id: i }),
+    // lo que sigue es de ese comprobante (puede ser el que había quedado sin terminar)
+    tomar: i => { reg.comprobante = i; return servicio<Toma>('fe_srv_tomar', { p_neg: neg, p_id: i }); },
     numero: (i, toma, numero, fecha) => servicio('fe_srv_numero', { p_neg: neg, p_id: i, p_toma: toma, p_numero: numero, p_fecha: fecha }),
     resultado: (i, toma, estado, datos) => servicio<Json>('fe_srv_resultado', { p_neg: neg, p_id: i, p_toma: toma, p_estado: estado, p: datos }),
     comprobante: i => servicio<Json>('fe_srv_comprobante', { p_neg: neg, p_id: i }),
-  }, { ingresar: cuit => ingresar(neg, cuit), ultimo: feUltimo, consultar: feConsultar, solicitar: feSolicitar });
+  }, { ingresar: cuit => ingresar(neg, cuit, pedir), ultimo: (a, pv, tipo) => feUltimo(a, pv, tipo, pedir), consultar: (a, pv, tipo, n) => feConsultar(a, pv, tipo, n, pedir),
+    solicitar: (a, x) => feSolicitar(a, x, pedir) });
 }
 
 // Prueba la conexión paso a paso; devuelve hasta dónde llegó, para mostrarlo en la pantalla
-async function probar(p: Permiso) {
+async function probar(p: Permiso, { pedir }: Registro) {
   const pasos: { paso: string; ok: boolean; detalle: string }[] = [];
   const correr = async <T>(paso: string, fn: () => Promise<T>, detalle: (r: T) => string): Promise<T | undefined> => {
     try { const r = await fn(); pasos.push({ paso, ok: true, detalle: detalle(r) }); return r; } catch (e) {
@@ -108,26 +132,26 @@ async function probar(p: Permiso) {
       pasos.push({ paso, ok: false, detalle: e.message });
     }
   };
-  await correr('Servicio de facturación', () => feDummy(), r => `aplicación ${r.app}, base ${r.base}, ingreso ${r.ingreso}`);
+  await correr('Servicio de facturación', () => feDummy(pedir), r => `aplicación ${r.app}, base ${r.base}, ingreso ${r.ingreso}`);
   if (!p.cuit) pasos.push({ paso: 'Ingreso', ok: false, detalle: 'Falta cargar el CUIT en los datos fiscales' });
   else {
-    const a = await correr('Ingreso', () => ingresar(p.negocio_id, p.cuit!), () => 'ARCA aceptó el certificado');
+    const a = await correr('Ingreso', () => ingresar(p.negocio_id, p.cuit!, pedir), () => 'ARCA aceptó el certificado');
     if (a) {
-      await correr('Puntos de venta', () => fePuntosVenta(a), r => r.length ? r.map(x => `${x.numero} (${x.tipo}${x.bloqueado ? ', bloqueado' : ''}${x.baja ? ', dado de baja' : ''})`).join(', ')
+      await correr('Puntos de venta', () => fePuntosVenta(a, pedir), r => r.length ? r.map(x => `${x.numero} (${x.tipo}${x.bloqueado ? ', bloqueado' : ''}${x.baja ? ', dado de baja' : ''})`).join(', ')
         : 'ARCA no informa ninguno para este CUIT');
-      await correr('Condiciones frente al IVA', () => feCondicionesIva(a), r => r.map(x => `${x.id} ${x.nombre} [${x.clases}]`).join(', '));
-      for (const clase of ['A', 'B']) await correr(`Condiciones para la clase ${clase}`, () => feCondicionesIva(a, fetch, clase), r => r.map(x => `${x.id} ${x.nombre}`).join(', ') || 'ninguna');
-      const tabla = await correr('Alícuotas de IVA', () => feTabla(a, 'Iva'), r => r.map(x => `${x.id} = ${x.nombre}`).join(', '));
+      await correr('Condiciones frente al IVA', () => feCondicionesIva(a, pedir), r => r.map(x => `${x.id} ${x.nombre} [${x.clases}]`).join(', '));
+      for (const clase of ['A', 'B']) await correr(`Condiciones para la clase ${clase}`, () => feCondicionesIva(a, pedir, clase), r => r.map(x => `${x.id} ${x.nombre}`).join(', ') || 'ninguna');
+      const tabla = await correr('Alícuotas de IVA', () => feTabla(a, 'Iva', pedir), r => r.map(x => `${x.id} = ${x.nombre}`).join(', '));
       if (tabla) {
         const nuestras = await servicio<{ arca_id: number; nombre: string; ofrecer: boolean }[]>('fe_srv_alicuotas', {});
         const faltan = tabla.filter(x => !nuestras.some(n => n.arca_id === x.id && n.ofrecer)), sobran = nuestras.filter(n => n.ofrecer && !tabla.some(x => x.id === n.arca_id));
         pasos.push({ paso: 'Alícuotas de la app', ok: !faltan.length && !sobran.length, detalle: [faltan.length ? `ARCA tiene ${faltan.map(x => x.nombre).join(', ')} y la app no: avisá a CarMa-Soft` : '',
           sobran.length ? `la app ofrece ${sobran.map(x => x.nombre).join(', ')} y ARCA ya no: avisá a CarMa-Soft` : ''].filter(Boolean).join('. ') || 'son las mismas que en ARCA' });
       }
-      await correr('Otros tributos', () => feTabla(a, 'Tributos'), r => r.map(x => `${x.id} ${x.nombre}`).join(', '));
-      if (p.punto_venta) await correr('Última Factura C', () => feUltimo(a, p.punto_venta!, 11), r => `punto de venta ${p.punto_venta}: ${r}`);
-      if (p.punto_venta) for (const [cual, tipo] of [['Factura A', 1], ['Factura B', 6], ['Nota de crédito A', 3], ['Nota de crédito B', 8]] as const) await correr(`Última ${cual}`, () => feUltimo(a, p.punto_venta!, tipo), r => `punto de venta ${p.punto_venta}: ${r}`);
-      if (p.punto_venta) await correr('Última Nota de crédito C', () => feUltimo(a, p.punto_venta!, 13), r => `punto de venta ${p.punto_venta}: ${r}`);
+      await correr('Otros tributos', () => feTabla(a, 'Tributos', pedir), r => r.map(x => `${x.id} ${x.nombre}`).join(', '));
+      if (p.punto_venta) await correr('Última Factura C', () => feUltimo(a, p.punto_venta!, 11, pedir), r => `punto de venta ${p.punto_venta}: ${r}`);
+      if (p.punto_venta) for (const [cual, tipo] of [['Factura A', 1], ['Factura B', 6], ['Nota de crédito A', 3], ['Nota de crédito B', 8]] as const) await correr(`Última ${cual}`, () => feUltimo(a, p.punto_venta!, tipo, pedir), r => `punto de venta ${p.punto_venta}: ${r}`);
+      if (p.punto_venta) await correr('Última Nota de crédito C', () => feUltimo(a, p.punto_venta!, 13, pedir), r => `punto de venta ${p.punto_venta}: ${r}`);
     }
   }
   return { pasos };
@@ -146,14 +170,18 @@ Deno.serve(async req => {
     if (!comoUsuario.Authorization) throw new Falla('Falta iniciar sesión', 401);
     const d: Json = await req.json().catch(() => ({}));
     if (d?.accion === 'emitir') {
-      const { negocio_id } = await rpc<{ negocio_id: string }>('fe_permiso_emitir', {}, comoUsuario);
+      const { negocio_id, usuario_id } = await rpc<{ negocio_id: string; usuario_id?: number }>('fe_permiso_emitir', {}, comoUsuario);
       if (!Number.isSafeInteger(d.id)) throw new Falla('Falta qué comprobante emitir');
-      return responder(await emitirComprobante(negocio_id, d.id as number));
+      const reg = registro(negocio_id, usuario_id ?? null);
+      try { return responder(await emitirComprobante(negocio_id, d.id as number, reg)); } finally { await reg.terminar(); }
     }
     const permiso = await rpc<Permiso>('fe_permiso', {}, comoUsuario);
     if (d?.accion === 'generar_pedido') return responder(await generarPedido(permiso, d));
     if (d?.accion === 'cargar_certificado') return responder(await cargarCertificado(permiso, d));
-    if (d?.accion === 'probar') return responder(await probar(permiso));
+    if (d?.accion === 'probar') {
+      const reg = registro(permiso.negocio_id, permiso.usuario_id);
+      try { return responder(await probar(permiso, reg)); } finally { await reg.terminar(); }
+    }
     throw new Falla('Acción desconocida');
   } catch (e) {
     if (e instanceof Falla) return responder({ error: e.message, hint: e.hint || undefined }, e.estado);
