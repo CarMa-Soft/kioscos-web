@@ -138,7 +138,7 @@ const TEMAS = [
     <li>Tocá <b>Probar la conexión con ARCA</b>: muestra cada paso con ✅ o ❌.</li></ol>
     La clave privada queda guardada y cifrada en el servidor: no hay que descargarla. Por ahora funciona solo en homologación (las pruebas de ARCA).` },
   { s: 'Factura electrónica', m: 'factura_electronica', t: 'Facturar una venta', x: `<ol><li>Al cobrar, en la ventana de confirmación elegí <b>Ticket</b> o <b>Factura</b> (<kbd>F</kbd> cambia entre las dos).</li>
-    <li>Con Factura sale a <b>consumidor final</b>. Si el cliente da su DNI o CUIT, tocá <b>Poner DNI o CUIT</b>. Desde cierto importe es obligatorio.</li>
+    <li>Con Factura sale a <b>consumidor final</b>. Si el cliente da su DNI o CUIT, tocá <b>Poner DNI o CUIT</b>. Si la venta tiene un cliente con documento en su ficha, ya viene con sus datos. Desde cierto importe es obligatorio.</li>
     <li>Elegí <b>Imprimir</b> o <b>No imprimir</b>, como siempre.</li></ol>
     La venta se cobra igual aunque ARCA no responda: sale el ticket y la factura queda <b>pendiente</b>. Se vuelve a intentar sola mientras la app está abierta en Vender o después de haber entrado ahí.` },
   { s: 'Factura electrónica', m: 'factura_electronica', t: 'Facturar después, reintentar o reimprimir', x: 'Abrí la venta en <b>Caja</b>: si no tiene factura, está <b>Facturar</b>; si quedó pendiente, <b>Reintentar</b>; si ARCA la rechazó, dice por qué y se puede <b>corregir y volver a pedir</b>; si ya salió, <b>Imprimir factura</b>. La factura lleva la fecha del día en que se emite y, si hubo devoluciones, sale por lo que quedó. Una factura emitida no se borra.' },
