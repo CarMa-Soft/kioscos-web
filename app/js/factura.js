@@ -264,7 +264,7 @@ export function enVenta(v, ctx, el) {
         ${(c.notas || []).map((n, k) => `<p>${n.estado === 'autorizado' ? `<b>${esc(titulo(n))}</b> por ${plata(n.importe)} · CAE ${esc(n.cae)} <button type="button" class="btn chico" data-fe-nota="${k}" data-fe-hacer="imprimir">Imprimir</button>`
           : n.estado === 'rechazado' ? `<span class="mal">ARCA rechazó la nota de crédito por ${plata(n.importe)}: ${esc(n.error)}</span> <button type="button" class="btn chico" data-fe-nota="${k}" data-fe-hacer="reintentar">Reintentar</button>`
           : `Nota de crédito por ${plata(n.importe)} pendiente${n.error ? ` <span class="muted chico">(${esc(n.error)})</span>` : ''} · <button type="button" class="btn chico" data-fe-nota="${k}" data-fe-hacer="reintentar">Reintentar</button>`}</p>`).join('')}
-        ${sinAcreditar(c) > 0.004 ? `<p class="aviso-chico">Falta la nota de crédito por ${plata(sinAcreditar(c))}${c.letra !== 'C' ? ': las notas de crédito A y B todavía no se emiten desde la app' : activa(ctx) ? ' · <button type="button" class="btn chico" id="fe-acreditar">Emitirla</button>' : ': la factura electrónica está apagada'}</p>` : ''}`;
+        ${sinAcreditar(c) > 0.004 ? `<p class="aviso-chico">Falta la nota de crédito por ${plata(sinAcreditar(c))}${activa(ctx) ? ' · <button type="button" class="btn chico" id="fe-acreditar">Emitirla</button>' : ': la factura electrónica está apagada'}</p>` : ''}`;
     } else if (c.estado === 'rechazado') {
       el.innerHTML = `<p class="mal">ARCA rechazó la factura: ${esc(c.error)} ${puede ? '<button type="button" class="btn chico" id="fe-hacer">Corregir y volver a pedir</button>' : ''}</p>`;
     } else {

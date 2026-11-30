@@ -805,7 +805,7 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
   factura **solo lee** la ficha, que es el único lugar de esos datos). Desde
   `fe_parametros.tope_sin_identificar` ($10.000.000; lo cambia CarMa-Soft por SQL) es obligatorio identificarlo.
 - `impresion_fe.js`: la factura en el ancho del ticket, con CAE y QR (`textoQr`, especificación v1). En homologación dice "SIN VALOR FISCAL".
-  Falta: notas de crédito A y B. Pruebas: `tests/91_fe_factura_c.sql`.
+  Pruebas: `tests/91_fe_factura_c.sql`.
 - **Impuestos de los productos**: `fe_productos` (IVA: alícuota, `exento` o
   `no_gravado`; internos incluidos en el precio, en % o por unidad). Sin fila o `iva` null = sin definir: vale `fe_config.iva_defecto` (21 de
   fábrica; también para Varios). No toca `productos` ni `guardar_producto`. `fe_guardar_impuestos({ ids, iva?, internos? })` cambia solo lo
@@ -820,7 +820,9 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
   su alícuota en `detalle` al pedirla: si cambia el producto, la factura no. Internos (`fe_config.internos_modo`, sin valor de fábrica: sin
   elegirlo no se activa): `informar`, `no_gravado` o `tributo` (4). Impresión: A netos con IVA por alícuota (y la leyenda a monotributistas);
   B con el bloque de Transparencia Fiscal. No está la A con leyenda de retención (51). Pruebas: `tests/94_fe_ab.sql`.
-- **Nota de crédito C (tipo 13), sin disparadores:** se compara *facturado − ya acreditado − lo que queda de la venta* (`fe_falta_acreditar`)
+  Sus notas (`fe_importes_nota`) comparan **por alícuota**, con las de la factura; los centavos de redondeo en contra se acomodan en la
+  alícuota mayor y el total es exacto. Pruebas: `tests/95_fe_notas_ab.sql` (`pruebas.cuadra_ab`).
+- **Notas de crédito C (13), A (3) y B (8), sin disparadores:** se compara *facturado − ya acreditado − lo que queda de la venta* (`fe_falta_acreditar`)
   y por la diferencia `fe_revisar_notas` encola la nota (asociada con `asociado_id` → `CbtesAsoc`, mismo receptor). La app la llama al
   devolver o anular (`revisarNotas` en caja.js, sin esperar) y cada minuto: da igual si la devolución fue antes de facturar, mientras se
   emitía, sin internet o con la factura apagada. Una rechazada cuenta como acreditada (no se crea otra): se reintenta con
