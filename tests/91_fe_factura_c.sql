@@ -34,8 +34,7 @@ set local role authenticated;
 select public.fe_guardar_config(current_setting('prueba.fe_datos')::jsonb || '{"activa": false}');
 select pruebas.ok(public.fe_estado() = '{"activa": false}', 'con el módulo pero apagada, tampoco');
 select pruebas.falla(format($$select public.fe_pedir('%s', '{}')$$, current_setting('prueba.fc1')), 'no está activada', 'ni se puede pedir apagada');
-select public.fe_guardar_config(current_setting('prueba.fe_datos')::jsonb || '{"activa": true, "condicion_iva": "responsable_inscripto"}');
-select pruebas.ok(public.fe_estado() = '{"activa": false}', 'un responsable inscripto todavía no factura');
+select pruebas.falla($$select public.fe_guardar_config(current_setting('prueba.fe_datos')::jsonb || '{"activa": true, "condicion_iva": "responsable_inscripto"}')$$, 'impuestos internos', 'un responsable inscripto tiene que elegir cómo van los internos');
 select public.fe_guardar_config(current_setting('prueba.fe_datos')::jsonb || '{"activa": true}');
 select pruebas.ok(public.fe_estado() @> '{"activa": true, "letra": "C", "modo": "forma", "formas_factura": ["Tarjeta", "Transferencia"], "tope": 10000000}', 'prendida');
 

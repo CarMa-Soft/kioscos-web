@@ -5,12 +5,13 @@ import { llamar } from './base.js';
 import * as cat from './catalogo.js';
 import { $, $$, esc, plata, numero, aviso, correr, modal } from './ui.js';
 
-const ALICUOTAS = [['21', '21%'], ['10.5', '10,5%'], ['27', '27%'], ['5', '5%'], ['2.5', '2,5%'], ['0', '0%'], ['exento', 'Exento'], ['no_gravado', 'No gravado']];   // en este orden
-const IVA = Object.fromEntries(ALICUOTAS);
+// Las alícuotas vienen de la base (fe_alicuotas): las mantiene CarMa-Soft
+let ALICUOTAS = [], IVA = {};
+function tomarAlicuotas(r) { ALICUOTAS = r.alicuotas; IVA = Object.fromEntries(r.alicuotas.map(a => [a.codigo, a.nombre])); return r; }
 const norm = s => String(s ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 const num = n => String(+n).replace('.', ',');
 const textoInternos = x => !x?.internos_tipo ? '' : x.internos_tipo === 'pct' ? `${num(x.internos)}% del precio` : `${plata(x.internos)} por unidad`;
-const opcionesIva = (elegida, sinDefinir) => `${sinDefinir ? `<option value="" ${elegida ? '' : 'selected'}>${esc(sinDefinir)}</option>` : ''}${ALICUOTAS.map(([v, t]) => `<option value="${v}" ${v === elegida ? 'selected' : ''}>${t}</option>`).join('')}`;
+const opcionesIva = (elegida, sinDefinir) => `${sinDefinir ? `<option value="" ${elegida ? '' : 'selected'}>${esc(sinDefinir)}</option>` : ''}${ALICUOTAS.filter(a => a.ofrecer || a.codigo === elegida).map(a => `<option value="${esc(a.codigo)}" ${a.codigo === elegida ? 'selected' : ''}>${esc(a.nombre)}${a.ofrecer ? '' : ' (no va más)'}</option>`).join('')}`;
 const camposInternos = x => `<label class="crece">Impuestos internos incluidos en el precio<select class="input" data-fi="tipo"><option value="">No tiene</option>
     <option value="pct" ${x?.internos_tipo === 'pct' ? 'selected' : ''}>% del precio de venta</option><option value="monto" ${x?.internos_tipo === 'monto' ? 'selected' : ''}>$ por unidad (o por kilo)</option></select></label>
   <label class="crece" data-fi="valor-l" ${x?.internos_tipo ? '' : 'hidden'}>Cuánto<input class="input" data-fi="valor" inputmode="decimal" autocomplete="off" value="${x?.internos_tipo ? esc(num(x.internos)) : ''}"></label>`;
@@ -26,7 +27,7 @@ const seguirTipo = caja => { $('[data-fi=tipo]', caja).onchange = e => { $('[dat
 let cargando = null;
 async function leer(ctx) {
   if (!(ctx.negocio.modulos || []).includes('factura_electronica') || ctx.yo.rol !== 'admin') return null;
-  const r = await llamar('fe_impuestos');
+  const r = tomarAlicuotas(await llamar('fe_impuestos'));
   return r.condicion_iva === 'responsable_inscripto' ? r : null;
 }
 const cargar = ctx => { cargando = leer(ctx).catch(() => null); return cargando; };
@@ -67,7 +68,8 @@ export function enFicha(p, ctx, el) {
 
 // A muchos productos a la vez, con la lista de cómo queda cada uno (se pueden destildar)
 async function impuestosModal(ctx, { productos, categorias, visibles }) {
-  const [r, provs] = await Promise.all([llamar('fe_impuestos'), llamar('proveedores')]);
+  const [r, provs] = await Promise.all([llamar('fe_impuestos').then(tomarAlicuotas), llamar('proveedores')]);
+  const conIva = cod => productos.filter(p => de(p).iva === cod);
   const de = p => r.productos[p.id] || {};
   const catNombre = id => categorias.find(c => c.id === id)?.nombre || '';
   const marcas = [...productos.reduce((mp, p) => { const k = norm(p.marca).trim(); if (k) { const x = mp.get(k) || { nombre: p.marca.trim(), n: 0 }; x.n++; mp.set(k, x); } return mp; }, new Map())].sort((a, b) => a[1].nombre.localeCompare(b[1].nombre, 'es'));
@@ -78,6 +80,7 @@ async function impuestosModal(ctx, { productos, categorias, visibles }) {
     <div class="fila"><label class="crece">¿A qué productos?<select class="input" id="fi-ambito">
         <option value="sin">Los que faltan definir (${sinDefinir().length})</option><option value="buscar">Los que coinciden con una búsqueda (ej: cigarrillos)</option>
         <option value="vista">Los que estás viendo en la lista (${lista.length})</option><option value="todos">Todos los productos (${productos.length})</option>
+        ${ALICUOTAS.some(a => conIva(a.codigo).length) ? `<optgroup label="Los que tienen un IVA">${ALICUOTAS.filter(a => conIva(a.codigo).length).map(a => `<option value="iva:${esc(a.codigo)}">IVA ${esc(a.nombre)}${a.ofrecer ? '' : ' (no va más)'} (${conIva(a.codigo).length})</option>`).join('')}</optgroup>` : ''}
         <optgroup label="Una categoría">${categorias.map(c => `<option value="cat:${c.id}">${esc(c.nombre)} (${productos.filter(p => p.categoria_id === c.id).length})</option>`).join('')}</optgroup>
         ${provs.length ? `<optgroup label="Un proveedor">${provs.map(p => `<option value="prov:${p.id}">${esc(p.nombre)} (${productos.filter(x => x.proveedor_id === p.id).length})</option>`).join('')}</optgroup>` : ''}
         ${marcas.length ? `<optgroup label="Una marca">${marcas.map(([k, x]) => `<option value="marca:${esc(k)}">Marca ${esc(x.nombre)} (${x.n})</option>`).join('')}</optgroup>` : ''}</select></label>
@@ -95,6 +98,7 @@ async function impuestosModal(ctx, { productos, categorias, visibles }) {
     if (a === 'sin') return sinDefinir();
     if (a === 'buscar') return t.length ? productos.filter(p => { const s = norm(`${p.nombre} ${p.marca || ''} ${cat.codigosDe(p).join(' ')} ${catNombre(p.categoria_id)}`); return t.every(w => s.includes(w)); }) : [];
     if (a === 'vista') return lista;
+    if (a.startsWith('iva:')) return conIva(a.slice(4));
     if (a.startsWith('cat:')) return productos.filter(p => p.categoria_id === +a.slice(4));
     if (a.startsWith('prov:')) return productos.filter(p => p.proveedor_id === +a.slice(5));
     if (a.startsWith('marca:')) return productos.filter(p => norm(p.marca).trim() === a.slice(6));
@@ -147,7 +151,7 @@ async function impuestosModal(ctx, { productos, categorias, visibles }) {
     correr(async () => {
       try {
         const n = await llamar('fe_guardar_impuestos', { p: { ids, ...c } });
-        Object.assign(r, await llamar('fe_impuestos'));
+        Object.assign(r, tomarAlicuotas(await llamar('fe_impuestos')));
         $('#fi-ambito option[value=sin]', m.el).textContent = `Los que faltan definir (${sinDefinir().length})`;
         aviso(`Impuestos guardados en ${n} producto${n === 1 ? '' : 's'}`, 'ok');
         excluidos.clear();

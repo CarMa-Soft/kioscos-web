@@ -144,7 +144,15 @@ test('wsfev1: pedir el CAE de una Factura C', async () => {
   assert.deepEqual([x.resultado, x.cae, x.errores], ['R', '', [{ codigo: '10015', mensaje: 'Documento' }]]);
   const solo = await feSolicitar(AUTH, p, responde(sobre('<R><FECAESolicitarResult><Errors><Err><Code>10000</Code><Msg>Emisor</Msg></Err></Errors></FECAESolicitarResult></R>')));
   assert.deepEqual([solo.resultado, solo.errores[0].codigo], ['', '10000']);
-  await assert.rejects(feSolicitar(AUTH, { ...p, tipo: 6 }, r('')), /sin programar/);
+  await assert.rejects(feSolicitar(AUTH, { ...p, tipo: 51 }, r('')), /sin programar/);
+  await assert.rejects(feSolicitar(AUTH, { ...p, tipo: 6 }, r('')), /van con sus importes/);
+  // A y B: cada importe en su lugar, en el orden del WSDL
+  const importes = { neto: 2000, iva_total: 315, exento: 500, no_gravado: 10, tributos: 100, iva: [{ arca_id: 4, base: 1000, importe: 105 }, { arca_id: 5, base: 1000, importe: 210 }] };
+  await assert.rejects(feSolicitar(AUTH, { ...p, importes }, r('')), /van con sus importes/);
+  await feSolicitar(AUTH, { ...p, tipo: 1, importe: 2925, doc_tipo: 80, doc_nro: '27000000006', condicion_iva: 1, importes }, (_u, i) => { cuerpo = String(i.body); return r('<Resultado>A</Resultado><CAE>12345678901234</CAE>')(); });
+  assert.match(cuerpo, /<ar:ImpTotal>2925\.00<.*<ar:ImpTotConc>10\.00<.*<ar:ImpNeto>2000\.00<.*<ar:ImpOpEx>500\.00<.*<ar:ImpTrib>100\.00<.*<ar:ImpIVA>315\.00<.*<ar:MonId>.*<ar:CondicionIVAReceptorId>1<.*<ar:Tributos><ar:Tributo><ar:Id>4<.*<ar:BaseImp>2000\.00<.*<ar:Alic>5\.00<.*<ar:Importe>100\.00<.*<\/ar:Tributos><ar:Iva><ar:AlicIva><ar:Id>4<\/ar:Id><ar:BaseImp>1000\.00<\/ar:BaseImp><ar:Importe>105\.00<\/ar:Importe><\/ar:AlicIva><ar:AlicIva><ar:Id>5<.*<\/ar:Iva><\/ar:FECAEDetRequest>/s);
+  await feSolicitar(AUTH, { ...p, tipo: 6, importe: 500, importes: { ...importes, neto: 0, iva_total: 0, no_gravado: 0, tributos: 0, iva: [] } }, (_u, i) => { cuerpo = String(i.body); return r('<Resultado>A</Resultado><CAE>12345678901234</CAE>')(); });
+  assert.ok(!/<ar:Iva>|<ar:Tributos>/.test(cuerpo), 'todo exento: sin IVA ni tributos');
   // nota de crédito C: con su factura asociada, después de la condición del receptor
   const asociado = { tipo: 11, punto_venta: 3, numero: 7, fecha: '2027-01-31', cuit: CUIT };
   await feSolicitar(AUTH, { ...p, tipo: 13, numero: 1, asociado }, (_u, i) => { cuerpo = String(i.body); return r('<Resultado>A</Resultado><CAE>12345678901234</CAE><CAEFchVto>20270211</CAEFchVto>')(); });

@@ -44,7 +44,7 @@ async function unoTomado<C>(id: number, t: Toma, base: Base<C>, arca: Arca): Pro
   if (t.accion !== 'enviar' && t.accion !== 'recuperar') return await base.comprobante(id);
   const terminar = (estado: Estado, datos: Record<string, unknown> = {}) => base.resultado(id, t.toma, estado, datos);
   const pedido = (numero: number, fecha: string): PedidoCae => ({ punto_venta: t.punto_venta, tipo: t.tipo, importe: +t.importe, doc_tipo: t.doc_tipo, doc_nro: t.doc_nro,
-    condicion_iva: t.condicion_iva, asociado: t.asociado ?? null, numero, fecha });
+    condicion_iva: t.condicion_iva, asociado: t.asociado ?? null, importes: t.importes ?? null, numero, fecha });
 
   let a: Auth, numero: number, fecha = t.hoy;
   try {

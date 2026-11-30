@@ -148,7 +148,11 @@ const TEMAS = [
     <ol><li>Elegí a qué productos: los que faltan definir, una búsqueda, una categoría, un proveedor, una marca o todos.</li>
     <li>Elegí el IVA y, si hace falta, los impuestos internos (un % del precio de venta o un importe por unidad).</li>
     <li>Revisá la lista, destildá los que no, y <b>Aplicar</b>.</li></ol>
-    Lo que queda sin definir, y lo vendido como Varios, usa el IVA que se elige arriba de esa ventana. Todavía no cambia ninguna factura: se va a usar en las A y B. Qué alícuota lleva cada producto consultalo con tu contador.` },
+    Lo que queda sin definir, y lo vendido como Varios, usa el IVA que se elige arriba de esa ventana. Qué alícuota lleva cada producto consultalo con tu contador.` },
+  { s: 'Factura electrónica', m: 'factura_electronica', a: true, t: 'Factura A y B (responsables inscriptos)', x: `En <b>Ajustes → Factura electrónica → Configurar</b>, con la condición <b>Responsable inscripto</b>, hay que elegir cómo van los impuestos internos: consultalo con tu contador, porque cambia el IVA de la factura. Después, al cobrar:
+    <ul><li><b>B</b>: a consumidor final, con DNI, o a un exento. Muestra el IVA contenido (Transparencia Fiscal).</li>
+    <li><b>A</b>: con CUIT, a un responsable inscripto o monotributista. Pide la razón social y el domicilio, y muestra el IVA por alícuota.</li></ul>
+    La letra sale sola según el cliente. El IVA sale de cada producto (<b>Productos → Impuestos</b>) y queda como estaba al pedir la factura. Las notas de crédito A y B todavía no se emiten desde la app.` },
   { s: 'Factura electrónica', m: 'factura_electronica', a: true, t: 'Renovar el certificado de ARCA', x: 'El certificado vence: la fecha está en <b>Ajustes → Factura electrónica → Configurar</b>, y ahí avisa cuando faltan menos de 30 días. Generá un pedido nuevo, subilo a ARCA y cargá el certificado que devuelve: el anterior sigue en uso hasta ese momento.' },
 ];
 
