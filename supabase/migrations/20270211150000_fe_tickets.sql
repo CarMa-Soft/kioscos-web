@@ -8,14 +8,6 @@
 -- =====================================================================
 alter table public.fe_config add column pendientes_desde timestamptz;
 update public.fe_config set pendientes_desde = now() where activa;
-create or replace function public.fe_config_activar()
-returns trigger language plpgsql set search_path = '' as $$
-begin
-  if new.activa and new.pendientes_desde is null then new.pendientes_desde := now(); end if;
-  return new;
-end;
-$$;
-create trigger fe_config_activar before insert or update on public.fe_config for each row execute function public.fe_config_activar();
 
 alter table public.fe_comprobantes add column armada boolean not null default false;
 create table public.fe_comprobante_ventas (
@@ -266,6 +258,66 @@ end;
 $$;
 
 -- ---------- Igual que antes, con las armadas ----------
+create or replace function public.fe_guardar_config(p jsonb)
+returns jsonb language plpgsql volatile security definer set search_path = '' as $$
+declare v_neg uuid := public.fe_requiere_dueno(); v_cuit text; v_cond text; v_pv text; v_inicio date; v_modo text; v_formas text[]; v_activa boolean; v_internos text;
+begin
+  v_cuit := regexp_replace(coalesce(public.cuit_valido(p ->> 'cuit'), ''), '\D', '', 'g');   -- corta si no es válido
+  v_cuit := nullif(v_cuit, '');
+  v_cond := nullif(p ->> 'condicion_iva', '');
+  v_pv := nullif(btrim(coalesce(p ->> 'punto_venta', '')), '');
+  v_modo := coalesce(nullif(p ->> 'modo', ''), 'ticket');
+  v_activa := coalesce((p ->> 'activa')::boolean, false);
+  v_internos := case when p ? 'internos_modo' then nullif(p ->> 'internos_modo', '') else (select internos_modo from public.fe_config where negocio_id = v_neg) end;
+  if v_internos is not null and v_internos not in ('informar', 'no_gravado', 'tributo') then
+    raise exception 'La forma de facturar los impuestos internos no es válida' using errcode = '22023';
+  end if;
+  if v_cond is not null and v_cond not in ('monotributo', 'responsable_inscripto', 'exento') then
+    raise exception 'La condición frente al IVA no es válida' using errcode = '22023';
+  end if;
+  if v_pv is not null and (v_pv !~ '^\d{1,5}$' or v_pv::integer not between 1 and 99998) then
+    raise exception 'El punto de venta tiene que ser un número entre 1 y 99998' using errcode = '22023';
+  end if;
+  if v_modo not in ('ticket', 'factura', 'forma') then raise exception 'La opción de qué viene marcado no es válida' using errcode = '22023'; end if;
+  begin
+    v_inicio := nullif(p ->> 'inicio_actividades', '')::date;
+  exception when others then
+    raise exception 'La fecha de inicio de actividades no es válida' using errcode = '22023';
+  end;
+  if greatest(length(p ->> 'razon_social'), length(p ->> 'domicilio')) > 120 or length(p ->> 'iibb') > 40 then
+    raise exception 'Algún texto es demasiado largo' using errcode = '22023';
+  end if;
+  if jsonb_typeof(p -> 'formas_factura') = 'array' then
+    select coalesce(array_agg(distinct left(f, 40)), '{}') into v_formas from jsonb_array_elements_text(p -> 'formas_factura') f;
+    if cardinality(v_formas) > 30 then raise exception 'Son demasiadas formas de pago' using errcode = '22023'; end if;
+  else
+    v_formas := '{}';
+  end if;
+  if v_activa then
+    if v_cuit is null or v_cond is null or v_pv is null or coalesce(btrim(p ->> 'razon_social'), '') = '' or coalesce(btrim(p ->> 'domicilio'), '') = ''
+       or v_inicio is null then
+      raise exception 'Para activar la factura completá el CUIT, la razón social, la condición frente al IVA, el punto de venta, el domicilio y el inicio de actividades'
+        using errcode = '22023';
+    end if;
+    if v_cond = 'responsable_inscripto' and v_internos is null then
+      raise exception 'Para activar la factura elegí cómo van los impuestos internos (consultalo con tu contador)' using errcode = '22023';
+    end if;
+    if not exists (select 1 from public.fe_certificados where negocio_id = v_neg and estado = 'activo' and vence > now()) then
+      raise exception 'Para activar la factura falta cargar un certificado vigente' using errcode = '22023';
+    end if;
+  end if;
+  insert into public.fe_config (negocio_id, activa, cuit, razon_social, condicion_iva, punto_venta, iibb, inicio_actividades, domicilio, modo, formas_factura, internos_modo)
+    values (v_neg, v_activa, v_cuit, btrim(coalesce(p ->> 'razon_social', '')), v_cond, v_pv::integer, btrim(coalesce(p ->> 'iibb', '')), v_inicio,
+            btrim(coalesce(p ->> 'domicilio', '')), v_modo, v_formas, v_internos)
+    on conflict (negocio_id) do update set activa = excluded.activa, cuit = excluded.cuit, razon_social = excluded.razon_social,
+      condicion_iva = excluded.condicion_iva, punto_venta = excluded.punto_venta, iibb = excluded.iibb, inicio_actividades = excluded.inicio_actividades,
+      domicilio = excluded.domicilio, modo = excluded.modo, formas_factura = excluded.formas_factura, internos_modo = excluded.internos_modo, actualizado = now();
+  -- los tickets pendientes de facturar empiezan la primera vez que se activa
+  update public.fe_config set pendientes_desde = now() where negocio_id = v_neg and activa and pendientes_desde is null;
+  return public.fe_configuracion();
+end;
+$$;
+
 create or replace function public.fe_comprobante_json(p_id bigint)
 returns jsonb language sql stable security definer set search_path = '' as $$
   select jsonb_build_object('id', c.id, 'venta_id', c.venta_id, 'venta_numero', v.numero, 'clave', v.clave, 'tipo', c.tipo, 'letra', public.fe_letra(c.tipo), 'estado', c.estado,
@@ -469,7 +521,7 @@ begin
 end;
 $$;
 
-revoke all on function public.fe_config_activar(), public.fe_factura_de(bigint), public.fe_ventas_de(public.fe_comprobantes), public.fe_tickets_de(public.fe_comprobantes), public.fe_receptor(uuid, jsonb, numeric),
+revoke all on function public.fe_factura_de(bigint), public.fe_ventas_de(public.fe_comprobantes), public.fe_tickets_de(public.fe_comprobantes), public.fe_receptor(uuid, jsonb, numeric),
   public.fe_ticket(uuid, bigint, boolean), public.fe_tickets(jsonb), public.fe_tomar_tickets(uuid, jsonb), public.fe_para_armar(jsonb, bigint), public.fe_armar(jsonb), public.fe_soltar(bigint)
   from public, anon, authenticated, service_role;
 grant execute on function public.fe_tickets(jsonb), public.fe_para_armar(jsonb, bigint), public.fe_armar(jsonb), public.fe_soltar(bigint) to authenticated;
