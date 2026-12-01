@@ -279,7 +279,7 @@ export function enLista(vista, ctx, ventas) {
 }
 
 // Hoy (dueño): un aviso, solo si hay algo para mirar. Al tocar "ver", Comprobantes abre con ese estado.
-export const abrirCon = { estado: '' };
+export const abrirCon = { estado: '', cambiadas: false };
 export function enInicio(ctx, el) {
   if (!el || !tieneModulo(ctx) || ctx.yo.rol !== 'admin') return;
   llamar('fe_resumen').then(r => {
@@ -287,9 +287,10 @@ export function enInicio(ctx, el) {
     const dias = r.certificado_vence ? Math.floor((Date.parse(r.certificado_vence) - Date.now()) / 86400000) : null, lineas = [];
     if (r.rechazados) lineas.push(`❌ ${r.rechazados} comprobante${r.rechazados === 1 ? '' : 's'} rechazado${r.rechazados === 1 ? '' : 's'} por ARCA · <button type="button" class="link" data-fe-ver="rechazado">ver</button>`);
     if (r.pendientes) lineas.push(`⏳ ${r.pendientes} comprobante${r.pendientes === 1 ? '' : 's'} sin emitir · <button type="button" class="link" data-fe-ver="pendiente">ver</button>`);
+    if (r.por_acreditar) lineas.push(`↩️ ${r.por_acreditar} factura${r.por_acreditar === 1 ? '' : 's'} de varios tickets con alguno devuelto o anulado después: revisá si hace falta la nota de crédito · <button type="button" class="link" data-fe-ver="cambiadas">ver</button>`);
     if (r.activa && dias != null && dias < 30) lineas.push(dias < 0 ? '⚠️ El certificado de ARCA está vencido: no se puede facturar. Renovalo en Ajustes → Factura electrónica.' : `⚠️ El certificado de ARCA vence en ${dias} día${dias === 1 ? '' : 's'}: renovalo en Ajustes → Factura electrónica.`);
     el.innerHTML = lineas.length ? `<div class="p-aviso">${lineas.map(l => `<div>${l}</div>`).join('')}</div>` : '';
-    $$('[data-fe-ver]', el).forEach(b => b.onclick = () => { abrirCon.estado = b.dataset.feVer; ctx.ir('#/comprobantes'); });
+    $$('[data-fe-ver]', el).forEach(b => b.onclick = () => { if (b.dataset.feVer === 'cambiadas') abrirCon.cambiadas = true; else abrirCon.estado = b.dataset.feVer; ctx.ir('#/comprobantes'); });
   }).catch(() => {});
 }
 
@@ -305,7 +306,7 @@ export function enVenta(v, ctx, el) {
       el.innerHTML = puede ? `<p>Sin factura · <button type="button" class="btn chico" id="fe-hacer">Facturar</button></p>` : '';
     } else if (c.estado === 'autorizado') {
       el.innerHTML = `<p><b>${esc(titulo(c))}</b> por ${plata(c.importe)} · CAE ${esc(c.cae)} <button type="button" class="btn chico" id="fe-imprimir">Imprimir factura</button></p>
-        ${c.armada ? `<p class="muted chico">Es una factura de varios tickets (${esc(tickets(c))}). Su nota de crédito no sale sola: se hace aparte.</p>` : ''}
+        ${c.armada ? `<p class="muted chico">Es una factura de varios tickets (${esc(tickets(c))}). Su nota de crédito no sale sola: la hace el dueño desde Comprobantes.</p>${c.cambiado ? '<p class="aviso-chico">Este ticket cambió después de facturado y falta revisar la nota de crédito.</p>' : ''}` : ''}
         ${c.observaciones && admin() ? `<p class="muted chico">ARCA: ${esc(c.observaciones)}</p>` : ''}
         ${(c.notas || []).map((n, k) => `<p>${n.estado === 'autorizado' ? `<b>${esc(titulo(n))}</b> por ${plata(n.importe)} · CAE ${esc(n.cae)} <button type="button" class="btn chico" data-fe-nota="${k}" data-fe-hacer="imprimir">Imprimir</button>`
           : n.estado === 'rechazado' ? `<span class="mal">ARCA rechazó la nota de crédito por ${plata(n.importe)}: ${esc(n.error)}</span> <button type="button" class="btn chico" data-fe-nota="${k}" data-fe-hacer="reintentar">Reintentar</button>`

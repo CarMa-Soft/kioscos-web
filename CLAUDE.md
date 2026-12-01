@@ -847,9 +847,12 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
   la activó (`fe_config.pendientes_desde`). Se elige una (se factura como siempre, `fe_pedir_venta`) o varias: factura **armada** (`fe_comprobantes.armada`,
   `fe_comprobante_ventas` con cómo era cada ticket; `venta_id` es la primera), con `fe_para_armar` y `fe_armar`. Cada ticket, en una sola factura
   (`fe_factura_de`). Los renglones llevan lo cobrado de verdad y el IVA del día de la venta (`fe_ticket`); al imprimir se juntan los iguales (`juntar`). Si un
-  ticket cambia antes de emitir, se cancela y vuelven a pendientes; rechazada se corrige (`reemplaza`) o se suelta (`fe_soltar`). **Sus notas no salen
-  solas.** El ticket manda en todo lo demás: nada de esto toca ventas, caja, stock ni cuentas. Pruebas: `tests/99_fe_tickets.sql`.
+  ticket cambia antes de emitir, se cancela y vuelven a pendientes; rechazada se corrige (`reemplaza`) o se suelta (`fe_soltar`). El ticket manda en todo lo demás: nada de esto toca ventas, caja, stock ni cuentas. Pruebas: `tests/99_fe_tickets.sql`.
   **Cambiar renglones** (solo el dueño, lo controla la base): `fe_armar` recibe `cambios` { id del renglón: { nombre, cantidad, precio, sacar } }; lo sacado se da
   por no facturable y el IVA no cambia. Qué decía y qué se facturó queda en `fe_comprobantes.cambios` (lo ve el dueño, en el detalle; `editada` en las listas).
   **Tickets no facturables** (`fe_descartes`: `fe_descartar`, `fe_recuperar`, dueño). Pruebas: `tests/99_fe_tickets_editar.sql`.
+  **Sus notas de crédito** las arma el dueño (`notas_armadas.js`, en el detalle del comprobante: `fe_para_acreditar`, `fe_acreditar_armada`): renglones, cantidades e
+  importes hasta lo que queda de cada uno, con el IVA de la factura. Si un ticket cambia después de facturado (`fe_cambiados`) se avisa en Hoy y en la venta hasta que
+  se hace la nota o `fe_sin_nota`; una que no salió se cancela (`fe_cancelar_nota`). Acreditada por el total, `fe_liberar` devuelve los tickets a pendientes
+  (`liberada`: deja de ser la factura de esas ventas). **Reporte** (`fe_reporte`, dueño): lo vendido por estado y los comprobantes emitidos. Pruebas: `tests/99_fe_tickets_notas.sql`.
 - Una migración que todavía está solo en `factura-electronica` se renombra, si hace falta, con una fecha posterior a las de `main` antes de pasarla (`base-pruebas.yml` usa `--include-all`).
