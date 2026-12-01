@@ -760,7 +760,7 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
   (`gh pr create --base factura-electronica`). Ya se pasó a `main` **apagada**: ningún negocio tiene el módulo y solo habla con ARCA de
   homologación, así que **no hay que prendérselo a un negocio real** hasta la etapa de producción. Lo nuevo se prueba en la rama larga y pasa a
   `main` con un PR desde otra rama (la rama del PR se borra al unir).
-- **Migraciones:** las de la factura llegan hasta `20270210150000`: toda migración nueva, de cualquiera, lleva una fecha posterior a la última de `main`
+- **Migraciones:** las de la factura llegan hasta `20270213150000`: toda migración nueva, de cualquiera, lleva una fecha posterior a la última de `main`
   (si no, `base.yml` corta).
 - **Base de pruebas aparte:** proyecto "Kioscos pruebas FE" (organización "CarMa-Soft pruebas", ref `poysfeiygmujelhbckcj`).
   Secreto `SUPABASE_DB_URL_PRUEBAS` y variable `SUPABASE_REF_PRUEBAS` en GitHub Actions.
