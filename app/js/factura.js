@@ -151,7 +151,7 @@ function pedirAnotada(ctx, x) {
       let c;
       try { c = await llamar('fe_pedir', { p_clave: x.clave, p: x.pedido }); } catch (e) {
         // datos que no sirven o venta anulada: no se arregla solo. Lo demás (internet, sesión, apagada) se reintenta.
-        if (e.codigo === '22023' || /anulada|No queda nada|identificar al cliente|varios tickets/.test(e.message)) quitar(ctx, x.clave);
+        if (e.codigo === '22023' || /anulada|No queda nada|identificar al cliente|varios tickets|no facturable/.test(e.message)) quitar(ctx, x.clave);
         throw e;
       }
       if (c.estado === 'sin_venta') return null;
@@ -256,7 +256,7 @@ export const tickets = c => c.tickets.slice(0, 3).map(t => `#${t.numero}`).join(
 // "Factura B 00001-00000004", o cómo está. Devuelve HTML.
 export function etiqueta(c) {
   const que = `${esNota(c) ? 'Nota de crédito' : 'Factura'} ${esc(c.letra)}`;
-  if (c.estado === 'autorizado') return `<b>${que} ${numeroFactura(c)}</b>`;
+  if (c.estado === 'autorizado') return `<b>${que} ${numeroFactura(c)}</b>${c.editada ? ' <span class="etiqueta info" title="No es igual a los tickets">editada</span>' : ''}`;
   return c.estado === 'rechazado' ? `<span class="etiqueta alerta">${que} rechazada</span>` : `<span class="etiqueta pendiente">${que} pendiente</span>`;
 }
 // Un comprobante pendiente, o una nota rechazada (la factura rechazada se corrige desde la venta)
