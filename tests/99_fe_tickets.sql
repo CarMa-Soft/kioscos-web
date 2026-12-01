@@ -56,7 +56,6 @@ select pruebas.ok(public.fe_listar(jsonb_build_object('texto', public.venta(pg_t
 reset role;
 select pruebas.ok((select pruebas.cierra(detalle) from public.fe_comprobantes where id = pg_temp.cual('f1')), 'los impuestos cierran');
 select pruebas.ok((select (detalle -> 'iva') @> '[{"codigo": "21"}, {"codigo": "10.5"}]' from public.fe_comprobantes where id = pg_temp.cual('f1')), 'cada uno con su IVA');
-set local role service_role;
 select pruebas.ok(pruebas.emitir(pg_temp.cual('f1')) = 5725, 'se emite');
 reset role;
 
@@ -111,7 +110,6 @@ select pruebas.como('a0000000-0000-4000-8000-0000000000c1', current_setting('pru
 select set_config('prueba.f5', public.fe_armar(jsonb_build_object('ventas', pg_temp.lista('t7', 't8'), 'importe', 2420)) ->> 'id', false);
 select pruebas.ok(public.fe_comprobante(pg_temp.cual('f5')) @> '{"letra": "C", "importe": 2420}' and not (public.fe_comprobante(pg_temp.cual('f5')) -> 'detalle') ? 'neto' and not (public.fe_comprobante(pg_temp.cual('f5')) -> 'detalle' -> 'items' -> 0) ? 'iva', 'en C, sin IVA; la arma también el empleado');
 reset role;
-set local role service_role;
 select pruebas.ok(pruebas.emitir(pg_temp.cual('f5')) = 2420, 'y se emite');
 reset role;
 select pruebas.ok((select pendientes_desde::text = current_setting('prueba.desde') from public.fe_config where negocio_id = current_setting('prueba.neg_a')::uuid), 'guardar los datos no mueve desde cuándo');
