@@ -161,7 +161,7 @@ create or replace function public.fe_armar(p jsonb)
 returns jsonb language plpgsql volatile security definer set search_path = '' as $$
 declare
   v_neg uuid := public.fe_requiere_emitir(); v_u bigint := public.usuario_actual_id(); v_ids bigint[]; v_id bigint; c public.fe_comprobantes; v_ri boolean; d jsonb; x jsonb; v_tickets jsonb := '{}'; t jsonb;
-  v_items jsonb := '[]'; v_total numeric := 0; v_tick numeric := 0; v_cambios jsonb := coalesce(nullif(p -> 'cambios', 'null'::jsonb), '{}'::jsonb); v_mios boolean; i jsonb; k jsonb; v_log jsonb := '[]'; v_sal jsonb := '[]';
+  v_items jsonb := '[]'; v_total numeric := 0; v_tick numeric := 0; v_cambios jsonb := coalesce(nullif(p -> 'cambios', 'null'::jsonb), '{}'::jsonb); v_mios boolean; i jsonb; v_k jsonb; v_log jsonb := '[]'; v_sal jsonb := '[]';
   v_nom text; v_cant numeric; v_pre numeric; v_imp numeric; v_antes jsonb;
 begin
   if jsonb_typeof(v_cambios) <> 'object' then raise exception 'Los cambios no son válidos' using errcode = '22023'; end if;
@@ -189,16 +189,16 @@ begin
     raise exception 'Algún ticket cambió: volvé a elegirlos' using errcode = 'P0001', hint = 'cambio';
   end if;
   for i in select e from jsonb_array_elements(v_items) with ordinality y(e, o) order by o loop
-    k := v_cambios -> (i ->> 'id');
+    v_k := v_cambios -> (i ->> 'id');
     v_antes := jsonb_build_object('nombre', i -> 'nombre', 'cantidad', i -> 'cantidad', 'importe', i -> 'importe');
-    if coalesce((k ->> 'sacar')::boolean, false) then
+    if coalesce((v_k ->> 'sacar')::boolean, false) then
       v_log := v_log || jsonb_build_array(jsonb_build_object('ticket', i -> 'ticket', 'antes', v_antes, 'despues', null));
       continue;
     end if;
-    if k is not null then
-      v_nom := btrim(coalesce(k ->> 'nombre', i ->> 'nombre'));
-      v_cant := coalesce(public.num(k, 'cantidad', 'La cantidad'), (i ->> 'cantidad')::numeric);
-      v_pre := public.num(k, 'precio', 'El precio');
+    if v_k is not null then
+      v_nom := btrim(coalesce(v_k ->> 'nombre', i ->> 'nombre'));
+      v_cant := coalesce(public.num(v_k, 'cantidad', 'La cantidad'), (i ->> 'cantidad')::numeric);
+      v_pre := public.num(v_k, 'precio', 'El precio');
       if v_nom = '' or length(v_nom) > 120 then raise exception 'El nombre tiene que tener entre 1 y 120 letras' using errcode = '22023'; end if;
       if not (v_cant > 0 and v_cant < 1000000) or v_cant <> round(v_cant, 3) then raise exception 'La cantidad de "%" no es válida', v_nom using errcode = '22023'; end if;
       if v_pre is not null and not (v_pre > 0 and v_pre < 1000000000) then raise exception 'El precio de "%" no es válido', v_nom using errcode = '22023'; end if;
@@ -220,7 +220,7 @@ begin
   insert into public.fe_comprobantes (negocio_id, venta_id, usuario_id, tipo, importe, detalle, doc_tipo, doc_nro, condicion_iva, receptor, domicilio, armada, cambios)
     values (v_neg, v_ids[1], v_u, (x ->> 'tipo')::integer, v_total, d, (x ->> 'doc_tipo')::integer, x ->> 'doc_nro', (x ->> 'condicion_iva')::integer, x ->> 'receptor', x ->> 'domicilio', true,
       case when v_log <> '[]'::jsonb then jsonb_build_object('pedido', v_cambios, 'renglones', v_log, 'tickets', v_tick, 'usuario', case when v_mios then v_u else coalesce((c.cambios ->> 'usuario')::bigint, v_u) end, 'fecha', case when v_mios then to_jsonb(now()) else coalesce(c.cambios -> 'fecha', to_jsonb(now())) end) end) returning * into c;
-  insert into public.fe_comprobante_ventas (comprobante_id, negocio_id, venta_id, ticket) select c.id, v_neg, k::bigint, v from jsonb_each(v_tickets) e(k, v);
+  insert into public.fe_comprobante_ventas (comprobante_id, negocio_id, venta_id, ticket) select c.id, v_neg, e.clave::bigint, e.valor from jsonb_each(v_tickets) e(clave, valor);
   return public.fe_comprobante_json(c.id);
 end;
 $$;
