@@ -31,9 +31,19 @@ async function imagenQr(texto) {
 
 const pct = n => String(+n).replace('.', ',') + '%';
 const renglon = (t, v) => `<tr><td>${t}</td><td class="n">${plata(v)}</td></tr>`;
+// Factura de varios tickets: lo que tiene igual nombre, precio e IVA va en un solo renglón
+export function juntar(items) {
+  const r = new Map(), centavos = n => Math.round(+n * 100);
+  for (const i of items) {
+    const k = [i.nombre, i.por_peso, centavos(i.importe / i.cantidad), i.iva ?? '', i.iva_tipo ?? ''].join('|'), x = r.get(k);
+    if (!x) r.set(k, { ...i, cantidad: +i.cantidad, importe: +i.importe, ...(i.neto != null ? { neto: +i.neto } : {}) });
+    else { x.cantidad = Math.round((x.cantidad + +i.cantidad) * 1000) / 1000; x.importe = (centavos(x.importe) + centavos(i.importe)) / 100; if (i.neto != null) x.neto = (centavos(x.neto) + centavos(i.neto)) / 100; }
+  }
+  return [...r.values()];
+}
 // Los renglones y el total. En A van netos, con el neto (si hay más de una) y el IVA de cada alícuota; en B y C, precios finales.
 function cuerpo(c) {
-  const d = c.detalle, ajuste = +d.ajuste, ren = (i, v) => `<tr><td>${cant(i.cantidad)}${i.por_peso ? ' kg' : ''} x ${esc(i.nombre)}${c.letra === 'A' && i.iva_tipo ? ` <span class="chico">(${i.iva_tipo === 'gravado' ? pct(i.pct) : i.iva_tipo === 'exento' ? 'exento' : 'no grav.'})</span>` : ''}</td><td class="n">${plata(v)}</td></tr>`;
+  const d = c.armada ? { ...c.detalle, items: juntar(c.detalle.items) } : c.detalle, ajuste = +d.ajuste, ren = (i, v) => `<tr><td>${cant(i.cantidad)}${i.por_peso ? ' kg' : ''} x ${esc(i.nombre)}${c.letra === 'A' && i.iva_tipo ? ` <span class="chico">(${i.iva_tipo === 'gravado' ? pct(i.pct) : i.iva_tipo === 'exento' ? 'exento' : 'no grav.'})</span>` : ''}</td><td class="n">${plata(v)}</td></tr>`;
   const total = `<tr class="grande"><td>TOTAL</td><td class="n">${plata(c.importe)}</td></tr>`;
   if (c.letra === 'A') {
     return `<table>${d.items.map(i => ren(i, i.neto ?? i.importe)).join('')}</table><hr>
@@ -65,7 +75,7 @@ export function htmlFactura(c, cfg, qr) {
     ${cuerpo(c)}<hr>
     <div class="c">CAE ${esc(c.cae)}</div><div class="c">Vencimiento del CAE: ${dia(c.cae_vence)}</div>
     <div class="c"><img src="${qr}" width="150" height="150" alt="QR de ARCA"></div>
-    <div class="c chico">Ticket #${c.venta_numero}</div></div>`;
+    <div class="c chico">${c.armada ? `Tickets ${c.tickets.map(t => `#${t.numero}`).join(', ')}` : `Ticket #${c.venta_numero}`}</div></div>`;
 }
 
 export async function imprimirFactura(c, cfg) {
