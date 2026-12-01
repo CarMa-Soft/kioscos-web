@@ -63,7 +63,8 @@ reset role;
 set local role authenticated;
 select pruebas.como('a0000000-0000-4000-8000-0000000000c1', current_setting('prueba.fe_ana'));
 select pruebas.devolver(pg_temp.cual('t2'), 0, 1);
-select pruebas.ok(public.fe_revisar_notas() = '[]', 'al devolver un ticket no sale ninguna');
+select jsonb_array_length(public.fe_revisar_notas());      -- (puede encolar las de las pruebas anteriores)
+select pruebas.ok(public.fe_comprobante(pg_temp.cual('f1')) -> 'relacionados' = '[]', 'al devolver un ticket no sale ninguna');
 select pruebas.ok(public.fe_comprobante(pg_temp.cual('f1')) -> 'detalle' = current_setting('prueba.f1j')::jsonb -> 'detalle', 'y la factura no cambia');
 select pruebas.falla($$select public.fe_soltar(pg_temp.cual('f1'))$$, 'ya salió', 'ni se sueltan sus tickets');
 
