@@ -849,4 +849,7 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
   (`fe_factura_de`). Los renglones llevan lo cobrado de verdad y el IVA del día de la venta (`fe_ticket`); al imprimir se juntan los iguales (`juntar`). Si un
   ticket cambia antes de emitir, se cancela y vuelven a pendientes; rechazada se corrige (`reemplaza`) o se suelta (`fe_soltar`). **Sus notas no salen
   solas.** El ticket manda en todo lo demás: nada de esto toca ventas, caja, stock ni cuentas. Pruebas: `tests/99_fe_tickets.sql`.
+  **Cambiar renglones** (solo el dueño, lo controla la base): `fe_armar` recibe `cambios` { id del renglón: { nombre, cantidad, precio, sacar } }; lo sacado se da
+  por no facturable y el IVA no cambia. Qué decía y qué se facturó queda en `fe_comprobantes.cambios` (lo ve el dueño, en el detalle; `editada` en las listas).
+  **Tickets no facturables** (`fe_descartes`: `fe_descartar`, `fe_recuperar`, dueño). Pruebas: `tests/99_fe_tickets_editar.sql`.
 - Una migración que todavía está solo en `factura-electronica` se renombra, si hace falta, con una fecha posterior a las de `main` antes de pasarla (`base-pruebas.yml` usa `--include-all`).
