@@ -19,11 +19,13 @@ const leer = (clave, nada) => { try { return JSON.parse(localStorage.getItem(cla
 const escribir = (clave, v) => { try { localStorage.setItem(clave, JSON.stringify(v)); return true; } catch { return false; } };
 
 // ---------- Al entrar ----------
-async function cargarEstado(ctx) {
+export async function cargarEstado(ctx) {
   if (ctxActual?.negocio.id !== ctx.negocio.id) { estado = leer(claveEstado(ctx), null); avisados = new Set(); }
   ctxActual = ctx;
   try { estado = await llamar('fe_estado'); escribir(claveEstado(ctx), estado); } catch { /* sin conexión: lo último que se supo */ }
 }
+// Por el importe hay que identificar al cliente
+export const pasaTope = total => total >= +estado?.tope;
 const activa = ctx => tieneModulo(ctx) && !!estado?.activa;
 
 // Vender la llama al entrar. No espera nada: sin el módulo no hace nada.
@@ -43,7 +45,7 @@ function cuitValido(c) {
 // La letra que va a salir: un responsable inscripto hace A a los que discriminan IVA (con CUIT) y B a los demás; el resto, C. La decide la base.
 const letraDe = d => !estado.ri ? estado.letra : +d.doc_tipo === 80 && [1, 6, 13, 16].includes(+d.condicion_iva) ? 'A' : 'B';
 // Los datos del receptor: consumidor final, o DNI / CUIT. datos: lo que se muestra de entrada; obligatorio: hay que identificarlo.
-function receptor(caja, { datos = null, obligatorio = false }) {
+export function receptor(caja, { datos = null, obligatorio = false }) {
   let abierto = obligatorio || !!datos, tocado = false;
   let d = { doc_tipo: 96, doc_nro: '', condicion_iva: 5, nombre: '', domicilio: '', ...datos };
   const leerForm = () => {
@@ -149,7 +151,7 @@ function pedirAnotada(ctx, x) {
       let c;
       try { c = await llamar('fe_pedir', { p_clave: x.clave, p: x.pedido }); } catch (e) {
         // datos que no sirven o venta anulada: no se arregla solo. Lo demás (internet, sesión, apagada) se reintenta.
-        if (e.codigo === '22023' || /anulada|No queda nada|identificar al cliente/.test(e.message)) quitar(ctx, x.clave);
+        if (e.codigo === '22023' || /anulada|No queda nada|identificar al cliente|varios tickets|no facturable/.test(e.message)) quitar(ctx, x.clave);
         throw e;
       }
       if (c.estado === 'sin_venta') return null;
@@ -159,11 +161,11 @@ function pedirAnotada(ctx, x) {
   }
   return pedidosEnCurso.get(x.clave);
 }
-async function emitir(c) {
+export async function emitir(c) {
   if (c.estado !== 'pendiente' && c.estado !== 'enviando') return c;
   return await funcion('arca', { accion: 'emitir', id: c.id });
 }
-const titulo = c => `${esNota(c) ? 'Nota de crédito' : 'Factura'} ${c.letra} ${numeroFactura(c)}`;
+export const titulo = c => `${esNota(c) ? 'Nota de crédito' : 'Factura'} ${c.letra} ${numeroFactura(c)}`;
 const cual = c => esNota(c) ? 'la nota de crédito' : 'la factura';
 
 // Cómo va la factura de lo que se acaba de cobrar: un cartel abajo, por encima del ✓ de la venta. El aviso común no alcanza: sale
@@ -221,7 +223,7 @@ function trabajar() {
     const lista = await llamar('fe_pendientes');
     for (const c of lista) {
       if (c.estado !== 'rechazado') { await emitir(c); continue; }
-      if (!avisados.has(c.id)) { avisados.add(c.id); aviso(`ARCA rechazó ${cual(c)} de la venta #${c.venta_numero}: ${c.error}. Está en la venta, en Caja.`); }
+      if (!avisados.has(c.id)) { avisados.add(c.id); aviso(c.armada ? `ARCA rechazó ${cual(c)} de los tickets ${tickets(c)}: ${c.error}. Está en Comprobantes.` : `ARCA rechazó ${cual(c)} de la venta #${c.venta_numero}: ${c.error}. Está en la venta, en Caja.`); }
     }
   })().catch(() => {}).finally(() => { trabajando = null; });
   return trabajando;
@@ -249,10 +251,12 @@ export function revisarNotas(ctx) {
 }
 
 // ---------- En las listas ----------
+// Los tickets de una factura de varios: "#120, #123 y 4 más"
+export const tickets = c => c.tickets.slice(0, 3).map(t => `#${t.numero}`).join(', ') + (c.tickets.length > 3 ? ` y ${c.tickets.length - 3} más` : '');
 // "Factura B 00001-00000004", o cómo está. Devuelve HTML.
 export function etiqueta(c) {
   const que = `${esNota(c) ? 'Nota de crédito' : 'Factura'} ${esc(c.letra)}`;
-  if (c.estado === 'autorizado') return `<b>${que} ${numeroFactura(c)}</b>`;
+  if (c.estado === 'autorizado') return `<b>${que} ${numeroFactura(c)}</b>${c.editada ? ' <span class="etiqueta info" title="No es igual a los tickets">editada</span>' : ''}`;
   return c.estado === 'rechazado' ? `<span class="etiqueta alerta">${que} rechazada</span>` : `<span class="etiqueta pendiente">${que} pendiente</span>`;
 }
 // Un comprobante pendiente, o una nota rechazada (la factura rechazada se corrige desde la venta)
@@ -275,7 +279,7 @@ export function enLista(vista, ctx, ventas) {
 }
 
 // Hoy (dueño): un aviso, solo si hay algo para mirar. Al tocar "ver", Comprobantes abre con ese estado.
-export const abrirCon = { estado: '' };
+export const abrirCon = { estado: '', cambiadas: false };
 export function enInicio(ctx, el) {
   if (!el || !tieneModulo(ctx) || ctx.yo.rol !== 'admin') return;
   llamar('fe_resumen').then(r => {
@@ -283,9 +287,10 @@ export function enInicio(ctx, el) {
     const dias = r.certificado_vence ? Math.floor((Date.parse(r.certificado_vence) - Date.now()) / 86400000) : null, lineas = [];
     if (r.rechazados) lineas.push(`❌ ${r.rechazados} comprobante${r.rechazados === 1 ? '' : 's'} rechazado${r.rechazados === 1 ? '' : 's'} por ARCA · <button type="button" class="link" data-fe-ver="rechazado">ver</button>`);
     if (r.pendientes) lineas.push(`⏳ ${r.pendientes} comprobante${r.pendientes === 1 ? '' : 's'} sin emitir · <button type="button" class="link" data-fe-ver="pendiente">ver</button>`);
+    if (r.por_acreditar) lineas.push(`↩️ ${r.por_acreditar} factura${r.por_acreditar === 1 ? '' : 's'} de varios tickets con alguno devuelto o anulado después: revisá si hace falta la nota de crédito · <button type="button" class="link" data-fe-ver="cambiadas">ver</button>`);
     if (r.activa && dias != null && dias < 30) lineas.push(dias < 0 ? '⚠️ El certificado de ARCA está vencido: no se puede facturar. Renovalo en Ajustes → Factura electrónica.' : `⚠️ El certificado de ARCA vence en ${dias} día${dias === 1 ? '' : 's'}: renovalo en Ajustes → Factura electrónica.`);
     el.innerHTML = lineas.length ? `<div class="p-aviso">${lineas.map(l => `<div>${l}</div>`).join('')}</div>` : '';
-    $$('[data-fe-ver]', el).forEach(b => b.onclick = () => { abrirCon.estado = b.dataset.feVer; ctx.ir('#/comprobantes'); });
+    $$('[data-fe-ver]', el).forEach(b => b.onclick = () => { if (b.dataset.feVer === 'cambiadas') abrirCon.cambiadas = true; else abrirCon.estado = b.dataset.feVer; ctx.ir('#/comprobantes'); });
   }).catch(() => {});
 }
 
@@ -294,20 +299,21 @@ export function enVenta(v, ctx, el) {
   if (!el || !tieneModulo(ctx)) return;
   const admin = () => ctx.yo.rol === 'admin';
   // la misma cuenta que la base (fe_falta_acreditar)
-  const sinAcreditar = c => +c.importe - (c.notas || []).reduce((s, n) => s + +n.importe, 0) - (v.anulada ? 0 : Math.max(+v.total - +v.devuelto, 0));
+  const sinAcreditar = c => c.armada ? 0 : +c.importe - (c.notas || []).reduce((s, n) => s + +n.importe, 0) - (v.anulada ? 0 : Math.max(+v.total - +v.devuelto, 0));
   async function pintar(c) {
     const puede = activa(ctx) && !v.anulada && +v.total - +v.devuelto > 0.004;
     if (!c) {
       el.innerHTML = puede ? `<p>Sin factura · <button type="button" class="btn chico" id="fe-hacer">Facturar</button></p>` : '';
     } else if (c.estado === 'autorizado') {
       el.innerHTML = `<p><b>${esc(titulo(c))}</b> por ${plata(c.importe)} · CAE ${esc(c.cae)} <button type="button" class="btn chico" id="fe-imprimir">Imprimir factura</button></p>
+        ${c.armada ? `<p class="muted chico">Es una factura de varios tickets (${esc(tickets(c))}). Su nota de crédito no sale sola: la hace el dueño desde Comprobantes.</p>${c.cambiado ? '<p class="aviso-chico">Este ticket cambió después de facturado y falta revisar la nota de crédito.</p>' : ''}` : ''}
         ${c.observaciones && admin() ? `<p class="muted chico">ARCA: ${esc(c.observaciones)}</p>` : ''}
         ${(c.notas || []).map((n, k) => `<p>${n.estado === 'autorizado' ? `<b>${esc(titulo(n))}</b> por ${plata(n.importe)} · CAE ${esc(n.cae)} <button type="button" class="btn chico" data-fe-nota="${k}" data-fe-hacer="imprimir">Imprimir</button>`
           : n.estado === 'rechazado' ? `<span class="mal">ARCA rechazó la nota de crédito por ${plata(n.importe)}: ${esc(n.error)}</span> <button type="button" class="btn chico" data-fe-nota="${k}" data-fe-hacer="reintentar">Reintentar</button>`
           : `Nota de crédito por ${plata(n.importe)} pendiente${n.error ? ` <span class="muted chico">(${esc(n.error)})</span>` : ''} · <button type="button" class="btn chico" data-fe-nota="${k}" data-fe-hacer="reintentar">Reintentar</button>`}</p>`).join('')}
         ${sinAcreditar(c) > 0.004 ? `<p class="aviso-chico">Falta la nota de crédito por ${plata(sinAcreditar(c))}${activa(ctx) ? ' · <button type="button" class="btn chico" id="fe-acreditar">Emitirla</button>' : ': la factura electrónica está apagada'}</p>` : ''}`;
     } else if (c.estado === 'rechazado') {
-      el.innerHTML = `<p class="mal">ARCA rechazó la factura: ${esc(c.error)} ${puede ? '<button type="button" class="btn chico" id="fe-hacer">Corregir y volver a pedir</button>' : ''}</p>`;
+      el.innerHTML = `<p class="mal">ARCA rechazó la factura: ${esc(c.error)} ${c.armada ? 'Es de varios tickets: corregila en Comprobantes.' : puede ? '<button type="button" class="btn chico" id="fe-hacer">Corregir y volver a pedir</button>' : ''}</p>`;
     } else {
       el.innerHTML = `<p>Factura pendiente${c.error ? ` <span class="muted chico">(${esc(c.error)})</span>` : ''} · <button type="button" class="btn chico" id="fe-reintentar">Reintentar</button></p>`;
     }

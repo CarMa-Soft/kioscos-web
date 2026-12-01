@@ -760,7 +760,7 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
   (`gh pr create --base factura-electronica`). Ya se pasó a `main` **apagada**: ningún negocio tiene el módulo y solo habla con ARCA de
   homologación, así que **no hay que prendérselo a un negocio real** hasta la etapa de producción. Lo nuevo se prueba en la rama larga y pasa a
   `main` con un PR desde otra rama (la rama del PR se borra al unir).
-- **Migraciones:** las de la factura llegan hasta `20270210150000`: toda migración nueva, de cualquiera, lleva una fecha posterior a la última de `main`
+- **Migraciones:** las de la factura llegan hasta `20270213150000`: toda migración nueva, de cualquiera, lleva una fecha posterior a la última de `main`
   (si no, `base.yml` corta).
 - **Base de pruebas aparte:** proyecto "Kioscos pruebas FE" (organización "CarMa-Soft pruebas", ref `poysfeiygmujelhbckcj`).
   Secreto `SUPABASE_DB_URL_PRUEBAS` y variable `SUPABASE_REF_PRUEBAS` en GitHub Actions.
@@ -843,4 +843,16 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
   `_shared/arca/registro.ts` envuelve el pedido HTTP (`conRegistro`) y anota cada llamada con `fe_srv_registrar`, sin esperar y sin frenar nada si falla.
   Guarda lo enviado (sin `Auth`) y lo recibido; del ingreso, solo el resultado. El token, la firma, el certificado y la clave no entran: los saca
   la función y la tabla los rechaza con un `check`. Una llamada nueva a ARCA tiene que usar ese `pedir`. Pruebas: `tests/97_fe_registro.sql`, `registro_test.ts`.
+- **Tickets pendientes de facturar** (`pendientes.js`, Comprobantes → Pendientes de facturar; `fe_tickets`): las ventas sin factura desde que el negocio
+  la activó (`fe_config.pendientes_desde`). Se elige una (se factura como siempre, `fe_pedir_venta`) o varias: factura **armada** (`fe_comprobantes.armada`,
+  `fe_comprobante_ventas` con cómo era cada ticket; `venta_id` es la primera), con `fe_para_armar` y `fe_armar`. Cada ticket, en una sola factura
+  (`fe_factura_de`). Los renglones llevan lo cobrado de verdad y el IVA del día de la venta (`fe_ticket`); al imprimir se juntan los iguales (`juntar`). Si un
+  ticket cambia antes de emitir, se cancela y vuelven a pendientes; rechazada se corrige (`reemplaza`) o se suelta (`fe_soltar`). El ticket manda en todo lo demás: nada de esto toca ventas, caja, stock ni cuentas. Pruebas: `tests/99_fe_tickets.sql`.
+  **Cambiar renglones** (solo el dueño, lo controla la base): `fe_armar` recibe `cambios` { id del renglón: { nombre, cantidad, precio, sacar } }; lo sacado se da
+  por no facturable y el IVA no cambia. Qué decía y qué se facturó queda en `fe_comprobantes.cambios` (lo ve el dueño, en el detalle; `editada` en las listas).
+  **Tickets no facturables** (`fe_descartes`: `fe_descartar`, `fe_recuperar`, dueño). Pruebas: `tests/99_fe_tickets_editar.sql`.
+  **Sus notas de crédito** las arma el dueño (`notas_armadas.js`, en el detalle del comprobante: `fe_para_acreditar`, `fe_acreditar_armada`): renglones, cantidades e
+  importes hasta lo que queda de cada uno, con el IVA de la factura. Si un ticket cambia después de facturado (`fe_cambiados`) se avisa en Hoy y en la venta hasta que
+  se hace la nota o `fe_sin_nota`; una que no salió se cancela (`fe_cancelar_nota`). Acreditada por el total, `fe_liberar` devuelve los tickets a pendientes
+  (`liberada`: deja de ser la factura de esas ventas). **Reporte** (`fe_reporte`, dueño): lo vendido por estado y los comprobantes emitidos. Pruebas: `tests/99_fe_tickets_notas.sql`.
 - Una migración que todavía está solo en `factura-electronica` se renombra, si hace falta, con una fecha posterior a las de `main` antes de pasarla (`base-pruebas.yml` usa `--include-all`).
