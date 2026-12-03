@@ -40,9 +40,10 @@ select set_config('prueba.m4', public.registrar_venta(gen_random_uuid(), format(
 select public.devolver_venta((current_setting('prueba.m1')::jsonb ->> 'id')::bigint,
   format('[{"id": %s, "cantidad": 1}]', current_setting('prueba.m1')::jsonb -> 'items' -> 0 ->> 'id')::jsonb, 'Efectivo');
 reset role;
--- como dueño de la base: la venta de pilas fue hace 40 días, y todos menos "Nuevo M" se crearon hace 60
+-- como dueño de la base: la venta de pilas fue hace 40 días, y todos menos "Nuevo M" se crearon hace 90
+-- (con 60 días también tienen que entrar: se pide "cargados hace más de 60")
 update public.ventas set fecha = now() - interval '40 days' where id = (current_setting('prueba.m4')::jsonb ->> 'id')::bigint;
-update public.productos set creado = now() - interval '60 days'
+update public.productos set creado = now() - interval '90 days'
   where negocio_id = current_setting('prueba.neg_m')::uuid and id <> current_setting('prueba.m_nuevo')::bigint;
 -- el proveedor habitual de la yerba (como lo deja una compra)
 update public.productos set proveedor_id = current_setting('prueba.m_prov')::bigint where id = current_setting('prueba.m_yerba')::bigint;
