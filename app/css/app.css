@@ -461,6 +461,17 @@ details.pagadas summary h3 { display: inline-block; }
 .r-cambio { font-weight: 600; }
 .r-cambio.sube { color: #067647; }
 .r-cambio.baja { color: #b42318; }
+/* Reportes: las solapas Plata / Mercadería; en Mercadería, el filtro de más vendidos y "Sin movimiento" con los días al lado del título */
+.r-solapas { margin-bottom: .8rem; }
+.r-solapas .chip { font-size: 1rem; padding: .45rem 1.1rem; font-weight: 600; }
+.r-filtros-mv { margin-bottom: .6rem; }
+.r-filtros-mv select.input { width: auto; flex: 0 1 13rem; min-width: 9rem; height: auto; }
+.r-tilde { display: inline-flex; align-items: center; gap: .35rem; font-size: .9rem; cursor: pointer; white-space: nowrap; }
+.r-bajo-min { color: #b42318; font-weight: 600; }
+.r-titulo-fila { display: flex; flex-wrap: wrap; align-items: center; column-gap: 1.2rem; margin: 1.5rem 0 .5rem; }
+.r-titulo-fila .c-titulo { margin: 0; }
+.r-sin-dias { align-items: center; gap: .6rem; margin: 0; }
+.r-quietos-total { margin: 0 0 .5rem; }
 @media (prefers-reduced-motion: reduce) { .graf-col span { transition: none; } }
 
 /* Vencimientos (proveedores.js): el filtro en una línea, una tabla por proveedor */
