@@ -1,7 +1,9 @@
-// Reportes (solo dueño): ventas, ganancia, devoluciones, desgloses, promociones, descuentos y recargos, mercadería y fiado.
-// Todos los números los calcula la base (reporte): el empleado no puede pedirlos.
+// Reportes (solo dueño), en dos solapas con el mismo período:
+// - Plata: ventas, ganancia, devoluciones, desgloses, promociones, descuentos y recargos, mercadería valorizada y fiado (reporte, reporte_promos).
+// - Mercadería: unidades y kilos, más vendidos con los días de stock y productos sin movimiento (reporte_mercaderia).
+// Todos los números los calcula la base: el empleado no puede pedirlos.
 import { llamar } from './base.js';
-import { $, $$, esc, plata, cant, fecha, correr } from './ui.js';
+import { $, $$, esc, plata, cant, fecha, correr, tarjeta as tarjetaClic } from './ui.js';
 import { columnas, activarGraficos } from './graficos.js';
 
 const dia = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -49,14 +51,46 @@ const ICO = {
   plata: svg('<rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/>'),
   fiado: svg('<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/>'),
   caja: svg('<rect x="3" y="7" width="18" height="12" rx="2"/><path d="M3 11h18M8 7V5h8v2"/>'),
+  lupa: svg('<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>'),
 };
 // Una tarjeta: color, ícono, título, valor y aclaración (opcional)
 const tarjeta = (color, ico, etq, valor, sub = '') => `<div class="c-tarjeta ${color}"><span class="c-ico">${ico}</span><div><div class="etq">${etq}</div><div class="valor">${valor}</div>${sub ? `<div class="c-sub">${sub}</div>` : ''}</div></div>`;
 const titulo = (ico, texto) => `<div class="c-titulo">${ico}<h3>${texto}</h3></div>`;
 let rango = { tipo: 'hoy', desde: dia(new Date()), hasta: dia(new Date()) };
+// Dos solapas con el mismo período: Plata (pesos) y Mercadería (unidades y kilos). Cada PC recuerda la última.
+const SOLAPAS = { plata: '💲 Plata', mercaderia: '📦 Mercadería' };
+let solapa = localStorage.getItem('reportes-solapa') === 'mercaderia' ? 'mercaderia' : 'plata';
+let sinDias = 30;          // "Sin movimiento": días sin ventas
+let verTodos = false;      // "Más vendidos": las primeras 50 o todas
 
 export async function pantallaReportes(vista) {
   if (rango.tipo !== 'otro') { const [a, b] = RANGOS[rango.tipo](); rango.desde = dia(a); rango.hasta = dia(b); }
+  const dias = Math.round((new Date(rango.hasta) - new Date(rango.desde)) / 864e5) + 1;
+  const cuerpo = solapa === 'mercaderia' ? await solapaMercaderia(vista, dias) : await solapaPlata(vista, dias);
+  vista.innerHTML = `<div class="cabecera"><h2>Reportes</h2></div>
+    <div class="chips r-solapas" role="tablist">${Object.entries(SOLAPAS).map(([k, n]) =>
+      `<button class="chip ${solapa === k ? 'elegido' : ''}" role="tab" aria-selected="${solapa === k}" data-solapa="${k}">${n}</button>`).join('')}</div>
+    <div class="c-filtros">
+      <div class="chips" id="rangos">${Object.entries(NOMBRES).map(([k, n]) => `<button class="chip ${rango.tipo === k ? 'elegido' : ''}" data-r="${k}">${n}</button>`).join('')}</div>
+      ${rango.tipo === 'otro' ? `<div class="fila r-fechas"><label>Desde <input class="input" type="date" id="desde" value="${rango.desde}"></label>
+        <label>Hasta <input class="input" type="date" id="hasta" value="${rango.hasta}"></label></div>` : ''}
+    </div>
+    ${cuerpo.html}`;
+  // el ancho de las barras se pone desde acá (la política de seguridad no deja estilos escritos en el HTML)
+  $$('[data-ancho]', vista).forEach(b => { b.style.width = b.dataset.ancho + '%'; });
+  cuerpo.activar?.();
+  $$('[data-solapa]', vista).forEach(b => b.onclick = () => {
+    solapa = b.dataset.solapa; localStorage.setItem('reportes-solapa', solapa); correr(() => pantallaReportes(vista));
+  });
+  $$('[data-r]', vista).forEach(b => b.onclick = () => { rango.tipo = b.dataset.r; correr(() => pantallaReportes(vista)); });
+  if ($('#desde', vista)) {
+    const cambiar = () => { rango.desde = $('#desde', vista).value; rango.hasta = $('#hasta', vista).value; if (rango.desde && rango.hasta) correr(() => pantallaReportes(vista)); };
+    $('#desde', vista).onchange = cambiar; $('#hasta', vista).onchange = cambiar;
+  }
+}
+
+// ---- Solapa Plata: lo de siempre (reporte y reporte_promos)
+async function solapaPlata(vista, dias) {
   const [pd, ph, contra] = anterior(rango.tipo, rango.desde, rango.hasta);
   const [r, a, promos] = await Promise.all([llamar('reporte', { p_desde: rango.desde, p_hasta: rango.hasta }),
     llamar('reporte', { p_desde: pd, p_hasta: ph }).catch(() => null),   // si falla la comparación, se muestra igual sin ella
@@ -64,14 +98,8 @@ export async function pantallaReportes(vista) {
   const gananciaAnt = a ? +a.total - +a.costo : 0;
   const total = +r.total, costo = +r.costo, ganancia = total - costo;
   const margen = total > 0 ? ganancia / total * 100 : 0;
-  const dias = (new Date(rango.hasta) - new Date(rango.desde)) / 864e5 + 1;
   const nDev = +r.devoluciones.cantidad;
-  vista.innerHTML = `<div class="cabecera"><h2>Reportes</h2></div>
-    <div class="c-filtros">
-      <div class="chips" id="rangos">${Object.entries(NOMBRES).map(([k, n]) => `<button class="chip ${rango.tipo === k ? 'elegido' : ''}" data-r="${k}">${n}</button>`).join('')}</div>
-      ${rango.tipo === 'otro' ? `<div class="fila r-fechas"><label>Desde <input class="input" type="date" id="desde" value="${rango.desde}"></label>
-        <label>Hasta <input class="input" type="date" id="hasta" value="${rango.hasta}"></label></div>` : ''}
-    </div>
+  const html = `
     <div class="c-tarjetas r-tarjetas">
       ${tarjeta('verde', ICO.ventas, 'Ventas', plata(total), `${r.tickets} venta${r.tickets === 1 ? '' : 's'}${dias > 1 ? ` · ${plata(total / dias)} por día` : ''}${a ? '<br>' + comparar(total, +a.total, contra) : ''}`)}
       ${tarjeta('violeta', ICO.recibo, 'Ticket promedio', plata(r.tickets ? +r.vendido / r.tickets : 0), a ? comparar(r.tickets ? +r.vendido / r.tickets : 0, a.tickets ? +a.vendido / a.tickets : 0, contra) : '')}
@@ -88,7 +116,9 @@ export async function pantallaReportes(vista) {
       <div>${titulo(ICO.persona, 'Por vendedor')}${tabla(['Vendedor', 'Total'], r.por_usuario.map(x => [esc(x.nombre), plata(x.total)]))}</div>
     </div>
     ${titulo(ICO.etiqueta, 'Por categoría')}${tabla(['Categoría', 'Vendido', 'Costo', 'Ganancia'], r.por_categoria.map(x => [esc(x.categoria), plata(x.importe), plata(x.costo), plata(x.importe - x.costo)]))}
-    ${titulo(ICO.paquete, 'Productos más vendidos')}${tabla(['Producto', 'Cantidad', 'Vendido', 'Ganancia'], r.productos.slice(0, 50).map(x => [esc(x.nombre), cant(x.cantidad) + (x.por_peso ? ' kg' : ''), plata(x.importe), plata(x.importe - x.costo)]))}
+    ${titulo(ICO.paquete, 'Productos que más plata dejaron')}<p class="muted chico r-ayuda">Las cantidades están en la solapa Mercadería.</p>
+    ${tabla(['Producto', 'Vendido', 'Ganancia', 'Margen'], r.productos.slice(0, 50).map(x => [esc(x.nombre), plata(x.importe), plata(x.importe - x.costo),
+      +x.importe > 0 ? `${((x.importe - x.costo) / x.importe * 100).toFixed(1)}%` : '—']))}
     ${titulo(ICO.porciento, 'Descuentos y recargos')}
     <div class="c-tarjetas r-tarjetas">
       ${promos ? tarjeta(+promos.total ? 'violeta' : 'gris', ICO.regalo, 'Promociones', plata(promos.total), +promos.ventas ? `en ${promos.ventas} venta${promos.ventas === 1 ? '' : 's'}` : 'ninguna en el período') : ''}
@@ -106,16 +136,182 @@ export async function pantallaReportes(vista) {
       ${tarjeta('verde', ICO.paquete, 'Mercadería a precio de venta', plata(r.mercaderia.venta))}
       ${tarjeta(+r.fiado_pendiente > 0.004 ? 'rojo' : 'gris', ICO.fiado, 'Fiado pendiente', plata(r.fiado_pendiente))}
     </div>`;
-  // el ancho de las barras se pone desde acá (la política de seguridad no deja estilos escritos en el HTML)
-  $$('[data-ancho]', vista).forEach(b => { b.style.width = b.dataset.ancho + '%'; });
   // el gráfico por día: tocar un día lo abre solo (como 'Elegir fechas' con ese día); el por hora solo muestra el detalle
-  if ($('#r-por-dia', vista)) activarGraficos($('#r-por-dia', vista), k => { const d = diasDe(r)[k]; rango = { tipo: 'otro', desde: d.dia, hasta: d.dia }; correr(() => pantallaReportes(vista)); });
-  if ($('#r-por-hora', vista)) activarGraficos($('#r-por-hora', vista));
-  $$('[data-r]', vista).forEach(b => b.onclick = () => { rango.tipo = b.dataset.r; correr(() => pantallaReportes(vista)); });
-  if ($('#desde', vista)) {
-    const cambiar = () => { rango.desde = $('#desde', vista).value; rango.hasta = $('#hasta', vista).value; if (rango.desde && rango.hasta) correr(() => pantallaReportes(vista)); };
-    $('#desde', vista).onchange = cambiar; $('#hasta', vista).onchange = cambiar;
+  const activar = () => {
+    if ($('#r-por-dia', vista)) activarGraficos($('#r-por-dia', vista), k => { const d = diasDe(r)[k]; rango = { tipo: 'otro', desde: d.dia, hasta: d.dia }; correr(() => pantallaReportes(vista)); });
+    if ($('#r-por-hora', vista)) activarGraficos($('#r-por-hora', vista));
+  };
+  return { html, activar };
+}
+
+// ---- Solapa Mercadería: unidades y kilos (reporte_mercaderia). Sin comparación con el período anterior.
+const conUnidad = (n, porPeso) => cant(n) + (porPeso ? ' kg' : '');
+const unoDecimal = n => (+n).toLocaleString('es-AR', { maximumFractionDigits: 1 });
+// Más vendidos: se ordena con un clic en el título de la columna (otro clic invierte) y se puede ver solo lo que se acaba pronto
+let ordenMV = { col: 'cantidad', asc: false };
+let seAcaban = false;      // solo los que se acaban en 7 días o menos
+// Filtros de Más vendidos ('' = todos, 'sin' = sin categoría / proveedor / marca). Siguen puestos al cambiar el período.
+// bajoMin: solo los que tienen mínimo y están en él o debajo (los que Pedidos propone por el mínimo); bajas: mostrar los dados de baja
+const SIN_FILTROS = { texto: '', categoria: '', proveedor: '', marca: '', bajoMin: false, bajas: false };
+const fMV = { ...SIN_FILTROS };
+const bajoMinimo = x => +x.stock_min > 0 && +x.stock <= +x.stock_min;
+const sinAcentos = s => String(s ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+const claveMarca = x => sinAcentos(x.marca).replace(/\s+/g, ' ').trim();   // "COCA COLA" = "Coca Cola"
+// Las opciones de cada filtro salen de los productos de la lista (solo lo que se vendió en el período)
+function opciones(lista, clave, nombre) {
+  const de = new Map();
+  lista.forEach(x => { const k = clave(x); if (k !== '' && k != null && !de.has(String(k))) de.set(String(k), nombre(x)); });
+  return [...de].sort((a, b) => a[1].localeCompare(b[1], 'es'));
+}
+function selectFiltro(id, todos, sinTexto, ops, hayVacios) {
+  return `<select class="input p-select" data-f="${id}" aria-label="${todos}"><option value="">${todos}</option>
+    ${ops.map(([k, n]) => `<option value="${esc(k)}" ${fMV[id] === k ? 'selected' : ''}>${esc(n)}</option>`).join('')}
+    ${hayVacios ? `<option value="sin" ${fMV[id] === 'sin' ? 'selected' : ''}>${sinTexto}</option>` : ''}</select>`;
+}
+const FILTRO_MV = {
+  categoria: x => x.categoria_id == null ? 'sin' : String(x.categoria_id),
+  proveedor: x => x.proveedor_id == null ? 'sin' : String(x.proveedor_id),
+  marca: x => claveMarca(x) || 'sin',
+};
+function pasaFiltros(x) {
+  const palabras = sinAcentos(fMV.texto).split(/\s+/).filter(Boolean);
+  return (fMV.bajas || x.activo) && (!fMV.bajoMin || bajoMinimo(x))
+    && palabras.every(w => sinAcentos(`${x.nombre} ${x.marca || ''} ${x.codigo || ''}`).includes(w))
+    && Object.entries(FILTRO_MV).every(([k, f]) => !fMV[k] || f(x) === fMV[k]);
+}
+const hayFiltros = () => !!(fMV.texto.trim() || fMV.categoria || fMV.proveedor || fMV.marca || fMV.bajoMin || fMV.bajas);
+const PRONTO = 7;
+const diasDeStock = x => +x.stock <= 0 ? 0 : +x.dias_stock;   // sin stock = 0 (lo primero que hay que reponer)
+const COLS_MV = [['nombre', 'Producto', ''], ['cantidad', 'Vendido', 'num'], ['por_dia', 'Por día', 'num'], ['stock', 'Stock', 'num'], ['dias', 'Días de stock', 'num']];
+const VALOR_MV = { nombre: x => x.nombre.toLowerCase(), cantidad: x => +x.cantidad, por_dia: x => +x.por_dia, stock: x => +x.stock, dias: diasDeStock };
+// Cuánto dura el stock al ritmo de venta del período, en días enteros (hacia abajo): rojo hasta 3, amarillo hasta 7
+// (el texto, el color y el chip "Se acaban en 7 días" usan los mismos días enteros)
+const diasEnteros = x => Math.floor(diasDeStock(x));
+function diasStock(x) {
+  const n = diasEnteros(x);
+  if (+x.stock <= 0) return '<span class="etiqueta alerta">sin stock</span>';
+  if (n > 365) return '<span class="muted">más de un año</span>';
+  const texto = n < 1 ? 'menos de 1 día' : n === 1 ? '1 día' : `${n} días`;
+  return n <= 3 ? `<span class="etiqueta alerta">${texto}</span>` : n <= PRONTO ? `<span class="etiqueta pendiente">${texto}</span>` : texto;
+}
+async function solapaMercaderia(vista, dias) {
+  const m = await llamar('reporte_mercaderia', { p_desde: rango.desde, p_hasta: rango.hasta, p_sin_dias: sinDias });
+  const tickets = +m.tickets, mv = m.mas_vendidos;
+  const cats = opciones(mv, x => x.categoria_id, x => x.categoria), provs = opciones(mv, x => x.proveedor_id, x => x.proveedor);
+  const marcas = opciones(mv, claveMarca, x => x.marca.trim());
+  // un filtro elegido que en este período ya no está (otro período, otros productos) se suelta
+  [['categoria', cats], ['proveedor', provs], ['marca', marcas]].forEach(([k, ops]) => {
+    if (fMV[k] && fMV[k] !== 'sin' && !ops.some(([v]) => v === fMV[k])) fMV[k] = '';
+  });
+  if (!mv.some(x => +x.stock_min > 0)) fMV.bajoMin = false;   // sin la tilde a la vista, no puede quedar puesta
+  const html = `
+    <div class="c-tarjetas r-tarjetas">
+      ${tarjeta(+m.unidades || +m.kilos ? 'verde' : 'gris', ICO.paquete, 'Unidades vendidas', cant(m.unidades),
+        [+m.kilos ? `y ${cant(m.kilos)} kg por peso` : '', dias > 1 ? `${unoDecimal(m.unidades / dias)} por día` : ''].filter(Boolean).join(' · '))}
+      ${tarjeta(+m.productos_distintos ? 'azul' : 'gris', ICO.etiqueta, 'Productos distintos', cant(m.productos_distintos), 'se vendió al menos uno de cada uno')}
+      ${tarjeta(tickets ? 'violeta' : 'gris', ICO.recibo, 'Artículos por venta', tickets ? unoDecimal(m.articulos / tickets) : '—',
+        `en ${tickets} venta${tickets === 1 ? '' : 's'} · lo pesado cuenta como 1`)}
+      <div id="r-t-quietos"></div>
+    </div>
+    ${titulo(ICO.ganancia, 'Más vendidos')}
+    <p class="muted chico r-ayuda">Restadas las devoluciones. <b>Días de stock</b>: cuánto dura lo que hay al ritmo de venta del período.
+      ${dias < 7 ? 'Con pocos días el ritmo es aproximado: mirá 7 días o el mes.' : ''} Tocá el título de una columna para ordenar.</p>
+    ${mv.length ? `<div class="c-filtros r-filtros-mv">
+      <label class="c-buscar">${ICO.lupa}<input id="r-f-texto" placeholder="Buscar producto, marca o código…" value="${esc(fMV.texto)}" autocomplete="off"></label>
+      ${selectFiltro('categoria', 'Todas las categorías', 'Sin categoría', cats, mv.some(x => x.categoria_id == null))}
+      ${selectFiltro('proveedor', 'Todos los proveedores', 'Sin proveedor', provs, mv.some(x => x.proveedor_id == null))}
+      ${marcas.length ? selectFiltro('marca', 'Todas las marcas', 'Sin marca', marcas, mv.some(x => !claveMarca(x))) : ''}
+      <div class="chips"><button class="chip ${seAcaban ? '' : 'elegido'}" data-acaban="0">Todos <span class="c-cuenta" id="r-n-todos"></span></button>
+        <button class="chip ${seAcaban ? 'elegido' : ''}" data-acaban="1">Se acaban en ${PRONTO} días <span class="c-cuenta" id="r-n-pronto"></span></button></div>
+      ${mv.some(x => +x.stock_min > 0) ? `<label class="r-tilde" title="Stock igual o menor al mínimo cargado en el producto">
+        <input type="checkbox" data-t="bajoMin" ${fMV.bajoMin ? 'checked' : ''}> Bajo el mínimo</label>` : ''}
+      ${mv.some(x => !x.activo) ? `<label class="r-tilde"><input type="checkbox" data-t="bajas" ${fMV.bajas ? 'checked' : ''}> Mostrar dados de baja
+        <span class="c-cuenta">${mv.filter(x => !x.activo).length}</span></label>` : ''}
+      <button class="link" id="r-f-limpiar" hidden>Quitar filtros</button>
+    </div>` : ''}
+    <div id="r-mas-vendidos"></div>
+    <div class="r-titulo-fila" id="r-quietos">${titulo(ICO.reloj, 'Sin movimiento')}
+      <div class="fila r-sin-dias"><span class="muted chico">Con stock y sin ventas en los últimos</span>
+        <div class="chips">${[30, 60, 90].map(n => `<button class="chip ${sinDias === n ? 'elegido' : ''}" data-sin="${n}">${n} días</button>`).join('')}</div></div></div>
+    <p class="muted chico r-ayuda">No sigue el período de arriba: mira la última venta de cada producto hasta hoy. No entran los productos cargados hace menos
+      de <span id="r-sin-n">${sinDias}</span> días ni los "a revisar".</p>
+    <div id="r-quietos-lista"></div>`;
+
+  // Más vendidos: se vuelve a pintar solo la tabla (ordenar y filtrar no piden nada a la base)
+  function pintarVendidos() {
+    const v = VALOR_MV[ordenMV.col], dir = ordenMV.asc ? 1 : -1;
+    const filtrados = mv.filter(pasaFiltros), pronto = filtrados.filter(x => diasEnteros(x) <= PRONTO);
+    const ver = (seAcaban ? pronto : filtrados)
+      .sort((a, b) => { const p = v(a), q = v(b); return (p < q ? -1 : p > q ? 1 : 0) * dir || +b.cantidad - +a.cantidad; });
+    const lista = verTodos || seAcaban || hayFiltros() ? ver : ver.slice(0, 50);
+    if ($('#r-n-todos', vista)) { $('#r-n-todos', vista).textContent = filtrados.length; $('#r-n-pronto', vista).textContent = pronto.length; }
+    if ($('#r-f-limpiar', vista)) $('#r-f-limpiar', vista).hidden = !hayFiltros();
+    const caja = $('#r-mas-vendidos', vista);
+    caja.innerHTML = !ver.length ? `<p class="muted">${!mv.length ? 'Sin datos en este período.' : seAcaban && filtrados.length
+        ? `Ninguno se acaba en ${PRONTO} días a este ritmo.` : 'Ningún producto coincide con los filtros.'}</p>`
+      : `<div class="tabla-caja c-tabla"><table class="tabla"><thead><tr>${COLS_MV.map(([col, nombre, cl]) => `<th class="${cl}">
+          <button class="p-orden ${ordenMV.col === col ? 'activo' : ''}" data-orden="${col}">${nombre}
+          <span aria-hidden="true">${ordenMV.col === col ? (ordenMV.asc ? '▲' : '▼') : '↕'}</span></button></th>`).join('')}</tr></thead>
+        <tbody>${lista.map(x => `<tr><td>${esc(x.nombre)}${x.activo ? '' : ' <span class="muted chico">(dado de baja)</span>'}</td>
+          <td class="num">${conUnidad(x.cantidad, x.por_peso)}</td><td class="num">${unoDecimal(x.por_dia)}${x.por_peso ? ' kg' : ''}</td>
+          <td class="num">${conUnidad(x.stock, x.por_peso)}${+x.stock_min > 0
+            ? `<div class="chico ${bajoMinimo(x) ? 'r-bajo-min' : 'muted'}">mín. ${conUnidad(x.stock_min, x.por_peso)}</div>` : ''}</td>
+          <td class="num">${diasStock(x)}</td></tr>`).join('')}</tbody></table></div>
+        ${lista.length < ver.length ? `<p><button class="btn" id="r-ver-todos">Ver los ${ver.length}</button></p>` : ''}`;
+    $$('[data-orden]', caja).forEach(b => b.onclick = () => {
+      const col = b.dataset.orden;
+      // la primera vez: el nombre de la A a la Z, los días de stock de menos a más (lo que se acaba primero), lo demás de más a menos
+      ordenMV = ordenMV.col === col ? { col, asc: !ordenMV.asc } : { col, asc: col === 'nombre' || col === 'dias' };
+      pintarVendidos();
+    });
+    const todos = $('#r-ver-todos', caja);
+    if (todos) todos.onclick = () => { verTodos = true; pintarVendidos(); };
   }
+
+  // Sin movimiento: la tarjeta de arriba (lleva a la lista) y la lista; cambiar los días pide solo esto otra vez
+  function pintarQuietos(sm) {
+    $('#r-t-quietos', vista).outerHTML = tarjeta(+sm.cantidad ? 'naranja' : 'gris', ICO.reloj, 'Sin movimiento',
+      `${cant(sm.cantidad)} producto${+sm.cantidad === 1 ? '' : 's'}`, `${plata(sm.costo)} al costo · con stock y sin ventas en ${sinDias} días`)
+      .replace('<div class="c-tarjeta', '<div id="r-t-quietos" class="c-tarjeta');
+    tarjetaClic($('#r-t-quietos', vista), () => $('#r-quietos', vista).scrollIntoView({
+      behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }));
+    $('#r-sin-n', vista).textContent = sinDias;
+    $$('[data-sin]', vista).forEach(b => b.classList.toggle('elegido', +b.dataset.sin === sinDias));
+    $('#r-quietos-lista', vista).innerHTML = `<p class="r-quietos-total"><b>${cant(sm.cantidad)} producto${+sm.cantidad === 1 ? '' : 's'}</b>
+        · ${plata(sm.costo)} parados al costo</p>
+      ${tabla(['Producto', 'Stock', 'Al costo', 'Última venta'], sm.productos.map(x => [esc(x.nombre), conUnidad(x.stock, x.por_peso), plata(x.costo),
+        x.ultima_venta ? new Date(x.ultima_venta).toLocaleDateString('es-AR') : 'nunca']))}
+      ${+sm.cantidad > sm.productos.length ? `<p class="muted chico">Se muestran los ${sm.productos.length} con más plata inmovilizada.</p>` : ''}`;
+  }
+
+  const activar = () => {
+    pintarVendidos();
+    pintarQuietos(m.sin_movimiento);
+    $$('[data-acaban]', vista).forEach(b => b.onclick = () => {
+      seAcaban = b.dataset.acaban === '1';
+      $$('[data-acaban]', vista).forEach(c => c.classList.toggle('elegido', c === b));
+      if (seAcaban) ordenMV = { col: 'dias', asc: true };   // lo que se acaba primero, arriba
+      pintarVendidos();
+    });
+    // los filtros repintan solo la tabla (el buscador no pierde el foco)
+    const texto = $('#r-f-texto', vista);
+    if (texto) texto.oninput = () => { fMV.texto = texto.value; pintarVendidos(); };
+    $$('[data-f]', vista).forEach(s => s.onchange = () => { fMV[s.dataset.f] = s.value; pintarVendidos(); });
+    $$('[data-t]', vista).forEach(t => t.onchange = () => { fMV[t.dataset.t] = t.checked; pintarVendidos(); });
+    const limpiar = $('#r-f-limpiar', vista);
+    if (limpiar) limpiar.onclick = () => {
+      Object.assign(fMV, SIN_FILTROS);
+      texto.value = ''; $$('[data-f]', vista).forEach(s => { s.value = ''; }); $$('[data-t]', vista).forEach(t => { t.checked = false; });
+      pintarVendidos();
+    };
+    // cambiar los días pide de nuevo el reporte, pero pinta solo la tarjeta y la lista: la pantalla queda donde estaba
+    $$('[data-sin]', vista).forEach(b => b.onclick = () => correr(async () => {
+      sinDias = +b.dataset.sin;
+      const r = await llamar('reporte_mercaderia', { p_desde: rango.desde, p_hasta: rango.hasta, p_sin_dias: sinDias });
+      pintarQuietos(r.sin_movimiento);
+    }));
+  };
+  return { html, activar };
 }
 
 const fechaCorta = d => new Date(d + 'T12:00').toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' });

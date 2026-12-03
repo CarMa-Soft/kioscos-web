@@ -163,6 +163,19 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
   navegador; "ver cuáles" usa `verParaReponer()` de productos.js, que deja puesto ese filtro). Tarjetas en filas de tres.
 - `reporte(desde, hasta)` (solo dueño, días inclusive, hasta 400): ventas, costo, devoluciones y pérdidas, por día,
   hora, forma, vendedor, categoría y producto, descuentos y recargos, autorizaciones, mercadería valorizada y fiado.
+- **Solapas** (`reportes.js`): **💲 Plata** (`reporte`, `reporte_promos`: lo de antes; "Productos que más plata dejaron" sin cantidades) y
+  **📦 Mercadería** (`reporte_mercaderia(desde, hasta, sin_dias)`, solo dueño, tests/60), con el mismo período; cada PC recuerda la última
+  (localStorage `reportes-solapa`). Mercadería: unidades y kilos por separado (solo renglones con producto, sin Varios; menos devoluciones),
+  productos distintos, artículos por venta (lo pesado cuenta 1), **más vendidos** (hasta 2000: por día, stock y `dias_stock` = stock ÷ venta
+  diaria; con stock mínimo, categoría, proveedor habitual, marca y código para los filtros; primero los por unidad) y **sin movimiento** (activos, con stock, no a revisar, creados hace más de N días y sin ventas en los
+  últimos N = 30/60/90; no sigue el período; hasta 300 con su última venta y el valor al costo).
+  En la pantalla, Más vendidos se ordena por columna (`ordenMV`, clic en el título; días de stock de menos a más la primera vez) y el chip
+  "Se acaban en 7 días" (`PRONTO`) filtra; los días van enteros (hacia abajo, `diasEnteros`: texto, color y chip usan el mismo número) con
+  `etiqueta` roja hasta 3 y amarilla hasta 7. Filtros (`fMV`): buscador (nombre, marca, código), categoría, proveedor habitual y marca (agrupada
+  sin mayúsculas ni acentos), con "Sin …"; tildes "Bajo el mínimo" (`bajoMinimo`: mínimo > 0 y stock ≤ mínimo, como Pedidos; el mínimo
+  se ve debajo del stock) y "Mostrar dados de baja" (ocultos de fábrica); las opciones salen de lo vendido en el período, siguen puestos al cambiar de período (si ya no
+  está, se suelta) y con alguno puesto se ven todos (sin el corte de 50). Ordenar y filtrar repintan solo la tabla. Los 30/60/90 van al lado del título "Sin movimiento" y piden de nuevo el reporte, pero repintan solo
+  esa tarjeta y su lista (la pantalla no salta); la tarjeta lleva a la lista.
 - Mismas cuentas que la app local: las devoluciones se restan **en la fecha de la devolución** (las de ventas anuladas
   no); el costo recupera lo que volvió al stock (lo roto queda como pérdida); el descuento general y los recargos se
   reparten entre los renglones (importe × total / subtotal). Los días son de la hora local del negocio
