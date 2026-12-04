@@ -17,6 +17,11 @@ export const textoPedido = p => p?.length ? p.map(x => `${cant(x.cantidad)} ${x.
 
 // ---------- La sección Reparto ----------
 
+// Cada parte de la pantalla de Reparto en su recuadro: ícono, título con cuántas hay, qué es y (si hay) un botón propio.
+const seccion = (clase, icono, titulo, n, que, cuerpo, accion = '') => `<section class="rp-sec rp-sec-${clase}">
+    <div class="rp-sec-cab"><div><h3><span aria-hidden="true">${icono}</span> ${titulo} <span class="rp-cuenta">${n}</span></h3>
+      <p class="muted chico">${que}</p></div>${accion}</div>${cuerpo}</section>`;
+
 export async function pantallaReparto(vista, ctx) {
   const admin = ctx.yo.rol === 'admin';
   let sub = null;
@@ -47,26 +52,29 @@ export async function pantallaReparto(vista, ctx) {
         Para salir a repartir, tocá <b>Salir</b>: se arma la hoja de ruta con los clientes en orden y lo que se lleva a cada uno.</p></div>
       <div class="acciones"><button class="btn primario" id="rp-nuevo-pedido" title="Un pedido de una vez: entra solo en la hoja de ruta del día">+ Pedido</button>
         <button class="btn" id="rp-envio" title="Salir ya a llevar algo (una garrafa): una hoja de ruta sin recorrido">🚚 Envío rápido</button>
-        ${admin ? '<button class="btn" id="nuevo">+ Nuevo recorrido</button>' : ''}</div></div>
+        </div></div>
     <div id="rp-cola"></div>
-    ${pedidos.length ? `<h3>Pedidos para repartir</h3><div class="rp-lista">${pedidos.map(p => `<div class="rp-tarjeta rp-pedido-t">
+    ${pedidos.length ? seccion('pedidos', '📦', 'Pedidos para repartir', pedidos.length, 'Lo que hay que llevar: entra solo en la hoja de ruta cuando sale el repartidor.',
+      `<div class="rp-lista">${pedidos.map(p => `<div class="rp-tarjeta rp-pedido-t">
         <div class="rp-cab"><span class="rp-nombre">${esc(p.cliente)}</span>${estadoPedido(p)}</div>
         <div class="muted chico">${p.primero ? '🚀 el primero que salga' : `${p.fecha ? fechaCorta(p.fecha) : 'próximo reparto'} · ${esc(p.recorrido)}`}</div>
         <div class="rp-det">📦 ${esc(textoPedido(p.items))}</div>${p.nota ? `<div class="muted chico">📝 ${esc(p.nota)}</div>` : ''}
-        ${marcado(p) ? '' : `<div class="fila"><button class="btn chico" data-ed-pedido="${p.id}">Cambiar</button><button class="btn chico peligro" data-cancelar-pedido="${p.id}">Cancelar</button></div>`}</div>`).join('')}</div>` : ''}
-    ${calle.length ? `<h3>🛵 En la calle ahora</h3><div class="rp-lista">${calle.map(tarjetaSalida).join('')}</div>` : ''}
-    ${listas.length ? `<h3>Para rendir</h3>
-      ${admin && listas.length > 1 ? `<div class="rp-juntas"><span>📋 <b>${listas.length} hojas de ruta para rendir</b>
+        ${marcado(p) ? '' : `<div class="fila"><button class="btn chico" data-ed-pedido="${p.id}">Cambiar</button><button class="btn chico peligro" data-cancelar-pedido="${p.id}">Cancelar</button></div>`}</div>`).join('')}</div>`) : ''}
+    ${calle.length ? seccion('calle', '🛵', 'En la calle ahora', calle.length, 'Repartidores que están repartiendo: se les puede sumar un pedido.',
+      `<div class="rp-lista">${calle.map(tarjetaSalida).join('')}</div>`) : ''}
+    ${listas.length ? seccion('rendir', '💵', 'Para rendir', listas.length, 'Ya marcaron todas las paradas: falta contar la plata y pasar las ventas a la caja.',
+      `${admin && listas.length > 1 ? `<div class="rp-juntas"><span>📋 <b>${listas.length} hojas de ruta para rendir</b>
         <span class="muted">(${esc([...new Set(listas.map(s => s.repartidor || 'sin repartidor'))].join(', '))})</span></span>
         <button class="btn primario" id="rp-rendir-juntas">Rendirlas juntas ›</button></div>` : ''}
-      <div class="rp-lista">${listas.map(tarjetaSalida).join('')}</div>` : ''}
-    ${otras.length ? `<h3>Hojas de ruta</h3><div class="rp-lista">${otras.map(tarjetaSalida).join('')}</div>` : ''}
-    <h3>Recorridos</h3>
-    <div class="rp-lista">${lista.length ? lista.map(r => `<div class="rp-tarjeta ${r.dias.includes(hoy) ? 'hoy' : ''}" data-id="${r.id}">
+      <div class="rp-lista">${listas.map(tarjetaSalida).join('')}</div>`) : ''}
+    ${otras.length ? seccion('rendidas', '🗒️', 'Hojas de ruta rendidas', otras.length, 'Las últimas salidas, ya cerradas. Tocá una para ver el detalle.',
+      `<div class="rp-lista">${otras.map(tarjetaSalida).join('')}</div>`) : ''}
+    ${seccion('recorridos', '🗺️', 'Recorridos', lista.length, 'Los clientes fijos de cada día de reparto, en orden.',
+    `<div class="rp-lista">${lista.length ? lista.map(r => `<div class="rp-tarjeta ${r.dias.includes(hoy) ? 'hoy' : ''}" data-id="${r.id}">
         <div class="rp-nombre">${esc(r.nombre)}${r.dias.includes(hoy) ? ' <span class="rp-hoy">hoy</span>' : ''}</div>
         <div class="muted">${esc(textoDias(r.dias))} · ${r.clientes} cliente${r.clientes === 1 ? '' : 's'}${r.repartidor ? ` · ${esc(r.repartidor)}` : ''}</div>
         ${r.dias.includes(hoy) ? `<div class="fila"><button class="btn primario chico" data-salir="${r.id}">${salidaDe(r.id) ? 'Abrir la hoja de ruta' : 'Salir'}</button></div>` : ''}</div>`).join('')
-      : `<p class="muted">Todavía no hay recorridos.${admin ? ' Tocá "+ Nuevo recorrido" (por ejemplo: "Centro", martes y viernes).' : ''}</p>`}</div>`;
+      : `<p class="muted">Todavía no hay recorridos.${admin ? ' Tocá "+ Nuevo recorrido" (por ejemplo: "Centro", martes y viernes).' : ''}</p>`}</div>`, admin ? '<button class="btn chico" id="nuevo">+ Nuevo recorrido</button>' : '')}`;
   pintarCola($('#rp-cola'));
   if (admin) $('#nuevo').onclick = () => formRecorrido(null, ctx, r => abrir(r.id));
   $('#rp-nuevo-pedido').onclick = () => formPedidoReparto(null, ctx, ctx.recargar);

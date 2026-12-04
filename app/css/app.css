@@ -726,3 +726,17 @@ details.pagadas summary h3 { display: inline-block; }
 
 /* En las ventanas anchas, el formulario usa todo el ancho (no los 360px de un formulario suelto) */
 .modal.ancho .form { max-width: none; }
+/* Reparto: cada parte de la pantalla en su recuadro de color (pedidos, en la calle, para rendir, rendidas, recorridos) */
+.rp-sec { --sec: var(--suave); --sec-fondo: #eef0f3; --sec-borde: var(--borde); background: var(--sec-fondo); border: 1px solid var(--sec-borde); border-top: 4px solid var(--sec); border-radius: 14px; padding: .9rem 1rem 1rem; margin-top: 1.2rem; }
+.rp-sec-cab { display: flex; justify-content: space-between; align-items: flex-start; gap: .4rem 1rem; flex-wrap: wrap; }
+.rp-sec-cab h3 { margin: 0; font-size: 1.1rem; display: flex; align-items: center; gap: .4rem; }
+.rp-sec-cab p { margin: .2rem 0 0; }
+.rp-cuenta { background: var(--sec); color: #fff; border-radius: 999px; padding: 0 .55rem; font-size: .8rem; font-weight: 700; }
+.rp-sec .rp-lista { margin-top: .8rem; }
+.rp-sec .rp-tarjeta { border-left: 4px solid var(--sec); }
+.rp-sec-pedidos { --sec: var(--info); --sec-fondo: #eff4ff; --sec-borde: #c7d7fe; }
+.rp-sec-calle { --sec: #0e9384; --sec-fondo: #f0fdf9; --sec-borde: #99f6e0; }
+.rp-sec-rendir { --sec: #b54708; --sec-fondo: #fffaeb; --sec-borde: #fedf89; }
+.rp-sec-rendidas { --sec: #98a2b3; }
+.rp-sec-recorridos { --sec: var(--primario); --sec-fondo: #ecfdf3; --sec-borde: #abefc6; }
+.rp-sec-rendir .rp-juntas { background: #fff; }
