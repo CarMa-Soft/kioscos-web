@@ -6,7 +6,7 @@ import { $, $$, esc } from './ui.js';
 const TEMAS = [
   // ---------- Vender
   { s: 'Vender', t: 'Cómo hago una venta', x: `<ol><li>En <b>Vender</b>, fijate que el buscador diga <b>"Lector listo"</b> (si no, hacé clic en él).</li>
-    <li>Escaneá los productos o buscalos por nombre (con <kbd>↑</kbd><kbd>↓</kbd> elegís y <kbd>Enter</kbd> agrega).</li>
+    <li>Escaneá los productos o buscalos por nombre: bajá con <kbd>↓</kbd> hasta el que va y apretá <kbd>Enter</kbd> (vuelve solo al buscador para el siguiente).</li>
     <li>Elegí la forma de pago a la derecha y apretá <b>Cobrar</b> (<kbd>F2</kbd>).</li>
     <li>Elegí <b>Imprimir</b> o <b>No imprimir</b>: ahí se registra la venta.</li></ol>` },
   { s: 'Vender', t: 'Cargar varias unidades de una vez', x: 'Escribí la cantidad y un asterisco antes del código o el nombre: <kbd>3*</kbd> y después escaneá. También podés cambiar la cantidad en el renglón con <b>−</b> y <b>+</b> o escribiéndola.' },
@@ -15,9 +15,9 @@ const TEMAS = [
     <li>Si escribe los números pero no baja de renglón, al lector le falta la configuración "Enter" (se hace escaneando un código del manual del lector).</li></ul>` },
   { s: 'Vender', t: 'Usar la cámara del celular como lector', x: 'En el celular (Chrome en Android), al lado del buscador está el botón 📷. Cada código que lee se agrega a la venta; el mismo código dos veces seguidas no se suma solo: usá el botón <b>+1</b>.' },
   { m: 'catalogo_general', s: 'Vender', t: 'Vender algo del catálogo general que no tengo cargado', x: 'Al buscar por nombre en Vender (3 letras o más), debajo de tus productos aparecen los del <b>📚 catálogo general</b> que no tenés cargados, con su precio de referencia. Elegí uno (con las flechas y Enter, o con un clic), poné tu precio y queda creado (a revisar en Productos) y agregado a la venta. Si escaneás un código que está en el catálogo general, pasa lo mismo: el nombre ya viene completo.' },
-  { s: 'Vender', t: 'Un producto no está cargado', x: `Al escanearlo o buscarlo aparece <b>"No está cargado"</b>: poné el precio (y el nombre, si lo sabés) y <b>Crear y agregar</b>.
+  { s: 'Vender', t: 'Un producto no está cargado', x: `Al escanearlo, o al apretar <kbd>Enter</kbd> sin elegir nada de la lista, aparece <b>"No está cargado"</b>. Si arriba muestra uno parecido que es el que buscabas, tocalo. Si no, poné el precio (y el nombre, si lo sabés) y <b>Crear y agregar</b>.
     Se suma a la venta y queda <b>a revisar</b> en Productos para que el dueño complete el costo, la categoría y el stock. La próxima vez que se escanee, ya lo encuentra.` },
-  { s: 'Vender', t: 'Vender algo sin producto (Varios)', x: 'Botón <b>Varios / precio libre</b>: descripción e importe. No pasa por el stock ni por las estadísticas de productos. Si es un producto que no está cargado, mejor tildá <b>"Es un producto que no está cargado: crearlo"</b>. El dueño puede desactivar Varios en Ajustes.' },
+  { s: 'Vender', t: 'Vender algo sin producto (Varios)', x: 'Escribí la descripción (por ejemplo "fotocopia") y apretá <kbd>Enter</kbd>: en <b>"No está cargado"</b> tildá <b>No crear el producto: venderlo como Varios</b> y poné el importe. No pasa por el stock ni por las estadísticas de productos. Para un producto de verdad que falta cargar, no la tildes: así se crea y la próxima vez se encuentra.' },
   { s: 'Vender', t: 'Cambiar el precio de un renglón o hacer un descuento', x: `<ul><li>Clic en el precio del renglón: poné otro precio o un porcentaje (por ejemplo <kbd>10%</kbd>) solo para esa venta.</li>
     <li>Descuento a toda la venta: en el panel de la derecha, <b>Descuento</b> en $ o en %.</li>
     <li>El empleado tiene un tope de descuento: si lo pasa, la app pide el PIN del dueño para autorizarlo.</li></ul>` },

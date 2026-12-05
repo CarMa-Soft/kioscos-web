@@ -740,3 +740,7 @@ details.pagadas summary h3 { display: inline-block; }
 .rp-sec-rendidas { --sec: #98a2b3; }
 .rp-sec-recorridos { --sec: var(--primario); --sec-fondo: #ecfdf3; --sec-borde: #abefc6; }
 .rp-sec-rendir .rp-juntas { background: #fff; }
+/* Vender, "No está cargado": los productos parecidos a lo escrito, por si era uno de esos */
+.alta-parecidos { margin-bottom: .4rem; }
+.alta-parecidos p { margin: .2rem 0 .4rem; }
+.alta-parecidos .resultado { border: 1px solid var(--borde); border-radius: 8px; margin-bottom: .3rem; }

@@ -84,12 +84,6 @@ export async function pantallaAjustes(vista, ctx) {
         <label class="crece">Salidas<textarea class="input" name="egreso" rows="6">${esc((motivos.egreso || []).join('\n'))}</textarea></label></div>
       <div class="fila"><button class="btn primario">Guardar</button></div>
     </form>
-    <form class="form ancho recuadro-blanco" id="f-varios">
-      <h3>Vender como "Varios"</h3>
-      <label class="check"><input type="checkbox" name="varios" ${ctx.config.varios === false ? '' : 'checked'}> Permitir vender como "Varios" (descripción y precio libre, sin producto)</label>
-      <p class="muted chico">Lo vendido como Varios no pasa por el stock ni por las estadísticas de productos. Sin Varios, lo que no está cargado se crea desde la caja con lo mínimo y queda a revisar en Productos.</p>
-      <div class="fila"><button class="btn primario">Guardar</button></div>
-    </form>
     <form class="form ancho recuadro-blanco" id="f-teclado">
       <h3>Teclado</h3>
       <label>Atajo para ir al menú<input class="input" id="atajo" readonly value="${esc(textoAtajo(atajoDe(ctx.config)))}" aria-describedby="atajo-ayuda"></label>
@@ -105,11 +99,6 @@ export async function pantallaAjustes(vista, ctx) {
       · En total: ${u.total.lecturas} · US$ ${(+u.total.costo_usd).toFixed(2)}
       <p class="chico">El costo es estimado; el detalle oficial está en la consola de Anthropic. Hasta 60 lecturas por día.</p>`;
   }).catch(() => { $('#uso-ia').textContent = 'No se pudo consultar el consumo.'; });
-  $('#f-varios').onsubmit = e => {
-    e.preventDefault();
-    const si = new FormData(e.target).get('varios') === 'on';
-    correr(async () => { await llamar('guardar_config', { p_clave: 'varios', p_valor: si }); ctx.config.varios = si; aviso('Guardado', 'ok'); });
-  };
   // Teclado: el campo anota la combinación que se aprieta (no se escribe); se controla que no choque con otra
   let atajo = atajoDe(ctx.config);
   const mostrarAtajo = () => {
