@@ -22,6 +22,8 @@ const seccion = (clase, icono, titulo, n, que, cuerpo, accion = '') => `<section
     <div class="rp-sec-cab"><div><h3><span aria-hidden="true">${icono}</span> ${titulo} <span class="rp-cuenta">${n}</span></h3>
       <p class="muted chico">${que}</p></div>${accion}</div>${cuerpo}</section>`;
 
+const VER_RENDIDAS = 3;   // en la pantalla de Reparto; las demás, en "Ver todas"
+
 export async function pantallaReparto(vista, ctx) {
   const admin = ctx.yo.rol === 'admin';
   let sub = null;
@@ -67,16 +69,17 @@ export async function pantallaReparto(vista, ctx) {
         <span class="muted">(${esc([...new Set(listas.map(s => s.repartidor || 'sin repartidor'))].join(', '))})</span></span>
         <button class="btn primario" id="rp-rendir-juntas">Rendirlas juntas ›</button></div>` : ''}
       <div class="rp-lista">${listas.map(tarjetaSalida).join('')}</div>`) : ''}
-    ${otras.length ? seccion('rendidas', '🗒️', 'Hojas de ruta rendidas', otras.length, 'Las últimas salidas, ya cerradas. Tocá una para ver el detalle.',
-      `<div class="rp-lista">${otras.map(tarjetaSalida).join('')}</div>`) : ''}
     ${seccion('recorridos', '🗺️', 'Recorridos', lista.length, 'Los clientes fijos de cada día de reparto, en orden.',
     `<div class="rp-lista">${lista.length ? lista.map(r => `<div class="rp-tarjeta ${r.dias.includes(hoy) ? 'hoy' : ''}" data-id="${r.id}">
         <div class="rp-nombre">${esc(r.nombre)}${r.dias.includes(hoy) ? ' <span class="rp-hoy">hoy</span>' : ''}</div>
         <div class="muted">${esc(textoDias(r.dias))} · ${r.clientes} cliente${r.clientes === 1 ? '' : 's'}${r.repartidor ? ` · ${esc(r.repartidor)}` : ''}</div>
         ${r.dias.includes(hoy) ? `<div class="fila"><button class="btn primario chico" data-salir="${r.id}">${salidaDe(r.id) ? 'Abrir la hoja de ruta' : 'Salir'}</button></div>` : ''}</div>`).join('')
-      : `<p class="muted">Todavía no hay recorridos.${admin ? ' Tocá "+ Nuevo recorrido" (por ejemplo: "Centro", martes y viernes).' : ''}</p>`}</div>`, admin ? '<button class="btn chico" id="nuevo">+ Nuevo recorrido</button>' : '')}`;
+      : `<p class="muted">Todavía no hay recorridos.${admin ? ' Tocá "+ Nuevo recorrido" (por ejemplo: "Centro", martes y viernes).' : ''}</p>`}</div>`, admin ? '<button class="btn chico" id="nuevo">+ Nuevo recorrido</button>' : '')}
+    ${otras.length ? seccion('rendidas', '🗒️', 'Hojas de ruta rendidas', otras.length, `${otras.length > VER_RENDIDAS ? `Las ${VER_RENDIDAS} últimas de la semana.` : 'Las de la semana.'} Tocá una para ver el detalle; las anteriores, en "Ver todas".`,
+      `<div class="rp-lista">${otras.slice(0, VER_RENDIDAS).map(tarjetaSalida).join('')}</div>`, '<button class="btn chico" id="rp-ver-rendidas">Ver todas ›</button>') : ''}`;
   pintarCola($('#rp-cola'));
   if (admin) $('#nuevo').onclick = () => formRecorrido(null, ctx, r => abrir(r.id));
+  if ($('#rp-ver-rendidas')) $('#rp-ver-rendidas').onclick = () => verRendidas();
   $('#rp-nuevo-pedido').onclick = () => formPedidoReparto(null, ctx, ctx.recargar);
   $('#rp-envio').onclick = () => formEnvio(ctx, s => { guardarSalida(s); hoja(s.id); });
   $$('[data-ed-pedido]', vista).forEach(b => b.onclick = () => formPedidoReparto(pedidos.find(p => p.id === +b.dataset.edPedido), ctx, ctx.recargar));
@@ -101,6 +104,23 @@ export async function pantallaReparto(vista, ctx) {
         <div class="muted">${fechaCorta(s.fecha)}</div></div>`).join('')}</div>`;
     pintarCola($('#rp-cola'));
     $$('.rp-salida', vista).forEach(el => tarjeta(el, () => hoja(+el.dataset.salida)));
+  }
+
+  // Todas las hojas de ruta rendidas, en una lista compacta por período; tocar una la abre
+  function verRendidas() {
+    const m = modal('Hojas de ruta rendidas', `<div class="fila rp-periodo">${[7, 30, 90].map(d => `<button type="button" class="btn chico" data-dias="${d}">Últimos ${d} días</button>`).join('')}</div>
+      <div id="rp-rend-lista" class="tabla-caja"></div>`, { ancho: true });
+    const cargar = dias => correr(async () => {
+      $$('[data-dias]', m.el).forEach(b => b.classList.toggle('primario', +b.dataset.dias === dias));
+      const l = (await llamar('salidas', { p_dias: dias })).salidas.filter(x => x.estado === 'rendida');
+      $('#rp-rend-lista', m.el).innerHTML = l.length ? `<table class="tabla"><thead><tr><th>Fecha</th><th>Hoja de ruta</th><th>Repartidor</th><th class="num">Paradas</th><th class="num">Efectivo</th></tr></thead><tbody>
+        ${l.map(x => `<tr class="rp-fila-hoja" data-salida="${x.id}" tabindex="0"><td>${fechaCorta(x.fecha)}</td><td>${x.envio ? '🚚 Envío' : esc(x.recorrido || 'Salida')}</td><td>${esc(x.repartidor || '')}</td>
+          <td class="num">${x.paradas - x.pendientes} de ${x.paradas}</td><td class="num">${plata(x.efectivo)}</td></tr>`).join('')}</tbody></table>`
+        : '<p class="muted">No hay hojas de ruta rendidas en esos días.</p>';
+      $$('tr[data-salida]', m.el).forEach(tr => { tr.onclick = () => { m.cerrar(); hoja(+tr.dataset.salida); }; tr.onkeydown = e => { if (e.key === 'Enter') tr.onclick(); }; });
+    });
+    $$('[data-dias]', m.el).forEach(b => b.onclick = () => cargar(+b.dataset.dias));
+    cargar(30);
   }
 
   // La hoja de ruta, en su propia pantalla ("← Reparto", "atrás" y Esc vuelven)
