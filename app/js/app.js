@@ -388,7 +388,7 @@ function enfocarPantalla() {
   if (destino) return destino.focus();
   vista.tabIndex = -1; vista.focus();
 }
-// El atajo (Ajustes → Teclado, Ctrl + ← de fábrica) lleva el foco al menú, a la sección en la que estás.
+// El atajo (config 'atajo_menu' del negocio, Ctrl + ← de fábrica) lleva el foco al menú, a la sección en la que estás.
 // Con una ventana abierta no hace nada.
 function irAlMenu(e) {
   if (!datos?.yo || !$('#menu-nav') || !esAtajo(e, atajoDe(datos.config))) return false;

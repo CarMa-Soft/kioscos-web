@@ -8,7 +8,7 @@ import { $, $$, esc, cant, fechaAnio, numero, aviso, correr, modal, subpantalla 
 import { fijar, htmlPeriodo, activarPeriodo } from './periodo.js';
 import { verVenta } from './caja.js';
 import { verCompra } from './compras.js';
-import { verRemito } from './remitos.js';
+import { verRemito, salidaDe } from './remitos.js';
 
 // El período elegido se mantiene al pasar de un producto a otro
 const rango = { tipo: 'mes', desde: '', hasta: '' };
@@ -19,7 +19,8 @@ const TIPOS = {
   entrega: 'Entrega pendiente', compra: 'Compra', compra_anulada: 'Anulación de compra', devolucion_compra: 'Devolución a proveedor',
   entrada: 'Entrada', salida: 'Salida', entrada_anulada: 'Anulación de entrada', salida_anulada: 'Anulación de salida',
 };
-const MOTIVOS = ['Conteo', 'Rotura', 'Vencido', 'Robo o faltante', 'Error de carga', 'Otro'];
+// Ajustar stock es para corregir el número contado. Lo que se rompe, vence o falta va por Salida de mercadería (con comprobante).
+const MOTIVOS = ['Conteo', 'Error de carga', 'Otro'];
 
 const svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const ICO = {
@@ -96,9 +97,10 @@ export function pantallaFichaStock(vista, ctx, producto, alSalir) {
       <p class="chico" id="diferencia">&nbsp;</p>
       <label>Motivo<select class="input" name="motivo" required><option value="">Elegí el motivo…</option>${MOTIVOS.map(x => `<option>${x}</option>`).join('')}</select></label>
       <label>Detalle <span class="muted" id="detalle-ayuda">(opcional)</span><input class="input" name="detalle" maxlength="80" autocomplete="off"></label>
-      <p class="muted chico">Para mercadería que entra o sale con comprobante (un regalo del proveedor, algo que se rompió en el traslado), usá Entradas y salidas.</p>
+      <p class="chico">¿Se rompió, venció o lo robaron? <button type="button" class="link" id="a-salida">Hacé una Salida de mercadería ›</button></p>
       <div class="fila fin"><button type="button" class="btn" data-cerrar>Cancelar</button><button class="btn primario">Guardar el ajuste</button></div></form>`);
     const f = $('#f-ajuste', m.el);
+    $('#a-salida', m.el).onclick = () => { m.cerrar(); salidaDe(p); };
     const dif = () => {
       const v = numero(f.nuevo.value), d = Math.round((v - +p.stock) * 1000) / 1000;
       $('#diferencia', m.el).innerHTML = f.nuevo.value.trim() === '' || !Number.isFinite(v) ? '&nbsp;'

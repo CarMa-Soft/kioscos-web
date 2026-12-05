@@ -1,4 +1,4 @@
-// Atajo de teclado para ir al menú (Ajustes → Teclado; config 'atajo_menu' del negocio, Ctrl + ← de fábrica).
+// Atajo de teclado para ir al menú (config 'atajo_menu' del negocio, Ctrl + ← de fábrica; ya no se cambia desde Ajustes).
 // Ctrl + → (con el foco en el menú) pasa a la pantalla: es fijo y no se puede elegir como atajo.
 // Un atajo es { alt, ctrl, shift, code }: code es la tecla física (KeyM, F4…), así no depende del idioma del teclado.
 

@@ -79,6 +79,14 @@ export async function pantallaRemitos(vista, ctx) {
 }
 
 // También la abre la ficha de stock (ficha_stock.js), con un ctx cuyo recargar vuelve a armar la ficha
+// Desde la ficha de stock de un producto: empezar una salida con ese producto (rotura, vencido, robo…)
+export function salidaDe(p) {
+  const d = borradores.egreso ??= { motivo: '', notas: '', items: [] };
+  if (!d.items.some(i => i.producto_id === p.id)) d.items.push({ producto_id: p.id, cantidad: '1' });
+  cargando = 'egreso';
+  location.hash = '#/remitos';
+}
+
 export function verRemito(id, ctx) {
   correr(async () => {
     const r = await llamar('remito', { p_id: id });
@@ -114,13 +122,16 @@ async function nuevoRemito(vista, ctx, tipo) {
   const porCodigo = cat.mapaPorCodigo(cata.productos);
   d.items = d.items.filter(i => prods.has(i.producto_id));
   const lista = motivos[tipo] || [];
+  const escrito = d.motivo && !lista.includes(d.motivo);   // un motivo escrito a mano (borrador)
   vista.innerHTML = `<div class="cabecera"><h2>${nombreTipo(tipo)} de mercadería</h2><div class="acciones"><button class="btn" id="descartar">Descartar</button><button class="btn" id="volver">Volver</button></div></div>
     <p class="muted">${ing ? 'Suma' : 'Resta'} mercadería del stock. El número se asigna al guardar y queda registrado quién lo hizo.</p>
     <div class="recuadro-blanco form ancho"><div class="fila">
       <label class="crece">Motivo<select class="input" id="motivo"><option value="">Elegí el motivo…</option>
-        ${lista.map(x => `<option ${x === d.motivo ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></label>
+        ${lista.map(x => `<option ${x === d.motivo ? 'selected' : ''}>${esc(x)}</option>`).join('')}
+        <option value="__otro" ${escrito ? 'selected' : ''}>＋ Otro motivo…</option></select></label>
+      <label class="crece" id="motivo-otro-box" ${escrito ? '' : 'hidden'}>Motivo nuevo <span class="muted">(queda en la lista para la próxima)</span><input class="input" id="motivo-otro" maxlength="120" autocomplete="off" value="${escrito ? esc(d.motivo) : ''}"></label>
       <label class="crece">Notas <span class="muted">(opcional: detalle, quién retiró, a qué local…)</span><input class="input" id="notas" maxlength="300" value="${esc(d.notas)}"></label></div>
-      <p class="muted chico">Los motivos se cambian en Ajustes.</p></div>
+      </div>
     <div class="buscador escanear">${campoEscaner('Escaneá o escribí el producto que ' + (ing ? 'entra' : 'sale'))}
       <div id="resultados" class="resultados flotan" hidden></div></div>
     <div class="tabla-caja"><table class="tabla" id="lineas"></table></div>
@@ -189,7 +200,14 @@ async function nuevoRemito(vista, ctx, tipo) {
   }
   pintar();
 
-  $('#motivo').onchange = e => { d.motivo = e.target.value; };
+  // "＋ Otro motivo…": se escribe al lado y desde ahí queda en la lista (la base guarda cualquier motivo)
+  $('#motivo').onchange = e => {
+    const otro = e.target.value === '__otro';
+    $('#motivo-otro-box').hidden = !otro;
+    d.motivo = otro ? $('#motivo-otro').value.trim() : e.target.value;
+    if (otro) $('#motivo-otro').focus();
+  };
+  $('#motivo-otro').oninput = e => { d.motivo = e.target.value.trim(); };
   $('#notas').oninput = e => { d.notas = e.target.value; };
   // Volver a la lista sin perder lo cargado (el botón ofrece seguir); si no tenía nada, se descarta
   $('#volver').onclick = () => { if (!d.items.length) delete borradores[tipo]; cargando = null; ctx.recargar(); };
@@ -197,7 +215,7 @@ async function nuevoRemito(vista, ctx, tipo) {
     if (!d.items.length || await confirmar('Descartar', `¿Descartar la ${nombreTipo(tipo).toLowerCase()} sin guardarla?`, 'Descartar')) { delete borradores[tipo]; cargando = null; ctx.recargar(); }
   };
   $('#guardar').onclick = async () => {
-    if (!d.motivo) { $('#motivo').focus(); return aviso('Elegí el motivo'); }
+    if (!d.motivo) { ($('#motivo').value === '__otro' ? $('#motivo-otro') : $('#motivo')).focus(); return aviso($('#motivo').value === '__otro' ? 'Escribí el motivo' : 'Elegí el motivo'); }
     if (!d.items.length) return aviso('Agregá al menos un producto');
     const items = d.items.map(i => ({ producto_id: i.producto_id, cantidad: numero(i.cantidad) }));
     if (items.some(i => !(i.cantidad > 0))) return aviso('Revisá las cantidades');
