@@ -4,16 +4,16 @@
 
 \echo == Negocio F, solo para estas pruebas
 insert into auth.users (id, aud, role, email, created_at, updated_at) values
-  ('f0000000-0000-4000-8000-0000000000f1', 'authenticated', 'authenticated', 'local.f@prueba.test', now(), now()),
-  ('f0000000-0000-4000-8000-0000000000f2', 'authenticated', 'authenticated', 'dueno.f@prueba.test', now(), now());
-select set_config('prueba.neg_f', public.admin_alta_negocio('Prueba F', 'dueno.f@prueba.test', 'local.f@prueba.test', 'Fabio', '7777')::text, false);
-select set_config('prueba.fabio', (select id from public.usuarios where nombre = 'Fabio' and negocio_id = current_setting('prueba.neg_f')::uuid)::text, false);
+  ('5f000000-0000-4000-8000-0000000000f1', 'authenticated', 'authenticated', 'local.ficha@prueba.test', now(), now()),
+  ('5f000000-0000-4000-8000-0000000000f2', 'authenticated', 'authenticated', 'dueno.ficha@prueba.test', now(), now());
+select set_config('prueba.neg_fs', public.admin_alta_negocio('Prueba Ficha', 'dueno.ficha@prueba.test', 'local.ficha@prueba.test', 'Fabio', '7777')::text, false);
+select set_config('prueba.fabio', (select id from public.usuarios where nombre = 'Fabio' and negocio_id = current_setting('prueba.neg_fs')::uuid)::text, false);
 select set_config('prueba.hoy_f', ((now() at time zone 'America/Argentina/Buenos_Aires')::date)::text, false);
 set local role authenticated;
 
-select pruebas.como('f0000000-0000-4000-8000-0000000000f1');
+select pruebas.como('5f000000-0000-4000-8000-0000000000f1');
 select set_config('prueba.t_fabio', public.iniciar_usuario(current_setting('prueba.fabio')::bigint, '7777') ->> 'token', false);
-select pruebas.como('f0000000-0000-4000-8000-0000000000f1', current_setting('prueba.t_fabio'));
+select pruebas.como('5f000000-0000-4000-8000-0000000000f1', current_setting('prueba.t_fabio'));
 select set_config('prueba.fu', public.guardar_usuario(null, 'Flor', 'empleado', true, '8888') ->> 'id', false);
 select set_config('prueba.f_prov', public.guardar_proveedor('{"nombre": "Molino F"}') ->> 'id', false);
 select set_config('prueba.f_cli', public.guardar_cliente('{"nombre": "Fede"}') ->> 'id', false);
@@ -67,9 +67,9 @@ select pruebas.ok((current_setting('prueba.ff0')::jsonb ->> 'cantidad')::int = 0
 select pruebas.falla(format($$select public.ficha_stock(%s, '2026-02-10', '2026-02-01')$$, current_setting('prueba.f_arroz')), 'Rango de fechas inválido', 'rango al revés');
 
 \echo == Lo ve el empleado
-select pruebas.como('f0000000-0000-4000-8000-0000000000f1');
+select pruebas.como('5f000000-0000-4000-8000-0000000000f1');
 select set_config('prueba.t_flor', public.iniciar_usuario(current_setting('prueba.fu')::bigint, '8888') ->> 'token', false);
-select pruebas.como('f0000000-0000-4000-8000-0000000000f1', current_setting('prueba.t_flor'));
+select pruebas.como('5f000000-0000-4000-8000-0000000000f1', current_setting('prueba.t_flor'));
 select pruebas.ok((public.ficha_stock(current_setting('prueba.f_arroz')::bigint, current_setting('prueba.hoy_f')::date, current_setting('prueba.hoy_f')::date)
   ->> 'final')::numeric = 20, 'el empleado ve la ficha');
 select pruebas.falla(format($$select public.ajustar_stock(%s, 5, 'Conteo')$$, current_setting('prueba.f_arroz')), 'dueño', 'pero no ajusta el stock');
