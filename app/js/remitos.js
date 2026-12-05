@@ -78,7 +78,8 @@ export async function pantallaRemitos(vista, ctx) {
   pintar();
 }
 
-function verRemito(id, ctx) {
+// También la abre la ficha de stock (ficha_stock.js), con un ctx cuyo recargar vuelve a armar la ficha
+export function verRemito(id, ctx) {
   correr(async () => {
     const r = await llamar('remito', { p_id: id });
     const signo = r.tipo === 'ingreso' ? '+' : '−';
