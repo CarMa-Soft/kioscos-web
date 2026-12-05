@@ -1,10 +1,10 @@
-// Ajustes (solo dueño): datos del negocio y ticket, formas de pago, recargos, tope de descuento, balanza, billetes
-// y motivos de las entradas y salidas de mercadería
+// Ajustes (solo dueño): datos del negocio y ticket, formas de pago, recargos, tope de descuento, balanza y billetes.
+// Lo general del negocio: los motivos de entradas y salidas se eligen o escriben en su pantalla, y el atajo de teclado
+// queda el de fábrica (o el que ya tenía guardado el negocio en la config 'atajo_menu').
 import { llamar } from './base.js';
 import { $, $$, esc, numero, aviso, correr } from './ui.js';
 import { imprimir, ticketVenta } from './impresion.js';
 import { pantallaFacturaConfig } from './factura_config.js';
-import { ATAJO_FABRICA, atajoDe, textoAtajo, atajoApretado, problemaAtajo } from './teclado.js';
 
 // Los módulos que puede tener un negocio (negocios.modulos; los activa CarMa-Soft, acá solo se muestran)
 const MODULOS = { reparto: 'Reparto: recorridos, pedidos fijos y rendición de los repartidores', envases: 'Envases retornables: comodato, depósito o venta',
@@ -16,7 +16,7 @@ const SOLO_SI_LO_TIENE = ['factura_electronica'];
 const RUBROS = { almacen: 'Kiosco / almacén', reparto: 'Venta y reparto (sodería, agua, gas, bebidas)' };
 
 export async function pantallaAjustes(vista, ctx) {
-  const [c, motivos] = await Promise.all([llamar('estado_caja'), llamar('motivos_remito')]);
+  const c = await llamar('estado_caja');
   let formas = c.formas_pago.filter(f => f !== 'Efectivo');
   const recargos = { ...c.recargos };
   const n = { nombre: ctx.negocio.nombre, ...(ctx.config.negocio || {}) };
@@ -77,21 +77,6 @@ export async function pantallaAjustes(vista, ctx) {
       <input class="input" name="billetes" value="${esc((c.billetes || []).join(', '))}">
       <div class="fila"><button class="btn primario">Guardar</button></div>
     </form>
-    <form class="form ancho recuadro-blanco" id="f-motivos">
-      <h3>Motivos de entradas y salidas de mercadería</h3>
-      <p class="muted">Uno por renglón. Son los que se eligen al cargar una entrada o una salida.</p>
-      <div class="fila"><label class="crece">Entradas<textarea class="input" name="ingreso" rows="6">${esc((motivos.ingreso || []).join('\n'))}</textarea></label>
-        <label class="crece">Salidas<textarea class="input" name="egreso" rows="6">${esc((motivos.egreso || []).join('\n'))}</textarea></label></div>
-      <div class="fila"><button class="btn primario">Guardar</button></div>
-    </form>
-    <form class="form ancho recuadro-blanco" id="f-teclado">
-      <h3>Teclado</h3>
-      <label>Atajo para ir al menú<input class="input" id="atajo" readonly value="${esc(textoAtajo(atajoDe(ctx.config)))}" aria-describedby="atajo-ayuda"></label>
-      <p class="muted chico" id="atajo-ayuda">Hacé clic en el campo y apretá la combinación (por ejemplo Ctrl + ← o Alt + M). Lleva el cursor al menú de la izquierda;
-        ahí ↑ ↓ cambian de sección, Enter la abre y Ctrl + → pasa a la pantalla. Vale para todas las PC del negocio.</p>
-      <p class="chico mal" id="atajo-problema" hidden></p>
-      <div class="fila"><button class="btn primario">Guardar</button><button type="button" class="btn" id="atajo-fabrica">Volver a ${esc(textoAtajo(ATAJO_FABRICA))}</button></div>
-    </form>
     <div class="form ancho recuadro-blanco"><h3>Lectura de facturas con IA</h3><div id="uso-ia" class="muted">…</div></div>`;
   if ($('#fe-abrir')) $('#fe-abrir').onclick = () => correr(() => pantallaFacturaConfig(vista, ctx, () => pantallaAjustes(vista, ctx)));
   llamar('uso_ia').then(u => {
@@ -99,35 +84,6 @@ export async function pantallaAjustes(vista, ctx) {
       · En total: ${u.total.lecturas} · US$ ${(+u.total.costo_usd).toFixed(2)}
       <p class="chico">El costo es estimado; el detalle oficial está en la consola de Anthropic. Hasta 60 lecturas por día.</p>`;
   }).catch(() => { $('#uso-ia').textContent = 'No se pudo consultar el consumo.'; });
-  // Teclado: el campo anota la combinación que se aprieta (no se escribe); se controla que no choque con otra
-  let atajo = atajoDe(ctx.config);
-  const mostrarAtajo = () => {
-    $('#atajo').value = textoAtajo(atajo);
-    const p = problemaAtajo(atajo);
-    $('#atajo-problema').hidden = !p; $('#atajo-problema').textContent = p || '';
-  };
-  $('#atajo').onkeydown = e => {
-    if (e.key === 'Tab' && !e.altKey && !e.ctrlKey) return;   // Tab sigue sirviendo para salir del campo
-    e.preventDefault(); e.stopPropagation();   // que no actúe el atajo de ahora mientras se elige el nuevo
-    const a = atajoApretado(e);
-    if (a) { atajo = a; mostrarAtajo(); }
-  };
-  $('#atajo-fabrica').onclick = () => { atajo = { ...ATAJO_FABRICA }; mostrarAtajo(); };
-  $('#f-teclado').onsubmit = e => {
-    e.preventDefault();
-    const p = problemaAtajo(atajo);
-    if (p) return aviso(p);
-    correr(async () => { await llamar('guardar_config', { p_clave: 'atajo_menu', p_valor: atajo }); ctx.config.atajo_menu = atajo; aviso(`Guardado: ${textoAtajo(atajo)} lleva al menú`, 'ok'); });
-  };
-  $('#f-motivos').onsubmit = e => {
-    e.preventDefault();
-    const f = new FormData(e.target);
-    const lineas = k => String(f.get(k)).split(/\r?\n/).map(x => x.trim()).filter(Boolean);
-    correr(async () => {
-      await llamar('guardar_motivos_remito', { p: { ingreso: lineas('ingreso'), egreso: lineas('egreso') } });
-      aviso('Motivos guardados', 'ok');
-    });
-  };
   // Logo del negocio: se achica a 256 px (como mucho) y se guarda como imagen chica en la config ('logo')
   const pintarLogo = () => {
     const l = typeof ctx.config.logo === 'string' && ctx.config.logo.startsWith('data:image/') ? ctx.config.logo : '';
