@@ -5,6 +5,9 @@
 import { llamar } from './base.js';
 import { $, $$, esc, plata, cant, fecha, correr, tarjeta as tarjetaClic } from './ui.js';
 import { columnas, activarGraficos } from './graficos.js';
+import { verVenta } from './caja.js';
+import { verRemito } from './remitos.js';
+import { verRecuento } from './recuento.js';
 
 const dia = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const sumar = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
@@ -23,11 +26,11 @@ function anterior(tipo, desde, hasta) {
   if (tipo === 'mes_pasado') { const a = new Date(d.getFullYear(), d.getMonth() - 1, 1); return [dia(a), dia(new Date(a.getFullYear(), a.getMonth() + 1, 0)), 'el mes anterior']; }
   return [dia(sumar(d, -n)), dia(sumar(d, -1)), { hoy: 'ayer', ayer: 'el día anterior', semana: 'los 7 días anteriores' }[tipo] || (n === 1 ? 'el día anterior' : `los ${n} días anteriores`)];
 }
-// "↑ 12% vs. ayer" (verde si sube, rojo si baja; nada si antes no hubo)
-function comparar(ahora, antes, contra) {
+// "↑ 12% vs. ayer" (verde si sube, rojo si baja; nada si antes no hubo). alReves: lo que sube es malo (la merma)
+function comparar(ahora, antes, contra, alReves = false) {
   if (!(+antes > 0)) return '';
-  const p = Math.round((ahora - antes) / antes * 100);
-  return `<span class="r-cambio ${p > 0 ? 'sube' : p < 0 ? 'baja' : ''}" title="Antes: ${plata(antes)}">${p > 0 ? '↑' : p < 0 ? '↓' : '='} ${Math.abs(p)}% vs. ${contra}</span>`;
+  const p = Math.round((ahora - antes) / antes * 100), bien = alReves ? p < 0 : p > 0, mal = alReves ? p > 0 : p < 0;
+  return `<span class="r-cambio ${bien ? 'sube' : mal ? 'baja' : ''}" title="Antes: ${plata(antes)}">${p > 0 ? '↑' : p < 0 ? '↓' : '='} ${Math.abs(p)}% vs. ${contra}</span>`;
 }
 const NOMBRES = { hoy: 'Hoy', ayer: 'Ayer', semana: '7 días', mes: 'Este mes', mes_pasado: 'Mes pasado', otro: 'Elegir fechas' };
 
@@ -52,21 +55,30 @@ const ICO = {
   fiado: svg('<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/>'),
   caja: svg('<rect x="3" y="7" width="18" height="12" rx="2"/><path d="M3 11h18M8 7V5h8v2"/>'),
   lupa: svg('<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/>'),
+  balanza: svg('<path d="M12 4v16M7 20h10M5 7h14"/><path d="m5 7-2.5 6a2.5 2.5 0 0 0 5 0zM19 7l-2.5 6a2.5 2.5 0 0 0 5 0z"/>'),
+  menos: svg('<circle cx="12" cy="12" r="8.5"/><path d="M8 12h8"/>'),
+  mas: svg('<circle cx="12" cy="12" r="8.5"/><path d="M8 12h8M12 8v8"/>'),
+  salida: svg('<path d="M14 4h5v16h-5"/><path d="M10 12H3m3-3.5L2.5 12 6 15.5"/>'),
+  entrada: svg('<path d="M14 4h5v16h-5"/><path d="M3 12h9m-3-3.5 3.5 3.5L9 15.5"/>'),
 };
 // Una tarjeta: color, ícono, título, valor y aclaración (opcional)
 const tarjeta = (color, ico, etq, valor, sub = '') => `<div class="c-tarjeta ${color}"><span class="c-ico">${ico}</span><div><div class="etq">${etq}</div><div class="valor">${valor}</div>${sub ? `<div class="c-sub">${sub}</div>` : ''}</div></div>`;
 const titulo = (ico, texto) => `<div class="c-titulo">${ico}<h3>${texto}</h3></div>`;
 let rango = { tipo: 'hoy', desde: dia(new Date()), hasta: dia(new Date()) };
-// Dos solapas con el mismo período: Plata (pesos) y Mercadería (unidades y kilos). Cada PC recuerda la última.
-const SOLAPAS = { plata: '💲 Plata', mercaderia: '📦 Mercadería' };
-let solapa = localStorage.getItem('reportes-solapa') === 'mercaderia' ? 'mercaderia' : 'plata';
+// Tres solapas con el mismo período: Plata (pesos), Mercadería (unidades y kilos) y Diferencias de stock (lo que se perdió o
+// sobró, al costo). Cada PC recuerda la última.
+const SOLAPAS = { plata: '💲 Plata', mercaderia: '📦 Mercadería', diferencias: '⚖️ Diferencias de stock' };
+let solapa = SOLAPAS[localStorage.getItem('reportes-solapa')] ? localStorage.getItem('reportes-solapa') : 'plata';
+let ctxR = null;           // el ctx de la app (para abrir los comprobantes)
 let sinDias = 30;          // "Sin movimiento": días sin ventas
 let verTodos = false;      // "Más vendidos": las primeras 50 o todas
 
-export async function pantallaReportes(vista) {
+export async function pantallaReportes(vista, ctx) {
+  if (ctx) ctxR = ctx;
   if (rango.tipo !== 'otro') { const [a, b] = RANGOS[rango.tipo](); rango.desde = dia(a); rango.hasta = dia(b); }
   const dias = Math.round((new Date(rango.hasta) - new Date(rango.desde)) / 864e5) + 1;
-  const cuerpo = solapa === 'mercaderia' ? await solapaMercaderia(vista, dias) : await solapaPlata(vista, dias);
+  const cuerpo = solapa === 'mercaderia' ? await solapaMercaderia(vista, dias)
+    : solapa === 'diferencias' ? await solapaDiferencias(vista) : await solapaPlata(vista, dias);
   vista.innerHTML = `<div class="cabecera"><h2>Reportes</h2></div>
     <div class="chips r-solapas" role="tablist">${Object.entries(SOLAPAS).map(([k, n]) =>
       `<button class="chip ${solapa === k ? 'elegido' : ''}" role="tab" aria-selected="${solapa === k}" data-solapa="${k}">${n}</button>`).join('')}</div>
@@ -141,6 +153,53 @@ async function solapaPlata(vista, dias) {
     if ($('#r-por-dia', vista)) activarGraficos($('#r-por-dia', vista), k => { const d = diasDe(r)[k]; rango = { tipo: 'otro', desde: d.dia, hasta: d.dia }; correr(() => pantallaReportes(vista)); });
     if ($('#r-por-hora', vista)) activarGraficos($('#r-por-hora', vista));
   };
+  return { html, activar };
+}
+
+// ---- Solapa Diferencias de stock (reporte_diferencias): faltantes y sobrantes de los AJ, salidas y entradas, y lo devuelto que
+// no volvió al stock, todo al costo guardado en cada comprobante (sin los anulados). Compara la merma con el período anterior.
+const TIPO_DIF = { recuento: 'Recuento', ajuste: 'Ajuste', salida: 'Salida', entrada: 'Entrada', devolucion: 'Devolución' };
+const conSigno = v => `<span class="${+v < 0 ? 'mal' : +v > 0 ? 'ok' : ''}">${+v > 0 ? '+' : ''}${plata(v)}</span>`;
+async function solapaDiferencias(vista) {
+  const [pd, ph, contra] = anterior(rango.tipo, rango.desde, rango.hasta);
+  const [r, a] = await Promise.all([llamar('reporte_diferencias', { p_desde: rango.desde, p_hasta: rango.hasta }),
+    llamar('reporte_diferencias', { p_desde: pd, p_hasta: ph }).catch(() => null)]);   // si falla la comparación, se muestra igual
+  const merma = +r.merma, cv = +r.costo_vendido, neto = +r.sobrante - +r.faltante;
+  const pct = cv > 0 ? (merma / cv * 100).toLocaleString('es-AR', { maximumFractionDigits: 1 }) : null;
+  const cuantos = (n, uno, varios) => +n === 1 ? `1 ${uno}` : `${n} ${varios}`;
+  const html = `
+    <p class="muted chico r-ayuda">Lo que se perdió o sobró de mercadería sin venderse ni comprarse, al costo de cada comprobante: ajustes y recuentos
+      (AJ), salidas (RE), entradas (RI) y lo devuelto por clientes que no volvió al stock. Los anulados no cuentan.</p>
+    <div class="c-tarjetas r-tarjetas">
+      ${tarjeta(merma > 0.004 ? 'rojo' : merma < -0.004 ? 'verde' : 'gris', ICO.balanza, merma < -0.004 ? 'Sobró en total' : 'Merma total', plata(Math.abs(merma)),
+        `${pct !== null && merma > 0.004 ? `${pct}% del costo de lo vendido (${plata(cv)})` : cv > 0 ? `costo de lo vendido: ${plata(cv)}` : 'sin ventas en el período'}${a ? '<br>' + comparar(merma, +a.merma, contra, true) : ''}`)}
+      ${tarjeta(+r.faltante ? 'rojo' : 'gris', ICO.menos, 'Faltante en ajustes', plata(r.faltante), cuantos(r.ajustes, 'ajuste o recuento (AJ)', 'ajustes y recuentos (AJ)'))}
+      ${tarjeta(+r.sobrante ? 'verde' : 'gris', ICO.mas, 'Sobrante en ajustes', plata(r.sobrante), `neto de los ajustes: ${conSigno(neto)}`)}
+      ${tarjeta(+r.salidas ? 'naranja' : 'gris', ICO.salida, 'Salidas de mercadería', plata(r.salidas), cuantos(r.n_salidas, 'salida (RE)', 'salidas (RE)'))}
+      ${tarjeta(+r.entradas ? 'azul' : 'gris', ICO.entrada, 'Entradas sin compra', plata(r.entradas), cuantos(r.n_entradas, 'entrada (RI)', 'entradas (RI)'))}
+      ${tarjeta(+r.devoluciones ? 'naranja' : 'gris', ICO.devolucion, 'Devuelto que no volvió al stock', plata(r.devoluciones), cuantos(r.n_devoluciones, 'devolución', 'devoluciones'))}
+    </div>
+    ${!r.comprobantes.length ? '<p class="muted">No hubo ajustes, entradas, salidas ni devoluciones con pérdida en este período.</p>' : `
+    ${titulo(ICO.etiqueta, 'Por motivo')}${tabla(['Motivo', 'Tipo', 'Comprobantes', 'Valor al costo'], r.por_motivo.map(x => [esc(x.motivo || '—'), TIPO_DIF[x.tipo] || esc(x.tipo), x.veces, conSigno(x.valor)]))}
+    <div class="dos-columnas">
+      <div>${titulo(ICO.paquete, 'Por categoría')}${tabla(['Categoría', 'Valor al costo'], r.por_categoria.map(x => [esc(x.categoria), conSigno(x.valor)]))}</div>
+      <div>${titulo(ICO.persona, 'Por usuario')}${tabla(['Quién lo hizo', 'Comprobantes', 'Valor al costo'], r.por_usuario.map(x => [esc(x.nombre || '—'), x.veces, conSigno(x.valor)]))}</div>
+    </div>
+    ${titulo(ICO.paquete, 'Productos con más diferencia')}<p class="muted chico r-ayuda">Primero los que más se perdieron. "Veces": en cuántos comprobantes aparece; uno que se corrige seguido conviene mirarlo.</p>
+    ${tabla(['Producto', 'Veces', 'Cantidad', 'Faltó o salió', 'Sobró o entró', 'Neto'], r.por_producto.slice(0, 50).map(x =>
+      [esc(x.nombre), x.veces, `${+x.cantidad > 0 ? '+' : ''}${cant(x.cantidad)}`, +x.faltante ? plata(x.faltante) : '—', +x.sobrante ? plata(x.sobrante) : '—', conSigno(x.valor)]))}
+    ${titulo(ICO.recibo, 'Comprobantes')}<p class="muted chico r-ayuda">Tocá uno para verlo.</p>
+    <div class="tabla-caja c-tabla"><table class="tabla"><thead><tr><th>Comprobante</th><th>Fecha</th><th>Motivo</th><th>Quién</th><th class="num">Productos</th><th class="num">Valor al costo</th></tr></thead>
+      <tbody>${r.comprobantes.map((x, k) => `<tr class="clic" tabindex="0" data-comp="${k}"><td>${TIPO_DIF[x.tipo] || ''} ${esc(x.etiqueta)}</td><td>${fecha(x.fecha)}</td>
+        <td>${esc(x.motivo || '—')}</td><td>${esc(x.usuario || '—')}</td><td class="num">${x.productos}</td><td class="num">${conSigno(x.valor)}</td></tr>`).join('')}</tbody></table></div>`}`;
+  // cada comprobante se abre con su detalle (la devolución, desde su venta); si se anula algo, se vuelve a armar el reporte
+  const activar = () => $$('[data-comp]', vista).forEach(tr => {
+    const x = r.comprobantes[+tr.dataset.comp], otraVez = () => correr(() => pantallaReportes(vista));
+    const abrir = () => x.tipo === 'devolucion' ? verVenta(x.id, ctxR, otraVez)
+      : x.tipo === 'salida' || x.tipo === 'entrada' ? verRemito(x.id, { ...ctxR, recargar: otraVez }) : verRecuento(x.id, ctxR, otraVez);
+    tr.onclick = abrir;
+    tr.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); abrir(); } };
+  });
   return { html, activar };
 }
 

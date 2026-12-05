@@ -157,6 +157,12 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
   dos o tres líneas, "Siguiente"/"Anterior" (y flechas), puntos, "Ir ahí" (abre esa pantalla y deja abajo a la derecha el cartel "Recorrido N de 7 · Seguir · ✕", que sigue en el paso siguiente) y "Saltear". Sale solo una vez: `recorridoPrimeraVez`
   (app.js, al entrar) si la config `recorrido_visto` no es true, y la guarda al cerrarlo. Después, en Ayuda: "▶ Ver el recorrido".
   (`inicio().arranque` quedó de los "primeros pasos" que se sacaron de Hoy; no se usa.)
+- **⚖️ Diferencias de stock** (tercera solapa, `reporte_diferencias(desde, hasta)`, solo dueño, tests/66): lo que cambió el stock sin venta ni
+  compra, al costo guardado en cada comprobante y sin los anulados: faltante y sobrante de los AJ (recuentos y ajustes, `recuento_items.costo`),
+  salidas RE y entradas RI (`remito_items.costo`) y lo devuelto que no volvió al stock (como `reporte()`). `merma` = −suma (faltante − sobrante +
+  salidas − entradas + devoluciones) y su % de `costo_vendido`; compara la merma con el período anterior (`comparar(..., alReves)`: subir es rojo).
+  `por_motivo` (con el tipo), `por_producto` (200, primero lo que más se perdió, con `veces`), `por_categoria`, `por_usuario` y `comprobantes`
+  (300; se abren con `verRecuento`, `verRemito` o, la devolución, `verVenta` de su venta).
 - `inicio()`: ventas de hoy, últimas ventas, caja y fiado pendiente. El empleado ve solo sus ventas y no la ganancia.
 - Hoy (`inicio.js`) suma, solo para el dueño, "A pagar a proveedores (7 días)" (`vencimientos(hoy + 7)`, roja si hay algo
   vencido; "ver vencimientos" abre `vencimientosModal` de proveedores.js) y "Productos para reponer" (del catálogo del
