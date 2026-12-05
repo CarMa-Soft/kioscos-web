@@ -744,3 +744,4 @@ details.pagadas summary h3 { display: inline-block; }
 .alta-parecidos { margin-bottom: .4rem; }
 .alta-parecidos p { margin: .2rem 0 .4rem; }
 .alta-parecidos .resultado { border: 1px solid var(--borde); border-radius: 8px; margin-bottom: .3rem; }
+.form label.check.alta-varios { align-items: flex-start; } .alta-varios input { margin-top: .25rem; }
