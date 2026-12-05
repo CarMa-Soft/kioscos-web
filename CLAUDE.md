@@ -608,7 +608,10 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
 - `ajustar_stock` exige el motivo (si cambia el stock). Pantalla `ficha_stock.js` (`pantallaFichaStock`, una `subpantalla` de Productos):
   rangos (hoy, 7 días, este mes, mes pasado, 90 días, este año, fechas), tarjetas, tabla y "Ajustar stock" (dueño: stock contado + motivo de
   una lista, `MOTIVOS`). Un renglón abre `verVenta`, `verCompra` o `verRemito` (exportado de remitos.js). También desde la ficha del
-  producto: "📋 Movimientos de stock". (Pendiente: que el stock de la ficha del producto deje de editarse.)
+  producto: "📋 Ver movimientos o ajustar", al lado del stock.
+- **El stock de un producto ya cargado solo cambia por un movimiento con comprobante o con "Ajustar stock"** (`20270216120000_stock_solo_con_ajuste`):
+  `guardar_producto` lo acepta al crear ("Stock inicial"); al editar, otro stock corta con un error (el mismo, o sin él, se guarda). La
+  ficha del producto lo muestra sin poder editarlo y no lo manda. Ya no se anota "Corrección desde la ficha" (queda en los movimientos viejos).
 
 ## Ayuda
 - `ayuda.js`: preguntas frecuentes y cómo hacer cada cosa (array `TEMAS`, por sección; `a: true` = solo el dueño), con

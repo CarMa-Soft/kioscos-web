@@ -24,8 +24,10 @@ select pruebas.ok(not exists (select 1 from jsonb_array_elements(public.pedidos(
   where i ->> 'producto_id' = current_setting('prueba.caja1')::jsonb ->> 'id'), 'mientras está a revisar no se propone pedirlo');
 
 \echo == El dueño lo revisa desde la ficha
+-- el stock real se pone con "Ajustar stock" (con el motivo); la ficha guarda lo demás
+select public.ajustar_stock((current_setting('prueba.caja1')::jsonb ->> 'id')::bigint, 0, 'Conteo');
 select public.guardar_producto(jsonb_build_object('id', current_setting('prueba.caja1')::jsonb ->> 'id', 'nombre', 'Alfajor triple',
-  'codigo', '7790000000231', 'precio', 850, 'costo', 500, 'stock', 0, 'stock_min', 5));
+  'codigo', '7790000000231', 'precio', 850, 'costo', 500, 'stock_min', 5));
 select pruebas.ok(not (pruebas.prod(current_setting('prueba.caja1')::jsonb ->> 'id') ->> 'a_revisar')::boolean
   and pruebas.prod(current_setting('prueba.caja1')::jsonb ->> 'id') ->> 'nombre' = 'Alfajor triple', 'al guardarlo deja de estar a revisar');
 select pruebas.ok(exists (select 1 from jsonb_array_elements(public.pedidos() -> 'sin_proveedor') i
