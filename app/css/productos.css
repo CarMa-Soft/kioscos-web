@@ -86,6 +86,6 @@ tr.p-guardado td { animation: p-destello 1.2s ease-out; }
 
 /* Ficha del producto: el stock se ve pero se cambia con "Ajustar stock" (en sus movimientos) */
 #f-prod .input:disabled { background: var(--fondo); color: inherit; cursor: default; }
-.p-ver-movs { align-self: flex-start; margin-top: .25rem; }
+.p-ver-movs { align-self: flex-start; margin-top: .25rem; display: flex; flex-wrap: wrap; gap: .25rem 1rem; }
 .p-fila-stock { align-items: flex-start; }   /* Stock (con "Ver movimientos" debajo) y Stock mínimo a la misma altura */
 .p-primera { margin: -.2rem 0 .6rem; }

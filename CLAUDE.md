@@ -609,8 +609,8 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
 
 ## Ficha de stock (Productos → tocar el stock)
 - `movimientos_stock` lleva `tipo` (`inicial`, `ajuste`, `venta`, `venta_anulada`, `devolucion`, `entrega`, `compra`, `compra_anulada`,
-  `devolucion_compra`, `entrada`, `salida`, `entrada_anulada`, `salida_anulada`) y el comprobante (`venta_id`, `compra_id`, `devolucion_id`,
-  `devolucion_compra_id`, `remito_id`, con referencias compuestas). **Toda función que mueve stock anota su movimiento con el tipo y el
+  `devolucion_compra`, `entrada`, `salida`, `entrada_anulada`, `salida_anulada`, `recuento`, `recuento_anulado`) y el comprobante (`venta_id`, `compra_id`, `devolucion_id`,
+  `devolucion_compra_id`, `remito_id`, `recuento_id`, con referencias compuestas). **Toda función que mueve stock anota su movimiento con el tipo y el
   comprobante** (una nueva también). `registrar_venta` lo anota desde `20270215120000_ficha_de_stock` (con la fecha de la venta; las
   de antes se agregaron ahí). "Stock inicial" toma el tipo `inicial` solo (trigger `movimientos_stock_tipo`); el resto sin tipo queda `ajuste`.
   Solo comprobantes internos: la factura electrónica no entra.
@@ -625,6 +625,23 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
 - **El stock de un producto ya cargado solo cambia por un movimiento con comprobante o con "Ajustar stock"** (`20270216120000_stock_solo_con_ajuste`):
   `guardar_producto` lo acepta al crear ("Stock inicial"); al editar, otro stock corta con un error (el mismo, o sin él, se guarda). La
   ficha del producto lo muestra sin poder editarlo y no lo manda. Ya no se anota "Corrección desde la ficha" (queda en los movimientos viejos).
+
+## Recuento de stock (Productos → 📋 Recuento de stock, solo el dueño)
+- `recuentos` (AJ-0001 por negocio, `etiqueta_recuento`; estado `abierto` | `confirmado` | `anulado`; **uno abierto por negocio**) y
+  `recuento_items` (uno por producto). El recuento abierto vive en la base: cada producto se guarda al contarlo (`contar_recuento(producto,
+  contado)`, lo empieza si no hay; `null` lo saca), así se sigue otro día o desde otra PC. `recuento_abierto()`, `empezar_recuento({motivo,
+  notas})`, `descartar_recuento()`.
+- **Lo vendido mientras se cuenta:** la primera vez que se cuenta un producto se guarda `stock_al_contar`; corregir lo contado no lo cambia
+  (para contarlo de nuevo desde cero, se saca y se vuelve a contar). `confirmar_recuento({id, motivo, notas})` aplica la diferencia
+  (contado − stock al contar) sobre el stock de ese momento y guarda `stock_antes`, `diferencia`, `costo` (el del producto al confirmar:
+  el comprobante no cambia después) y `stock_despues`. Los contados sin diferencia quedan en el comprobante, sin movimiento.
+- Movimientos `recuento` / `recuento_anulado` con `recuento_id` (la ficha de stock muestra AJ-0001 y el motivo; el dueño lo abre).
+  `anular_recuento(id)`: el movimiento al revés. `recuentos()` (los últimos 300 con faltante, sobrante y neto al costo) y `recuento(id)`.
+- Pantalla `recuento.js` (`pantallaRecuento`, `verRecuento`, PDF con jsPDF): escáner con "Cada lectura del lector suma 1" (cada PC lo
+  recuerda, localStorage `recuento-suma`; lo pesado siempre se escribe), guardado con una pequeña espera por producto, ⚠️ en las diferencias
+  grandes, y un código escaneado con el foco en una cantidad se toma como el próximo producto. tests/64.
+- **Ficha del producto:** "📋 Movimientos" (la ficha de stock) y "✏️ Ajustar stock" (`ajustarStock` de ficha_stock.js, la misma ventana
+  de la ficha de stock) por separado; ajustar desde ahí no cierra la ficha.
 
 ## Ayuda
 - `ayuda.js`: preguntas frecuentes y cómo hacer cada cosa (array `TEMAS`, por sección; `a: true` = solo el dueño), con
