@@ -212,7 +212,7 @@ export async function pantallaProductos(vista, ctx) {
         <label class="crece">Margen % <span class="muted chico" id="margen-ayuda"></span><input class="input" name="margen" inputmode="decimal" value="${v.margen != null ? +v.margen : margen(v) == null ? '' : Math.round(margen(v) * 10) / 10}"></label>
         <label class="crece">Precio de venta<input class="input" name="precio" inputmode="decimal" required value="${v.precio ?? ''}"></label></div>
       <label class="check"><input type="checkbox" name="margen_auto" ${v.margen != null ? 'checked' : ''}> Margen automático <span class="muted">(el precio sigue al costo: se recalcula solo al cargar una compra con costo nuevo)</span></label>
-      <div class="fila">${p
+      <div class="fila p-fila-stock">${p
         // ya cargado: el stock se ve pero se cambia con "Ajustar stock" (con el motivo), desde su ficha de stock
         ? `<label class="crece">Stock<input class="input" value="${cant(v.stock)}${v.por_peso ? ' kg' : ''}" disabled title="Se cambia con &quot;Ajustar stock&quot;, en los movimientos">
             <button type="button" class="link chico p-ver-movs" id="ver-movs">📋 Ver movimientos o ajustar</button></label>`
