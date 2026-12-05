@@ -88,3 +88,4 @@ tr.p-guardado td { animation: p-destello 1.2s ease-out; }
 #f-prod .input:disabled { background: var(--fondo); color: inherit; cursor: default; }
 .p-ver-movs { align-self: flex-start; margin-top: .25rem; }
 .p-fila-stock { align-items: flex-start; }   /* Stock (con "Ver movimientos" debajo) y Stock mínimo a la misma altura */
+.p-primera { margin: -.2rem 0 .6rem; }
