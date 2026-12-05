@@ -432,8 +432,8 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
 - `mostrarSeccion`: si la sección no se pudo cargar, muestra "No se pudo cargar" con Reintentar y Recargar la página.
 
 ## Lista de precios (para imprimir y etiquetar)
-- Productos: **precio y stock en la tabla** (`enLinea`): tocar el valor abre un campo; Enter o salir guarda, Esc cancela. Precio con
-  `cambiar_precio(p_id, p_precio)` (dueño; deja el producto sin margen automático; tests/33), stock con `ajustar_stock` ("Corrección desde la lista").
+- Productos: **precio en la tabla** (`enLinea`): tocar el valor abre un campo; Enter o salir guarda, Esc cancela. Con
+  `cambiar_precio(p_id, p_precio)` (dueño; deja el producto sin margen automático; tests/33). Tocar el **stock** abre la ficha de stock (abajo).
 - Productos → "📥 Importar" (`importar.js`, solo dueño): lee .xlsx (a mano: zip con fflate + DOMParser, la primera hoja;
   sin librerías de planillas) o CSV (; , o tab, UTF-8 o Windows-1252). Adivina las columnas por el título (`CAMPOS`, sin tildes), muestra
   las primeras filas y manda de a 1000 a `importar_productos(p_filas, p_actualizar)`: por código (o alternativo; sin código, por
@@ -593,6 +593,22 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
     si el envase trae varias unidades. Va en las etiquetas (abajo a la derecha, debajo del precio) y en la lista de precios en PDF (columna
     "Por kg / l", solo si alguno tiene contenido). Los productos por kilo no lo llevan: su precio ya es por kg.
 - El módulo se llama `catalogo_general.js`, con guion bajo: `pages.yml` solo marca la versión de los nombres `[a-z_]+.js`.
+
+## Ficha de stock (Productos → tocar el stock)
+- `movimientos_stock` lleva `tipo` (`inicial`, `ajuste`, `venta`, `venta_anulada`, `devolucion`, `entrega`, `compra`, `compra_anulada`,
+  `devolucion_compra`, `entrada`, `salida`, `entrada_anulada`, `salida_anulada`) y el comprobante (`venta_id`, `compra_id`, `devolucion_id`,
+  `devolucion_compra_id`, `remito_id`, con referencias compuestas). **Toda función que mueve stock anota su movimiento con el tipo y el
+  comprobante** (una nueva también). `registrar_venta` lo anota desde `20270215120000_ficha_de_stock` (con la fecha de la venta; las
+  de antes se agregaron ahí). "Stock inicial" toma el tipo `inicial` solo (trigger `movimientos_stock_tipo`); el resto sin tipo queda `ajuste`.
+  Solo comprobantes internos: la factura electrónica no entra.
+- `ficha_stock(producto, desde, hasta)` (todos los usuarios, sin costos; días del negocio): `inicial`, `entradas`, `salidas`, `final`,
+  `cantidad` y `movimientos` (hasta 3000, en orden) con `stock` después de cada uno, `numero` (#23, DV-0001, el comprobante del proveedor,
+  DP-0001, RI/RE-0001), `tercero` (cliente o proveedor), `detalle` (motivo del ajuste, de la entrada o salida, de la devolución) y `usuario`.
+  **El final es el stock de ahora menos lo movido después del período**: la ficha siempre cierra con el stock real. tests/61.
+- `ajustar_stock` exige el motivo (si cambia el stock). Pantalla `ficha_stock.js` (`pantallaFichaStock`, una `subpantalla` de Productos):
+  rangos (hoy, 7 días, este mes, mes pasado, 90 días, este año, fechas), tarjetas, tabla y "Ajustar stock" (dueño: stock contado + motivo de
+  una lista, `MOTIVOS`). Un renglón abre `verVenta`, `verCompra` o `verRemito` (exportado de remitos.js). También desde la ficha del
+  producto: "📋 Movimientos de stock". (Pendiente: que el stock de la ficha del producto deje de editarse.)
 
 ## Ayuda
 - `ayuda.js`: preguntas frecuentes y cómo hacer cada cosa (array `TEMAS`, por sección; `a: true` = solo el dueño), con
