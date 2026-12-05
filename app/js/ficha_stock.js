@@ -4,24 +4,14 @@
 // Solo comprobantes internos: la factura electrónica no entra. "Ajustar stock" (solo el dueño) pide el stock contado y el motivo.
 import { llamar } from './base.js';
 import * as cat from './catalogo.js';
-import { $, $$, esc, cant, fecha, numero, aviso, correr, modal, subpantalla } from './ui.js';
+import { $, $$, esc, cant, fechaAnio, numero, aviso, correr, modal, subpantalla } from './ui.js';
+import { fijar, htmlPeriodo, activarPeriodo } from './periodo.js';
 import { verVenta } from './caja.js';
 import { verCompra } from './compras.js';
 import { verRemito } from './remitos.js';
 
-const dia = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const sumar = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
-const RANGOS = {
-  hoy: ['Hoy', () => { const h = new Date(); return [h, h]; }],
-  semana: ['7 días', () => [sumar(new Date(), -6), new Date()]],
-  mes: ['Este mes', () => { const h = new Date(); return [new Date(h.getFullYear(), h.getMonth(), 1), h]; }],
-  mes_pasado: ['Mes pasado', () => { const h = new Date(); return [new Date(h.getFullYear(), h.getMonth() - 1, 1), new Date(h.getFullYear(), h.getMonth(), 0)]; }],
-  noventa: ['90 días', () => [sumar(new Date(), -89), new Date()]],
-  anio: ['Este año', () => { const h = new Date(); return [new Date(h.getFullYear(), 0, 1), h]; }],
-  otro: ['Elegir fechas', null],
-};
 // El período elegido se mantiene al pasar de un producto a otro
-let rango = { tipo: 'mes', desde: '', hasta: '' };
+const rango = { tipo: 'mes', desde: '', hasta: '' };
 
 // Cómo se llama cada tipo de movimiento (movimientos_stock.tipo)
 const TIPOS = {
@@ -47,7 +37,7 @@ export function pantallaFichaStock(vista, ctx, producto, alSalir) {
   const unidad = producto.por_peso ? ' kg' : '';
 
   async function pintar() {
-    if (rango.tipo !== 'otro') { const [a, b] = RANGOS[rango.tipo][1](); rango.desde = dia(a); rango.hasta = dia(b); }
+    fijar(rango);
     const f = await llamar('ficha_stock', { p_producto_id: producto.id, p_desde: rango.desde, p_hasta: rango.hasta });
     const p = f.producto;
     const tarjeta = (color, ico, etq, valor, subt = '') => `<div class="c-tarjeta ${color}"><span class="c-ico">${ico}</span><div><div class="etq">${etq}</div>
@@ -58,9 +48,7 @@ export function pantallaFichaStock(vista, ctx, producto, alSalir) {
           · stock actual <b>${cant(p.stock)}${unidad}</b></p></div>
       ${admin ? '<div class="acciones"><button class="btn primario" id="ajustar">Ajustar stock</button></div>' : ''}</div>
       <div class="c-filtros">
-        <div class="chips" id="rangos">${Object.entries(RANGOS).map(([k, [n]]) => `<button class="chip ${rango.tipo === k ? 'elegido' : ''}" data-r="${k}">${n}</button>`).join('')}</div>
-        ${rango.tipo === 'otro' ? `<div class="fila r-fechas"><label>Desde <input class="input" type="date" id="desde" value="${rango.desde}"></label>
-          <label>Hasta <input class="input" type="date" id="hasta" value="${rango.hasta}"></label></div>` : ''}
+        ${htmlPeriodo(rango, { sinTodo: true })}
       </div>
       <div class="c-tarjetas">
         ${tarjeta('gris', ICO.inicio, 'Stock al empezar', `${cant(f.inicial)}${unidad}`)}
@@ -75,7 +63,7 @@ export function pantallaFichaStock(vista, ctx, producto, alSalir) {
         ${movs.map((m, k) => {
           const abre = m.venta_id || m.compra_id || m.remito_id;
           return `<tr ${abre ? `class="clic" data-k="${k}" title="Ver el comprobante"` : ''}>
-            <td class="nowrap">${fecha(m.fecha)}</td>
+            <td class="nowrap">${fechaAnio(m.fecha)}</td>
             <td>${esc(TIPOS[m.tipo] || m.tipo)}${m.detalle ? `<div class="muted chico">${esc(m.detalle)}</div>` : ''}${m.usuario ? `<div class="muted chico">${esc(m.usuario)}</div>` : ''}</td>
             <td class="nowrap">${m.numero ? esc(m.numero) : '<span class="muted">—</span>'}</td>
             <td>${m.tercero ? esc(m.tercero) : ''}</td>
@@ -87,16 +75,7 @@ export function pantallaFichaStock(vista, ctx, producto, alSalir) {
       ${f.cantidad > movs.length ? `<p class="muted chico">Se muestran los primeros ${movs.length} de ${f.cantidad}: elegí un período más corto para ver el resto.</p>` : ''}`;
     window.scrollTo(0, 0);
     $('#volver', vista).onclick = () => sub.cerrar();
-    $$('[data-r]', vista).forEach(b => b.onclick = () => { rango.tipo = b.dataset.r; correr(pintar); });
-    if ($('#desde', vista)) {
-      const cambiar = () => {
-        const d = $('#desde', vista).value, h = $('#hasta', vista).value;
-        if (!d || !h) return;
-        if (h < d) return aviso('"Hasta" tiene que ser igual o posterior a "Desde"');
-        rango.desde = d; rango.hasta = h; correr(pintar);
-      };
-      $('#desde', vista).onchange = cambiar; $('#hasta', vista).onchange = cambiar;
-    }
+    activarPeriodo(vista, rango, () => correr(pintar));
     // el comprobante: si se anula o devuelve desde ahí, se vuelve a armar la ficha
     const otraVez = () => correr(pintar);
     const ctxFicha = { ...ctx, recargar: otraVez };

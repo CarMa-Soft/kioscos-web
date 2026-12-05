@@ -276,6 +276,10 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
   próximo) y `ultimo` (último movimiento); la lista se ordena por nombre, "debe desde", límite o saldo (clic en el título).
   La **ficha** es una pantalla dentro de Clientes (no una ventana): `subpantalla(volver)` de ui.js hace que "← Clientes", "atrás"
   y Esc vuelvan a la lista como estaba; las acciones (cobrar, editar, ajuste) siguen en ventanas chicas.
+  **Movimientos por período** (cliente y proveedor): `tablaMovimientos` de `periodo.js` (chips Hoy … Este año, Todo y "Elegir fechas";
+  de fábrica Todo; cada sección recuerda el suyo al pasar de una ficha a otra). Se filtran en el navegador: `cuenta_cliente` y
+  `cuenta_proveedor` traen todos los movimientos, así el saldo de cada renglón es el real; abajo, "Saldo anterior" y los totales del
+  período. Las fechas de estas listas y de la ficha de stock llevan el año (`fechaAnio` de ui.js).
   La ficha saca el **estado de cuenta** en PDF (jsPDF, con los productos de cada compra, `llamar('venta')`) o arma el texto para
   **WhatsApp** (`telefonoWhatsApp` de ui.js, también lo usa Pedidos: saca el 0 y el 15). Como el Fichero de GSCom.
 
@@ -606,7 +610,7 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
   DP-0001, RI/RE-0001), `tercero` (cliente o proveedor), `detalle` (motivo del ajuste, de la entrada o salida, de la devolución) y `usuario`.
   **El final es el stock de ahora menos lo movido después del período**: la ficha siempre cierra con el stock real. tests/61.
 - `ajustar_stock` exige el motivo (si cambia el stock). Pantalla `ficha_stock.js` (`pantallaFichaStock`, una `subpantalla` de Productos):
-  rangos (hoy, 7 días, este mes, mes pasado, 90 días, este año, fechas), tarjetas, tabla y "Ajustar stock" (dueño: stock contado + motivo de
+  rangos (hoy, 7 días, este mes, mes pasado, 90 días, este año, fechas; los chips son `htmlPeriodo` / `activarPeriodo` de `periodo.js`), tarjetas, tabla y "Ajustar stock" (dueño: stock contado + motivo de
   una lista, `MOTIVOS`). Un renglón abre `verVenta`, `verCompra` o `verRemito` (exportado de remitos.js). También desde la ficha del
   producto: "📋 Ver movimientos o ajustar", al lado del stock.
 - **El stock de un producto ya cargado solo cambia por un movimiento con comprobante o con "Ajustar stock"** (`20270216120000_stock_solo_con_ajuste`):

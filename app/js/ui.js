@@ -8,6 +8,8 @@ const fmtPlata = new Intl.NumberFormat('es-AR', { style: 'currency', currency: '
 export const plata = n => fmtPlata.format(+n || 0);
 export const cant = n => (+n || 0).toLocaleString('es-AR', { maximumFractionDigits: 3 });
 export const fecha = iso => iso ? new Date(iso).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : '—';
+// Lo mismo con el año (dd/mm/aa hh:mm): para listas que abarcan más de un año (cuentas, ficha de stock)
+export const fechaAnio = iso => iso ? new Date(iso).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : '—';
 // Fechas de calendario (AAAA-MM-DD: fecha de factura, vencimiento)
 export const dia = d => d ? new Date(d + 'T12:00').toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '—';
 export const hoyDia = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
