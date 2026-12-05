@@ -618,7 +618,7 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
   `cantidad` y `movimientos` (hasta 3000, en orden) con `stock` después de cada uno, `numero` (#23, DV-0001, el comprobante del proveedor,
   DP-0001, RI/RE-0001), `tercero` (cliente o proveedor), `detalle` (motivo del ajuste, de la entrada o salida, de la devolución) y `usuario`.
   **El final es el stock de ahora menos lo movido después del período**: la ficha siempre cierra con el stock real. tests/61.
-- `ajustar_stock` exige el motivo (si cambia el stock). Pantalla `ficha_stock.js` (`pantallaFichaStock`, una `subpantalla` de Productos):
+- `ajustar_stock` exige el motivo (si cambia el stock) y deja un comprobante AJ (ver Recuento de stock). Pantalla `ficha_stock.js` (`pantallaFichaStock`, una `subpantalla` de Productos):
   rangos (hoy, 7 días, este mes, mes pasado, 90 días, este año, fechas; los chips son `htmlPeriodo` / `activarPeriodo` de `periodo.js`), tarjetas, tabla y "Ajustar stock" (dueño: stock contado + motivo de
   una lista, `MOTIVOS`). Un renglón abre `verVenta`, `verCompra` o `verRemito` (exportado de remitos.js). También desde la ficha del
   producto: "📋 Ver movimientos o ajustar", al lado del stock.
@@ -640,6 +640,10 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
 - Pantalla `recuento.js` (`pantallaRecuento`, `verRecuento`, PDF con jsPDF): escáner con "Cada lectura del lector suma 1" (cada PC lo
   recuerda, localStorage `recuento-suma`; lo pesado siempre se escribe), guardado con una pequeña espera por producto, ⚠️ en las diferencias
   grandes, y un código escaneado con el foco en una cantidad se toma como el próximo producto. tests/64.
+- **Ajustar stock de un producto también deja un AJ** (base 66, `recuentos.origen` = `recuento` | `ajuste`): `ajustar_stock` crea un AJ de un
+  renglón ya confirmado (misma numeración; no toca el recuento abierto) y devuelve `comprobante {id, numero, etiqueta}`. El movimiento sigue
+  siendo tipo `ajuste` (con su motivo) y lleva `recuento_id`. "Stock inicial" (primera carga de un producto a revisar) no deja comprobante.
+  La lista "Ajustes anteriores (AJ)" (`recuentos()`, con `origen` y `producto`) muestra los dos. tests/65.
 - **Ficha del producto:** "📋 Movimientos" (la ficha de stock) y "✏️ Ajustar stock" (`ajustarStock` de ficha_stock.js, la misma ventana
   de la ficha de stock) por separado; ajustar desde ahí no cierra la ficha.
 
