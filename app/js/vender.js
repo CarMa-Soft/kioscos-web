@@ -268,7 +268,7 @@ export async function pantallaVender(vista, ctx) {
       <div class="fila"><label class="crece">Código de barras<input class="input mono" name="codigo" maxlength="40" value="${esCodigo ? esc(texto) : ''}" autocomplete="off"></label>
         <label class="crece">Precio<input class="input" name="precio" inputmode="decimal" autocomplete="off" required value="${esc(precio)}"></label></div>
       <p class="muted chico cg-ayuda" id="alta-general" hidden></p>
-      ${delCatalogo ? '' : '<label class="check"><input type="checkbox" name="varios"> No crear el producto: venderlo como <b>Varios</b> (algo que no va al catálogo, como una fotocopia o una seña)</label>'}
+      ${delCatalogo ? '' : '<label class="check alta-varios"><input type="checkbox" name="varios"><span>No crear el producto: venderlo como <b>Varios</b><br><span class="muted chico">Para algo que no va al catálogo, como una fotocopia o una seña.</span></span></label>'}
       <p class="muted chico" id="alta-nota">Queda <b>a revisar</b> en Productos, para completar el costo, la categoría y el stock.</p>
       <div class="fila fin"><button type="button" class="btn" data-cerrar>Cancelar</button><button class="btn primario" id="alta-ok">Crear y agregar</button></div></form>`,
       { alCerrar: () => enfocar() });
