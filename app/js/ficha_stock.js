@@ -9,6 +9,7 @@ import { fijar, htmlPeriodo, activarPeriodo } from './periodo.js';
 import { verVenta } from './caja.js';
 import { verCompra } from './compras.js';
 import { verRemito, salidaDe } from './remitos.js';
+import { verRecuento } from './recuento.js';
 
 // El período elegido se mantiene al pasar de un producto a otro
 const rango = { tipo: 'mes', desde: '', hasta: '' };
@@ -18,6 +19,7 @@ const TIPOS = {
   inicial: 'Stock inicial', ajuste: 'Ajuste', venta: 'Venta', venta_anulada: 'Anulación de venta', devolucion: 'Devolución de venta',
   entrega: 'Entrega pendiente', compra: 'Compra', compra_anulada: 'Anulación de compra', devolucion_compra: 'Devolución a proveedor',
   entrada: 'Entrada', salida: 'Salida', entrada_anulada: 'Anulación de entrada', salida_anulada: 'Anulación de salida',
+  recuento: 'Recuento', recuento_anulado: 'Anulación de recuento',
 };
 // Ajustar stock es para corregir el número contado. Lo que se rompe, vence o falta va por Salida de mercadería (con comprobante).
 const MOTIVOS = ['Conteo', 'Error de carga', 'Otro'];
@@ -62,7 +64,7 @@ export function pantallaFichaStock(vista, ctx, producto, alSalir) {
           <th class="num">Entrada</th><th class="num">Salida</th><th class="num">Stock</th></tr></thead><tbody>
         <tr class="fs-saldo"><td colspan="6" class="muted">Stock al empezar</td><td class="num"><b>${cant(f.inicial)}</b></td></tr>
         ${movs.map((m, k) => {
-          const abre = m.venta_id || m.compra_id || m.remito_id;
+          const abre = m.venta_id || m.compra_id || m.remito_id || (admin && m.recuento_id);
           return `<tr ${abre ? `class="clic" data-k="${k}" title="Ver el comprobante"` : ''}>
             <td class="nowrap">${fechaAnio(m.fecha)}</td>
             <td>${esc(TIPOS[m.tipo] || m.tipo)}${m.detalle ? `<div class="muted chico">${esc(m.detalle)}</div>` : ''}${m.usuario ? `<div class="muted chico">${esc(m.usuario)}</div>` : ''}</td>
@@ -85,47 +87,50 @@ export function pantallaFichaStock(vista, ctx, producto, alSalir) {
       if (m.venta_id) verVenta(m.venta_id, ctx, otraVez);
       else if (m.compra_id) verCompra(m.compra_id, ctxFicha);
       else if (m.remito_id) verRemito(m.remito_id, ctxFicha);
+      else if (m.recuento_id && admin) verRecuento(m.recuento_id, ctx, otraVez);
     });
-    if ($('#ajustar', vista)) $('#ajustar', vista).onclick = () => ajustar(p, otraVez);
-  }
-
-  // Ajustar stock: el stock contado y el motivo (queda como movimiento "Ajuste" en la ficha)
-  function ajustar(p, despues) {
-    const m = modal(`Ajustar stock · ${p.nombre}`, `<form class="form" id="f-ajuste">
-      <p>Stock en el sistema: <b>${cant(p.stock)}${unidad}</b></p>
-      <label>Stock contado<input class="input grande" name="nuevo" inputmode="decimal" required autofocus autocomplete="off"></label>
-      <p class="chico" id="diferencia">&nbsp;</p>
-      <label>Motivo<select class="input" name="motivo" required><option value="">Elegí el motivo…</option>${MOTIVOS.map(x => `<option>${x}</option>`).join('')}</select></label>
-      <label>Detalle <span class="muted" id="detalle-ayuda">(opcional)</span><input class="input" name="detalle" maxlength="80" autocomplete="off"></label>
-      <p class="chico">¿Se rompió, venció o lo robaron? <button type="button" class="link" id="a-salida">Hacé una Salida de mercadería ›</button></p>
-      <div class="fila fin"><button type="button" class="btn" data-cerrar>Cancelar</button><button class="btn primario">Guardar el ajuste</button></div></form>`);
-    const f = $('#f-ajuste', m.el);
-    $('#a-salida', m.el).onclick = () => { m.cerrar(); salidaDe(p); };
-    const dif = () => {
-      const v = numero(f.nuevo.value), d = Math.round((v - +p.stock) * 1000) / 1000;
-      $('#diferencia', m.el).innerHTML = f.nuevo.value.trim() === '' || !Number.isFinite(v) ? '&nbsp;'
-        : d === 0 ? 'Es el mismo stock: no hay nada que ajustar.'
-        : d > 0 ? `Queda una <b class="ok">entrada de ${cant(d)}${unidad}</b>.` : `Queda una <b class="mal">salida de ${cant(-d)}${unidad}</b>.`;
-    };
-    f.nuevo.oninput = dif;
-    f.motivo.onchange = () => { $('#detalle-ayuda', m.el).textContent = f.motivo.value === 'Otro' ? '(obligatorio: contá qué pasó)' : '(opcional)'; };
-    f.onsubmit = e => {
-      e.preventDefault();
-      const v = numero(f.nuevo.value), det = f.detalle.value.trim();
-      if (!Number.isFinite(v)) return aviso('Escribí el stock contado');
-      if (Math.abs(v - +p.stock) < 0.0005) return aviso('Es el mismo stock: no hay nada que ajustar');
-      if (!f.motivo.value) return aviso('Elegí el motivo');
-      if (f.motivo.value === 'Otro' && !det) return aviso('Contá qué pasó en el detalle');
-      const motivo = f.motivo.value === 'Otro' ? det : det ? `${f.motivo.value}: ${det}` : f.motivo.value;
-      correr(async () => {
-        const r = await llamar('ajustar_stock', { p_producto_id: p.id, p_nuevo: v, p_motivo: motivo });
-        m.cerrar();
-        aviso(`Stock de ${p.nombre}: ${cant(r.stock)}${unidad}`, 'ok');
-        cat.actualizar().catch(() => {});
-        despues();
-      });
-    };
+    if ($('#ajustar', vista)) $('#ajustar', vista).onclick = () => ajustarStock(p, otraVez);
   }
 
   return pintar();
+}
+
+// Ajustar stock de un producto: el stock contado y el motivo (queda como movimiento "Ajuste" en la ficha de stock).
+// También la abre la ficha del producto (productos.js). despues(producto) al guardar; antesDeSalida() si va a una Salida.
+export function ajustarStock(p, despues, { antesDeSalida } = {}) {
+  const unidad = p.por_peso ? ' kg' : '';
+  const m = modal(`Ajustar stock · ${p.nombre}`, `<form class="form" id="f-ajuste">
+    <p>Stock en el sistema: <b>${cant(p.stock)}${unidad}</b></p>
+    <label>Stock contado<input class="input grande" name="nuevo" inputmode="decimal" required autofocus autocomplete="off"></label>
+    <p class="chico" id="diferencia">&nbsp;</p>
+    <label>Motivo<select class="input" name="motivo" required><option value="">Elegí el motivo…</option>${MOTIVOS.map(x => `<option>${x}</option>`).join('')}</select></label>
+    <label>Detalle <span class="muted" id="detalle-ayuda">(opcional)</span><input class="input" name="detalle" maxlength="80" autocomplete="off"></label>
+    <p class="chico">¿Se rompió, venció o lo robaron? <button type="button" class="link" id="a-salida">Hacé una Salida de mercadería ›</button></p>
+    <div class="fila fin"><button type="button" class="btn" data-cerrar>Cancelar</button><button class="btn primario">Guardar el ajuste</button></div></form>`);
+  const f = $('#f-ajuste', m.el);
+  $('#a-salida', m.el).onclick = () => { m.cerrar(); antesDeSalida?.(); salidaDe(p); };
+  const dif = () => {
+    const v = numero(f.nuevo.value), d = Math.round((v - +p.stock) * 1000) / 1000;
+    $('#diferencia', m.el).innerHTML = f.nuevo.value.trim() === '' || !Number.isFinite(v) ? '&nbsp;'
+      : d === 0 ? 'Es el mismo stock: no hay nada que ajustar.'
+      : d > 0 ? `Queda una <b class="ok">entrada de ${cant(d)}${unidad}</b>.` : `Queda una <b class="mal">salida de ${cant(-d)}${unidad}</b>.`;
+  };
+  f.nuevo.oninput = dif;
+  f.motivo.onchange = () => { $('#detalle-ayuda', m.el).textContent = f.motivo.value === 'Otro' ? '(obligatorio: contá qué pasó)' : '(opcional)'; };
+  f.onsubmit = e => {
+    e.preventDefault();
+    const v = numero(f.nuevo.value), det = f.detalle.value.trim();
+    if (!Number.isFinite(v)) return aviso('Escribí el stock contado');
+    if (Math.abs(v - +p.stock) < 0.0005) return aviso('Es el mismo stock: no hay nada que ajustar');
+    if (!f.motivo.value) return aviso('Elegí el motivo');
+    if (f.motivo.value === 'Otro' && !det) return aviso('Contá qué pasó en el detalle');
+    const motivo = f.motivo.value === 'Otro' ? det : det ? `${f.motivo.value}: ${det}` : f.motivo.value;
+    correr(async () => {
+      const r = await llamar('ajustar_stock', { p_producto_id: p.id, p_nuevo: v, p_motivo: motivo });
+      m.cerrar();
+      aviso(`Stock de ${p.nombre}: ${cant(r.stock)}${unidad}`, 'ok');
+      cat.actualizar().catch(() => {});
+      despues(r);
+    });
+  };
 }

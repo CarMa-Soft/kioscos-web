@@ -10,13 +10,15 @@ import { porProducto, aQuien } from './entregas.js';
 import { importarProductos } from './importar.js';
 import * as fi from './factura_impuestos.js';
 import { UNIDADES, CATEGORIAS, idCategoria, delCatalogoGeneral, pantallaCatalogoGeneral } from './catalogo_general.js';
-import { pantallaFichaStock } from './ficha_stock.js';
+import { pantallaFichaStock, ajustarStock } from './ficha_stock.js';
+import { pantallaRecuento } from './recuento.js';
 
 // Lo que se eligió en la lista se mantiene al ir y volver de la sección
 let filtro = '', grupo = 'todos', categoria = '', orden = { col: 'nombre', asc: true };
 let enLista = false;   // mostrando la lista de precios para imprimir
 let enPromos = false;  // mostrando las promociones
 let enGeneral = false; // en Cargar productos (catálogo general y nuevos)
+let enRecuento = false; // en el recuento de stock
 let fichaStock = null; // el producto cuya ficha de stock se abre (una vez: al volver, la lista)
 // Desde Inicio: abrir la lista con los productos a revisar
 export function verARevisar() { grupo = 'revisar'; filtro = ''; categoria = ''; }
@@ -49,6 +51,7 @@ export async function pantallaProductos(vista, ctx) {
   if (enLista) return pantallaListaPrecios(vista, ctx, () => { enLista = false; ctx.recargar(); });
   if (enPromos) return pantallaPromociones(vista, ctx, () => { enPromos = false; ctx.recargar(); });
   if (enGeneral) return pantallaCatalogoGeneral(vista, ctx, () => { enGeneral = false; ctx.recargar(); });
+  if (enRecuento) return pantallaRecuento(vista, ctx, () => { enRecuento = false; ctx.recargar(); });
   if (fichaStock) { const p = fichaStock; fichaStock = null; return pantallaFichaStock(vista, ctx, p, () => ctx.recargar()); }
   // el catálogo trae solo los activos (con costos: solo el dueño los recibe); los dados de baja vienen aparte
   const [r, bajas, entregas] = await Promise.all([llamar('catalogo'), llamar('productos_de_baja'), porProducto()]);
@@ -62,7 +65,7 @@ export async function pantallaProductos(vista, ctx) {
   const valorVenta = activos.reduce((s, p) => s + Math.max(0, +p.stock) * +p.precio, 0);
   const nReponer = cuenta('reponer'), nSinStock = cuenta('sin-stock');
   vista.innerHTML = `<div class="cabecera"><h2>Productos <span class="muted">(${activos.length})</span></h2>
-      <div class="acciones p-acciones"><button class="btn" id="fe-imp" hidden>🧾 Impuestos</button><button class="btn" id="lista-precios">🏷️ Lista de precios</button><button class="btn" id="promociones" title="3x2, 2 por $X, la 2ª al 50%…: se aplican solas en Vender">🎁 Promociones</button><button class="btn" id="aumento">Precios y márgenes</button><button class="btn" id="categorias">Categorías</button><button class="btn" id="general" ${(ctx.negocio.modulos || []).includes('catalogo_general') ? '' : 'hidden'} title="Recorré la góndola escaneando: los que están en el catálogo general (más de 75.000) vienen con nombre, marca y contenido; los que no, los cargás ahí mismo">📦 Cargar productos</button><button class="btn" id="importar" title="Cargar o actualizar muchos productos desde una planilla de Excel o CSV">📥 Importar</button><button class="btn primario" id="nuevo">＋ Nuevo producto</button></div></div>
+      <div class="acciones p-acciones"><button class="btn" id="recuento" title="Contá muchos productos (escaneando o escribiendo) y ajustá todas las diferencias juntas, con un comprobante valorizado al costo">📋 Recuento de stock</button><button class="btn" id="fe-imp" hidden>🧾 Impuestos</button><button class="btn" id="lista-precios">🏷️ Lista de precios</button><button class="btn" id="promociones" title="3x2, 2 por $X, la 2ª al 50%…: se aplican solas en Vender">🎁 Promociones</button><button class="btn" id="aumento">Precios y márgenes</button><button class="btn" id="categorias">Categorías</button><button class="btn" id="general" ${(ctx.negocio.modulos || []).includes('catalogo_general') ? '' : 'hidden'} title="Recorré la góndola escaneando: los que están en el catálogo general (más de 75.000) vienen con nombre, marca y contenido; los que no, los cargás ahí mismo">📦 Cargar productos</button><button class="btn" id="importar" title="Cargar o actualizar muchos productos desde una planilla de Excel o CSV">📥 Importar</button><button class="btn primario" id="nuevo">＋ Nuevo producto</button></div></div>
     <div class="c-tarjetas">
       <div class="c-tarjeta verde"><span class="c-ico">${ICO.productos}</span><div><div class="etq">Productos activos</div><div class="valor">${activos.length}</div>
         <div class="c-sub">${bajas.length ? `${bajas.length} desactivado${bajas.length === 1 ? '' : 's'}` : 'ninguno desactivado'}</div></div></div>
@@ -189,10 +192,12 @@ export async function pantallaProductos(vista, ctx) {
   $('#lista-precios').onclick = () => { enLista = true; ctx.recargar(); };
   $('#promociones').onclick = () => { enPromos = true; ctx.recargar(); };
   $('#general').onclick = () => { enGeneral = true; ctx.recargar(); };
+  $('#recuento').onclick = () => { enRecuento = true; ctx.recargar(); };
   pintar();
 
   const conBalanza = (ctx.negocio.modulos || []).includes('balanza');   // el código de balanza (PLU), solo con el módulo
   function ficha(p) {
+    let stockAjustado = false;   // se ajustó el stock desde la ficha: al cerrarla, la lista se vuelve a armar
     const v = p || { por_peso: false, favorito: false, activo: true, margen: +(ctx.config.margen ?? 40) > 0 ? +(ctx.config.margen ?? 40) : null };
     const m = modal(p ? 'Editar producto' : 'Nuevo producto', `<form class="form ancho" id="f-prod">
       ${p && entregas[p.id] ? `<div class="p-aviso">📦 Para entregar (ventas ya cobradas y encargos): ${entregas[p.id].map(aQuien).join('; ')}</div>` : ''}
@@ -218,8 +223,9 @@ export async function pantallaProductos(vista, ctx) {
             <button type="button" class="link chico p-ver-movs" id="ver-movs">📋 Ver movimientos</button></label>`
         : p
         // ya cargado: el stock se ve pero se cambia con "Ajustar stock" (con el motivo), desde su ficha de stock
-        ? `<label class="crece">Stock<input class="input" value="${cant(v.stock)}${v.por_peso ? ' kg' : ''}" disabled title="Se cambia con &quot;Ajustar stock&quot;, en los movimientos">
-            <button type="button" class="link chico p-ver-movs" id="ver-movs">📋 Ver movimientos o ajustar</button></label>`
+        ? `<label class="crece">Stock<input class="input" id="stock-ver" value="${cant(v.stock)}${v.por_peso ? ' kg' : ''}" disabled title="Se cambia con &quot;Ajustar stock&quot;">
+            <span class="p-ver-movs"><button type="button" class="link chico" id="ver-movs">📋 Movimientos</button>
+              <button type="button" class="link chico" id="ajustar-stock">✏️ Ajustar stock</button></span></label>`
         : `<label class="crece">Stock inicial<input class="input" name="stock" inputmode="decimal" value="0"></label>`}
         <label class="crece">Stock mínimo<input class="input" name="stock_min" inputmode="decimal" value="${v.stock_min ?? 0}"></label></div>
       ${p?.a_revisar ? '<p class="muted chico p-primera">Es la primera carga del stock: poné lo que contaste. Queda como "Stock inicial" en sus movimientos. Cuando deja de estar a revisar (al guardarlo con el costo), se cambia solo con "Ajustar stock".</p>' : ''}
@@ -231,8 +237,13 @@ export async function pantallaProductos(vista, ctx) {
       <div id="fe-impuestos"></div>
       ${p ? `<label class="check"><input type="checkbox" name="activo" ${v.activo !== false ? 'checked' : ''}> Activo <span class="muted">(si lo destildás no aparece para vender)</span></label>` : ''}
       <div class="fila fin">${p ? '<button type="button" class="btn peligro izq" id="eliminar">Eliminar</button>' : ''}
-        <button type="button" class="btn" data-cerrar>Cancelar</button><button class="btn primario">Guardar</button></div></form>`, { ancho: true });
+        <button type="button" class="btn" data-cerrar>Cancelar</button><button class="btn primario">Guardar</button></div></form>`, { ancho: true, alCerrar: () => { if (stockAjustado) ctx.recargar(); } });
     if (p) $('#ver-movs', m.el).onclick = () => { m.cerrar(); verStock(p); };
+    // Ajustar stock de este producto sin salir de la ficha: al guardar se ve el stock nuevo y, al cerrar la ficha, la lista se actualiza
+    if ($('#ajustar-stock', m.el)) $('#ajustar-stock', m.el).onclick = () => ajustarStock(p, r => {
+      p.stock = r.stock; stockAjustado = true;
+      $('#stock-ver', m.el).value = `${cant(r.stock)}${p.por_peso ? ' kg' : ''}`;
+    }, { antesDeSalida: () => { stockAjustado = false; m.cerrar(); } });
     // primera carga del stock (a revisar): si cambió, al guardar va como ajuste "Stock inicial"
     const stockNuevo = () => { const x = $('[name=stock_nuevo]', m.el); return x && x.value.trim() !== '' ? numero(x.value) : null; };
     const cambioStock = () => { const x = stockNuevo(); return p && x != null && Number.isFinite(x) && Math.abs(x - +p.stock) >= 0.0005 ? Math.round((x - +p.stock) * 1000) / 1000 : 0; };
@@ -326,7 +337,7 @@ export async function pantallaProductos(vista, ctx) {
         if (env.dataset.cargado && env.value !== env.dataset.antes) await llamar('envase_producto', { p_producto_id: r.id, p_tipo_id: env.value ? +env.value : null });
         if (auto || p?.margen != null) await llamar('margen_producto', { p_id: r.id, p_margen: auto ? mg : null });
         if (cambioStock()) await llamar('ajustar_stock', { p_producto_id: r.id, p_nuevo: stockNuevo(), p_motivo: 'Stock inicial' });
-        m.cerrar();
+        stockAjustado = false; m.cerrar();
         aviso(tilde && !auto ? 'Producto guardado con precio fijo: para el margen automático hacen falta el costo y el margen' : 'Producto guardado', tilde && !auto ? 'info' : 'ok');
         await cat.actualizar(); ctx.recargar();
       });
