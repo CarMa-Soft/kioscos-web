@@ -1,10 +1,14 @@
 // Proveedores (solo dueño): lista con lo que se les debe, ficha con la cuenta, pagos, ajustes y datos
 import { llamar } from './base.js';
-import { $, $$, esc, plata, fecha, dia, hoyDia, sumarDias, textoVence, numero, aviso, correr, modal, confirmar, subpantalla, tarjeta } from './ui.js';
+import { $, $$, esc, plata, fecha, fechaAnio, dia, hoyDia, sumarDias, textoVence, numero, aviso, correr, modal, confirmar, subpantalla, tarjeta } from './ui.js';
+import { fijar, activarPeriodo, tablaMovimientos, irAMovimientos } from './periodo.js';
+import { pdfMovimientos } from './movimientos_pdf.js';
 import { verCompra } from './compras.js';
 
 // Lo elegido se mantiene al ir y volver de la sección
 let filtro = '', grupo = 'todos';
+// Período de los movimientos de la cuenta: se mantiene al pasar de un proveedor a otro
+const periodoMovs = fijar({ tipo: 'todo', desde: '', hasta: '' });
 const textoSaldo = s => +s > 0.004 ? 'Le debés ' + plata(s) : +s < -0.004 ? 'A favor ' + plata(-s) : 'Al día';
 
 // Íconos de las tarjetas (trazos SVG, toman el color del texto). Los estilos son los de Clientes (clases c- en app.css).
@@ -70,11 +74,12 @@ function ficha(id, ctx, vista) {
     const debe = +p.saldo > 0.004, aFavor = +p.saldo < -0.004;
     const proxima = p.deudas.map(d => d.vencimiento).filter(Boolean).sort()[0];
     const vencido = p.deudas.filter(d => d.vencimiento && d.vencimiento < hoyDia()).reduce((x, d) => x + +d.pendiente, 0);
-    vista.innerHTML = `<div class="cabecera"><div><button class="link cf-volver" id="volver">← Proveedores</button><h2>${esc(p.nombre)}</h2>
+    vista.innerHTML = `<div class="cabecera cf-cabecera"><div><button class="link cf-volver" id="volver">← Proveedores</button><h2>${esc(p.nombre)}</h2>
         <p class="muted">${[p.cuit && 'CUIT ' + p.cuit, p.contacto, p.telefono && 'Tel. ' + p.telefono].filter(Boolean).map(esc).join(' · ') || 'Sin datos de contacto'}</p></div>
       <div class="acciones"><button class="btn primario" id="pagar">Registrar pago</button>
         ${+p.sin_aplicar > 0.004 && p.deudas.length ? `<button class="btn" id="aplicar">Aplicar lo que está a cuenta (${plata(p.sin_aplicar)})</button>` : ''}
         <button class="btn" id="ajuste">Saldo inicial / ajuste</button>
+        <button class="btn" id="ver-movs">📋 Ver movimientos</button>
         <button class="btn" id="editar">Editar datos</button><button class="btn peligro" id="eliminar">Eliminar</button></div></div>
     <div class="c-tarjetas">
       <div class="c-tarjeta ${debe ? 'rojo' : 'verde'}"><span class="c-ico">${ICO.plata}</span><div><div class="etq">Cuenta</div>
@@ -95,18 +100,34 @@ function ficha(id, ctx, vista) {
         : '<tbody><tr><td class="muted vacio">No le debés ninguna factura.</td></tr></tbody>'}</table></div>
       ${+p.sin_aplicar > 0.004 ? `<p class="chico">A cuenta, sin aplicar a ninguna factura: <b class="ok">${plata(p.sin_aplicar)}</b></p>` : ''}
       ${p.notas ? `<p class="muted chico">Notas: ${esc(p.notas)}</p>` : ''}
-    </section><section>
-      <div class="c-titulo">${ICO.lista}<h3>Movimientos</h3></div>
-      <div class="tabla-caja c-tabla"><table class="tabla">${movs.length ? `<thead><tr><th>Fecha</th><th>Concepto</th><th class="num">Compra / suma</th><th class="num">Pagado / resta</th><th class="num">Saldo</th><th></th></tr></thead><tbody>
-        ${movs.map(x => `<tr class="${x.anulado ? 'anulada' : ''}"><td class="nowrap">${fecha(x.fecha)}</td><td>${linkCompra(x.compra_id, x.concepto)}${x.forma ? ` <span class="muted">(${esc(x.forma)}${x.de_caja ? ', de la caja' : ''})</span>` : ''}<div class="muted chico">${esc(x.usuario)}</div></td>
-          <td class="num nowrap">${+x.monto > 0 ? plata(x.monto) : ''}</td><td class="num ok nowrap">${+x.monto < 0 ? plata(-x.monto) : ''}</td><td class="num nowrap">${plata(x.saldo)}</td>
-          <td class="num">${['pago', 'ajuste'].includes(x.tipo) && !x.compra_id && !x.anulado ? `<button class="link" data-anular="${x.id}">Anular</button>` : ''}</td></tr>`).join('')}</tbody>`
-        : '<tbody><tr><td class="muted vacio">Sin movimientos. Si ya le debías algo, cargalo con "Saldo inicial / ajuste".</td></tr></tbody>'}</table></div>
-    </section></div>`;
+    </section><section id="cf-movs"></section></div>`;
     window.scrollTo(0, 0);
     if (!sub) sub = subpantalla(() => { sub = null; ctx.recargar(); });
     $('#volver').onclick = () => sub.cerrar();
     const otraVez = () => ficha(id, ctx, vista);
+    // Movimientos del período elegido (se filtran acá: la base los trae todos y el saldo es el de siempre)
+    const pintarMovs = () => {
+      const caja = $('#cf-movs', vista);
+      caja.innerHTML = tablaMovimientos(movs, periodoMovs, { titulo: ICO.lista, suma: 'Compra / suma', resta: 'Pagado / resta',
+        vacio: 'Sin movimientos. Si ya le debías algo, cargalo con "Saldo inicial / ajuste".', clase: x => x.anulado ? 'anulada' : '',
+        concepto: x => `${linkCompra(x.compra_id, x.concepto)}${x.forma ? ` <span class="muted">(${esc(x.forma)}${x.de_caja ? ', de la caja' : ''})</span>` : ''}<div class="muted chico">${esc(x.usuario)}</div>`,
+        extra: x => ['pago', 'ajuste'].includes(x.tipo) && !x.compra_id && !x.anulado ? `<button class="link" data-anular="${x.id}">Anular</button>` : '', pdf: true });
+      activarPeriodo(caja, periodoMovs, pintarMovs);
+      $('[data-pdf]', caja)?.addEventListener('click', () => correr(() => pdfMovimientos({ ctx, movs, estado: periodoMovs,
+        titulo: 'Movimientos de la cuenta', quien: `Proveedor: ${p.nombre}${p.cuit ? ' (CUIT ' + p.cuit + ')' : ''}`, suma: 'Compra / suma', resta: 'Pagado / resta',
+        archivo: `Movimientos ${p.nombre}`, anulado: x => x.anulado, detalle: { campo: 'compra_id', funcion: 'compra' },
+        texto: x => x.concepto + (x.forma ? ` (${x.forma}${x.de_caja ? ', de la caja' : ''})` : ''),
+        textoSaldo: s => +s > 0.004 ? `Saldo al cierre: ${plata(s)} a pagar a ${p.nombre}` : +s < -0.004 ? `Saldo al cierre: ${plata(-s)} a nuestro favor` : 'Saldo al cierre: la cuenta está al día' })));
+      $$('[data-compra]', caja).forEach(b => b.onclick = () => verCompra(+b.dataset.compra, { ...ctx, recargar: otraVez }));
+      $$('[data-anular]', caja).forEach(b => b.onclick = () => anularMov(+b.dataset.anular));
+    };
+    const anularMov = async movId => {
+      const x = movs.find(y => y.id === movId);
+      if (!await confirmar('Anular movimiento', `Se anula "${x.concepto}" por ${plata(Math.abs(x.monto))}${x.de_caja ? ' y la plata vuelve a la caja del turno abierto' : ''}.`, 'Anular')) return;
+      correr(async () => { await llamar('anular_mov_proveedor', { p_id: x.id }); aviso('Movimiento anulado', 'ok'); otraVez(); });
+    };
+    pintarMovs();
+    $('#ver-movs').onclick = () => irAMovimientos($('#cf-movs', vista));
     $('#pagar').onclick = () => pagar(p, otraVez);
     if ($('#aplicar')) $('#aplicar').onclick = () => aplicar(p, otraVez);
     $('#ajuste').onclick = () => ajuste(p, movs.length, otraVez);
@@ -117,11 +138,6 @@ function ficha(id, ctx, vista) {
       if (!await confirmar('Eliminar proveedor', `¿Eliminar a ${p.nombre}? Solo se puede si no tiene compras y su cuenta está en cero.`, 'Eliminar')) return;
       correr(async () => { await llamar('eliminar_proveedor', { p_id: p.id }); aviso('Proveedor eliminado', 'ok'); sub.cerrar(); });
     };
-    $$('[data-anular]', vista).forEach(b => b.onclick = async () => {
-      const x = movs.find(y => y.id === +b.dataset.anular);
-      if (!await confirmar('Anular movimiento', `Se anula "${x.concepto}" por ${plata(Math.abs(x.monto))}${x.de_caja ? ' y la plata vuelve a la caja del turno abierto' : ''}.`, 'Anular')) return;
-      correr(async () => { await llamar('anular_mov_proveedor', { p_id: x.id }); aviso('Movimiento anulado', 'ok'); otraVez(); });
-    });
   });
 }
 

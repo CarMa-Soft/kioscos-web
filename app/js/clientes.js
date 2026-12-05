@@ -2,7 +2,9 @@
 // qué compras va el pago, ajustes (solo dueño). Como la cuenta del proveedor. La lista se ordena por nombre, saldo, límite o
 // antigüedad de la deuda; la ficha saca el estado de cuenta en PDF o lo arma para mandar por WhatsApp.
 import { llamar } from './base.js';
-import { $, $$, esc, plata, cant, fecha, dia, hoyDia, textoVence, numero, aviso, correr, modal, confirmar, telefonoWhatsApp, subpantalla, tarjeta } from './ui.js';
+import { fijar, activarPeriodo, tablaMovimientos, irAMovimientos } from './periodo.js';
+import { pdfMovimientos } from './movimientos_pdf.js';
+import { $, $$, esc, plata, cant, fechaAnio, dia, hoyDia, textoVence, numero, aviso, correr, modal, confirmar, telefonoWhatsApp, subpantalla, tarjeta } from './ui.js';
 import { verVenta } from './caja.js';
 import { envasesDelCliente } from './envases.js';
 import { repartoDelCliente } from './reparto.js';
@@ -13,6 +15,8 @@ const linkVenta = (ventaId, texto) => ventaId ? `<button class="link" data-venta
 
 // Lo elegido se mantiene al ir y volver de la sección
 let filtro = '', grupo = 'todos', orden = { col: 'nombre', asc: true };
+// Período de los movimientos de la cuenta: se mantiene al pasar de un cliente a otro
+const periodoMovs = fijar({ tipo: 'todo', desde: '', hasta: '' });
 export function verDeudores() { grupo = 'deben'; filtro = ''; orden = { col: 'saldo', asc: false }; }
 
 // Íconos de las tarjetas (trazos SVG, toman el color del texto)
@@ -98,7 +102,7 @@ export async function pantallaClientes(vista, ctx) {
       const vence = c.pendientes.map(d => d.vencimiento).sort()[0];
       const dias = masVieja ? Math.max(0, Math.floor((Date.now() - new Date(masVieja.fecha)) / 864e5)) : 0;
       const debe = +c.saldo > 0.004, aFavor = +c.saldo < -0.004;
-      vista.innerHTML = `<div class="cabecera"><div><button class="link cf-volver" id="volver">← Clientes</button><h2>${esc(c.nombre)}</h2>
+      vista.innerHTML = `<div class="cabecera cf-cabecera"><div><button class="link cf-volver" id="volver">← Clientes</button><h2>${esc(c.nombre)}</h2>
           <p class="muted">${[c.telefono, [c.direccion, c.localidad].filter(Boolean).join(', '), c.email, c.documento ? (c.documento.length === 11 ? 'CUIT ' : 'DNI ') + c.documento : '',
             c.condicion_iva && +c.condicion_iva !== 5 ? IVA[c.condicion_iva] : ''].filter(Boolean).map(esc).join(' · ') || 'Sin datos de contacto'}${c.notas ? ' · ' + esc(c.notas) : ''}</p></div>
         <div class="acciones"><button class="btn primario" id="cobrar">Cobrar</button>
@@ -106,6 +110,7 @@ export async function pantallaClientes(vista, ctx) {
           <button class="btn" id="estado-wa" title="${c.telefono ? 'Arma el mensaje con lo que debe y abre WhatsApp' : 'No tiene teléfono: vas a elegir el contacto en WhatsApp'}">WhatsApp</button>
           ${+c.a_favor > 0.004 && c.pendientes.length ? `<button class="btn" id="aplicar">Aplicar lo que está a favor (${plata(c.a_favor)})</button>` : ''}
           ${admin ? '<button class="btn" id="ajuste">Deuda anterior / ajuste</button>' : ''}
+          <button class="btn" id="ver-movs">📋 Ver movimientos</button>
           <button class="btn" id="editar">Editar datos</button>${admin ? '<button class="btn peligro" id="eliminar">Eliminar</button>' : ''}</div></div>
       <div class="c-tarjetas">
         <div class="c-tarjeta ${debe ? 'rojo' : 'verde'}"><span class="c-ico">${ICO.plata}</span><div><div class="etq">Cuenta</div>
@@ -122,26 +127,35 @@ export async function pantallaClientes(vista, ctx) {
       <div class="cf-cols"><section>
         <div class="c-titulo">${ICO.recibo}<h3>Compras pendientes</h3></div>
         <div class="tabla-caja c-tabla"><table class="tabla">${c.pendientes.length ? `<thead><tr><th>Compra</th><th>Fecha</th><th>Vence</th><th class="num">Importe</th><th class="num">Pagado</th><th class="num">Pendiente</th></tr></thead><tbody>
-          ${c.pendientes.map(d => `<tr><td class="nowrap">${linkVenta(d.venta_id, nombreDeuda(d))}</td><td class="nowrap">${fecha(d.fecha)}</td><td>${dia(d.vencimiento)}<div class="chico">${textoVence(d.vencimiento)}</div></td>
+          ${c.pendientes.map(d => `<tr><td class="nowrap">${linkVenta(d.venta_id, nombreDeuda(d))}</td><td class="nowrap">${fechaAnio(d.fecha)}</td><td>${dia(d.vencimiento)}<div class="chico">${textoVence(d.vencimiento)}</div></td>
             <td class="num nowrap">${plata(d.importe)}</td><td class="num ok nowrap">${+d.aplicado ? plata(d.aplicado) : ''}</td><td class="num nowrap"><b>${plata(d.pendiente)}</b></td></tr>`).join('')}</tbody>`
           : '<tbody><tr><td class="muted vacio">No debe ninguna compra.</td></tr></tbody>'}</table></div>
         ${+c.a_favor > 0.004 ? `<p class="chico">A favor, sin aplicar a ninguna compra: <b class="ok">${plata(c.a_favor)}</b></p>` : ''}
         ${c.pagadas.length ? `<details class="pagadas"><summary><h3>Compras pagadas <span class="muted">(${c.pagadas.length}${c.pagadas.length === 100 ? ', las últimas' : ''})</span></h3></summary>
           <div class="tabla-caja c-tabla"><table class="tabla"><thead><tr><th>Compra</th><th>Fecha</th><th class="num">Importe</th><th>Pagada el</th></tr></thead><tbody>
-          ${c.pagadas.map(d => `<tr><td class="nowrap">${linkVenta(d.venta_id, nombreDeuda(d))}</td><td class="nowrap">${fecha(d.fecha)}</td><td class="num nowrap">${plata(d.importe)}</td><td class="nowrap">${fecha(d.pagada)}</td></tr>`).join('')}</tbody></table></div></details>` : ''}
-      </section><section>
-        <div class="c-titulo">${ICO.lista}<h3>Movimientos</h3></div>
-        <div class="tabla-caja c-tabla"><table class="tabla">${movs.length ? `<thead><tr><th>Fecha</th><th>Concepto</th><th class="num">Debe</th><th class="num">Pagó</th><th class="num">Saldo</th></tr></thead><tbody>
-          ${movs.map(x => `<tr><td class="nowrap">${fecha(x.fecha)}</td><td>${linkVenta(x.venta_id, x.concepto)}${x.forma ? ` <span class="muted">(${esc(x.forma)})</span>` : ''}<div class="muted chico">${esc(x.usuario)}</div></td>
-            <td class="num nowrap">${+x.monto > 0 ? plata(x.monto) : ''}</td><td class="num ok nowrap">${+x.monto < 0 ? plata(-x.monto) : ''}</td><td class="num nowrap">${plata(x.saldo)}</td></tr>`).join('')}</tbody>`
-          : '<tbody><tr><td class="muted vacio">Sin movimientos.</td></tr></tbody>'}</table></div>
-      </section></div>`;
+          ${c.pagadas.map(d => `<tr><td class="nowrap">${linkVenta(d.venta_id, nombreDeuda(d))}</td><td class="nowrap">${fechaAnio(d.fecha)}</td><td class="num nowrap">${plata(d.importe)}</td><td class="nowrap">${fechaAnio(d.pagada)}</td></tr>`).join('')}</tbody></table></div></details>` : ''}
+      </section><section id="cf-movs"></section></div>`;
       window.scrollTo(0, 0);
       anchos(vista);
       // "← Clientes", "atrás" o Esc: la lista, como estaba. Al rearmar la ficha (después de cobrar, etc.) no se suma otra entrada.
       if (!sub) sub = subpantalla(() => { sub = null; ctx.recargar(); });
       $('#volver').onclick = () => sub.cerrar();
       const otraVez = () => ficha(id);
+      // Movimientos del período elegido (se filtran acá: la base los trae todos y el saldo es el de siempre)
+      const pintarMovs = () => {
+        const caja = $('#cf-movs', vista);
+        caja.innerHTML = tablaMovimientos(movs, periodoMovs, { titulo: ICO.lista, suma: 'Debe', resta: 'Pagó', vacio: 'Sin movimientos.', pdf: true,
+          concepto: x => `${linkVenta(x.venta_id, x.concepto)}${x.forma ? ` <span class="muted">(${esc(x.forma)})</span>` : ''}<div class="muted chico">${esc(x.usuario)}</div>` });
+        activarPeriodo(caja, periodoMovs, pintarMovs);
+        $('[data-pdf]', caja)?.addEventListener('click', () => correr(() => pdfMovimientos({ ctx, movs, estado: periodoMovs,
+          titulo: 'Movimientos de la cuenta', quien: `Cliente: ${c.nombre}`, suma: 'Debe', resta: 'Pagó', archivo: `Movimientos ${c.nombre}`,
+          texto: x => x.concepto + (x.forma ? ` (${x.forma})` : ''), detalle: { campo: 'venta_id', funcion: 'venta' },
+          textoSaldo: s => +s > 0.004 ? `Saldo al cierre: debe ${plata(s)}` : +s < -0.004 ? `Saldo al cierre: ${plata(-s)} a favor del cliente` : 'Saldo al cierre: la cuenta está al día',
+          pie: `Documento no válido como factura. Ante cualquier diferencia, comunicate con nosotros${ctx.config.negocio?.telefono ? ' al ' + ctx.config.negocio.telefono : ''}.` })));
+        $$('[data-venta]', caja).forEach(b => b.onclick = () => verVenta(+b.dataset.venta, ctx, otraVez));
+      };
+      pintarMovs();
+      $('#ver-movs').onclick = () => irAMovimientos($('#cf-movs', vista));
       repartoDelCliente($('#cf-reparto'), c, ctx, otraVez).catch(e => aviso(e.message));   // módulo reparto: recorrido y pedido fijo
       envasesDelCliente($('#cf-envases'), c, ctx, otraVez).catch(e => aviso(e.message));   // módulo envases: su saldo y entregar / retirar
       $('#cobrar').onclick = () => cobrar(c, otraVez);
