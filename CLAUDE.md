@@ -279,7 +279,8 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
   **Movimientos por período** (cliente y proveedor): `tablaMovimientos` de `periodo.js` (chips Hoy … Este año, Todo y "Elegir fechas";
   de fábrica Todo; cada sección recuerda el suyo al pasar de una ficha a otra). Se filtran en el navegador: `cuenta_cliente` y
   `cuenta_proveedor` traen todos los movimientos, así el saldo de cada renglón es el real; abajo, "Saldo anterior" y los totales del
-  período. Las fechas de estas listas y de la ficha de stock llevan el año (`fechaAnio` de ui.js).
+  período. Las fechas de estas listas y de la ficha de stock llevan el año (`fechaAnio` de ui.js). En las dos fichas los botones van
+  siempre abajo del nombre (`.cf-cabecera`) y "📋 Ver movimientos" baja hasta la lista (`irAMovimientos`).
   La ficha saca el **estado de cuenta** en PDF (jsPDF, con los productos de cada compra, `llamar('venta')`) o arma el texto para
   **WhatsApp** (`telefonoWhatsApp` de ui.js, también lo usa Pedidos: saca el 0 y el 15). Como el Fichero de GSCom.
 

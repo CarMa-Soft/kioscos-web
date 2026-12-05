@@ -76,3 +76,11 @@ export function tablaMovimientos(movs, estado, o) {
         <th class="num">${plata(ver[0].saldo)}</th>${extra}</tr></tfoot>` : ''}`
       : `<tbody><tr><td class="muted vacio">${movs.length ? `Sin movimientos en este período.${antes ? ` El saldo era ${esc(plata(anterior))}.` : ''}` : o.vacio}</td></tr></tbody>`}</table></div>`;
 }
+
+// "📋 Ver movimientos" (ficha del cliente y del proveedor): baja hasta la lista y deja el foco en el período elegido.
+export function irAMovimientos(caja) {
+  const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  caja.scrollIntoView({ behavior: quieto ? 'auto' : 'smooth', block: 'start' });
+  const chip = $('[data-periodo] .elegido', caja);
+  if (chip) chip.focus({ preventScroll: true });
+}

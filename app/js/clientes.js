@@ -2,7 +2,7 @@
 // qué compras va el pago, ajustes (solo dueño). Como la cuenta del proveedor. La lista se ordena por nombre, saldo, límite o
 // antigüedad de la deuda; la ficha saca el estado de cuenta en PDF o lo arma para mandar por WhatsApp.
 import { llamar } from './base.js';
-import { fijar, activarPeriodo, tablaMovimientos } from './periodo.js';
+import { fijar, activarPeriodo, tablaMovimientos, irAMovimientos } from './periodo.js';
 import { $, $$, esc, plata, cant, fechaAnio, dia, hoyDia, textoVence, numero, aviso, correr, modal, confirmar, telefonoWhatsApp, subpantalla, tarjeta } from './ui.js';
 import { verVenta } from './caja.js';
 import { envasesDelCliente } from './envases.js';
@@ -101,7 +101,7 @@ export async function pantallaClientes(vista, ctx) {
       const vence = c.pendientes.map(d => d.vencimiento).sort()[0];
       const dias = masVieja ? Math.max(0, Math.floor((Date.now() - new Date(masVieja.fecha)) / 864e5)) : 0;
       const debe = +c.saldo > 0.004, aFavor = +c.saldo < -0.004;
-      vista.innerHTML = `<div class="cabecera"><div><button class="link cf-volver" id="volver">← Clientes</button><h2>${esc(c.nombre)}</h2>
+      vista.innerHTML = `<div class="cabecera cf-cabecera"><div><button class="link cf-volver" id="volver">← Clientes</button><h2>${esc(c.nombre)}</h2>
           <p class="muted">${[c.telefono, [c.direccion, c.localidad].filter(Boolean).join(', '), c.email, c.documento ? (c.documento.length === 11 ? 'CUIT ' : 'DNI ') + c.documento : '',
             c.condicion_iva && +c.condicion_iva !== 5 ? IVA[c.condicion_iva] : ''].filter(Boolean).map(esc).join(' · ') || 'Sin datos de contacto'}${c.notas ? ' · ' + esc(c.notas) : ''}</p></div>
         <div class="acciones"><button class="btn primario" id="cobrar">Cobrar</button>
@@ -109,6 +109,7 @@ export async function pantallaClientes(vista, ctx) {
           <button class="btn" id="estado-wa" title="${c.telefono ? 'Arma el mensaje con lo que debe y abre WhatsApp' : 'No tiene teléfono: vas a elegir el contacto en WhatsApp'}">WhatsApp</button>
           ${+c.a_favor > 0.004 && c.pendientes.length ? `<button class="btn" id="aplicar">Aplicar lo que está a favor (${plata(c.a_favor)})</button>` : ''}
           ${admin ? '<button class="btn" id="ajuste">Deuda anterior / ajuste</button>' : ''}
+          <button class="btn" id="ver-movs">📋 Ver movimientos</button>
           <button class="btn" id="editar">Editar datos</button>${admin ? '<button class="btn peligro" id="eliminar">Eliminar</button>' : ''}</div></div>
       <div class="c-tarjetas">
         <div class="c-tarjeta ${debe ? 'rojo' : 'verde'}"><span class="c-ico">${ICO.plata}</span><div><div class="etq">Cuenta</div>
@@ -148,6 +149,7 @@ export async function pantallaClientes(vista, ctx) {
         $$('[data-venta]', caja).forEach(b => b.onclick = () => verVenta(+b.dataset.venta, ctx, otraVez));
       };
       pintarMovs();
+      $('#ver-movs').onclick = () => irAMovimientos($('#cf-movs', vista));
       repartoDelCliente($('#cf-reparto'), c, ctx, otraVez).catch(e => aviso(e.message));   // módulo reparto: recorrido y pedido fijo
       envasesDelCliente($('#cf-envases'), c, ctx, otraVez).catch(e => aviso(e.message));   // módulo envases: su saldo y entregar / retirar
       $('#cobrar').onclick = () => cobrar(c, otraVez);

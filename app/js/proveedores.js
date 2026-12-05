@@ -1,7 +1,7 @@
 // Proveedores (solo dueño): lista con lo que se les debe, ficha con la cuenta, pagos, ajustes y datos
 import { llamar } from './base.js';
 import { $, $$, esc, plata, fecha, fechaAnio, dia, hoyDia, sumarDias, textoVence, numero, aviso, correr, modal, confirmar, subpantalla, tarjeta } from './ui.js';
-import { fijar, activarPeriodo, tablaMovimientos } from './periodo.js';
+import { fijar, activarPeriodo, tablaMovimientos, irAMovimientos } from './periodo.js';
 import { verCompra } from './compras.js';
 
 // Lo elegido se mantiene al ir y volver de la sección
@@ -73,11 +73,12 @@ function ficha(id, ctx, vista) {
     const debe = +p.saldo > 0.004, aFavor = +p.saldo < -0.004;
     const proxima = p.deudas.map(d => d.vencimiento).filter(Boolean).sort()[0];
     const vencido = p.deudas.filter(d => d.vencimiento && d.vencimiento < hoyDia()).reduce((x, d) => x + +d.pendiente, 0);
-    vista.innerHTML = `<div class="cabecera"><div><button class="link cf-volver" id="volver">← Proveedores</button><h2>${esc(p.nombre)}</h2>
+    vista.innerHTML = `<div class="cabecera cf-cabecera"><div><button class="link cf-volver" id="volver">← Proveedores</button><h2>${esc(p.nombre)}</h2>
         <p class="muted">${[p.cuit && 'CUIT ' + p.cuit, p.contacto, p.telefono && 'Tel. ' + p.telefono].filter(Boolean).map(esc).join(' · ') || 'Sin datos de contacto'}</p></div>
       <div class="acciones"><button class="btn primario" id="pagar">Registrar pago</button>
         ${+p.sin_aplicar > 0.004 && p.deudas.length ? `<button class="btn" id="aplicar">Aplicar lo que está a cuenta (${plata(p.sin_aplicar)})</button>` : ''}
         <button class="btn" id="ajuste">Saldo inicial / ajuste</button>
+        <button class="btn" id="ver-movs">📋 Ver movimientos</button>
         <button class="btn" id="editar">Editar datos</button><button class="btn peligro" id="eliminar">Eliminar</button></div></div>
     <div class="c-tarjetas">
       <div class="c-tarjeta ${debe ? 'rojo' : 'verde'}"><span class="c-ico">${ICO.plata}</span><div><div class="etq">Cuenta</div>
@@ -120,6 +121,7 @@ function ficha(id, ctx, vista) {
       correr(async () => { await llamar('anular_mov_proveedor', { p_id: x.id }); aviso('Movimiento anulado', 'ok'); otraVez(); });
     };
     pintarMovs();
+    $('#ver-movs').onclick = () => irAMovimientos($('#cf-movs', vista));
     $('#pagar').onclick = () => pagar(p, otraVez);
     if ($('#aplicar')) $('#aplicar').onclick = () => aplicar(p, otraVez);
     $('#ajuste').onclick = () => ajuste(p, movs.length, otraVez);
