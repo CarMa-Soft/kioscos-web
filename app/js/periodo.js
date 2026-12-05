@@ -42,6 +42,8 @@ export function htmlPeriodo(estado, { sinTodo = false } = {}) {
 // Los clics de lo que armó htmlPeriodo dentro de raiz; alCambiar se llama con el período ya fijado.
 export function activarPeriodo(raiz, estado, alCambiar) {
   $$('[data-periodo] [data-r]', raiz).forEach(b => b.onclick = () => { estado.tipo = b.dataset.r; fijar(estado); alCambiar(); });
+  const tilde = $('[data-detalle]', raiz);
+  if (tilde) tilde.onchange = () => { estado.detalle = tilde.checked; };
   const desde = $('[data-desde]', raiz), hasta = $('[data-hasta]', raiz);
   if (!desde) return;
   const cambiar = () => {
@@ -56,17 +58,17 @@ export function activarPeriodo(raiz, estado, alCambiar) {
 // Movimientos de una cuenta (cliente o proveedor), del más nuevo al más viejo, cada uno con su `saldo` después (calculado con
 // todos). Arma el título con los chips del período y la tabla: Fecha, Concepto, lo que suma, lo que resta, Saldo y una columna
 // extra opcional. Abajo, el saldo anterior al período y los totales. Después hay que llamar a activarPeriodo en la caja.
-// o: { titulo (html), suma, resta (títulos), concepto(x), extra(x)?, clase(x)?, vacio }
+// Con pdf, al lado de los chips van la tilde "Con el detalle de cada compra" (estado.detalle) y el botón 📄 PDF (data-pdf).
+// o: { titulo (html), suma, resta (títulos), concepto(x), extra(x)?, clase(x)?, vacio, pdf? }
 export function tablaMovimientos(movs, estado, o) {
-  const ver = movs.filter(m => enPeriodo(m.fecha, estado));
-  const antes = estado.desde ? movs.find(m => !enPeriodo(m.fecha, { desde: estado.desde, hasta: '' })) : null;
-  const anterior = antes ? +antes.saldo : 0;
-  const suma = ver.reduce((t, m) => t + Math.max(+m.monto, 0), 0), resta = ver.reduce((t, m) => t + Math.max(-m.monto, 0), 0);
+  const { ver, antes, anterior, suma, resta } = resumenPeriodo(movs, estado);
   const extra = o.extra ? '<th></th>' : '';
   const filaSaldo = (texto, s) => `<tr class="fs-saldo"><td colspan="4" class="muted">${texto}</td><td class="num nowrap"><b>${plata(s)}</b></td>${o.extra ? '<td></td>' : ''}</tr>`;
   const cuantos = movs.length && (estado.desde || estado.hasta) ? ` <span class="muted">(${ver.length})</span>` : '';
   return `<div class="c-titulo">${o.titulo}<h3>Movimientos${cuantos}</h3></div>
-    ${movs.length ? `<div class="c-filtros">${htmlPeriodo(estado)}</div>` : ''}
+    ${movs.length ? `<div class="c-filtros">${htmlPeriodo(estado)}${o.pdf ? `<div class="fila cf-pdf">
+      <label class="r-tilde"><input type="checkbox" data-detalle ${estado.detalle ? 'checked' : ''}> Con el detalle de cada compra</label>
+      <button type="button" class="btn" data-pdf title="Los movimientos que se ven, en un PDF para imprimir o mandar">📄 PDF</button></div>` : ''}</div>` : ''}
     <div class="tabla-caja c-tabla"><table class="tabla">${ver.length ? `<thead><tr><th>Fecha</th><th>Concepto</th><th class="num">${o.suma}</th><th class="num">${o.resta}</th><th class="num">Saldo</th>${extra}</tr></thead><tbody>
       ${ver.map(x => `<tr class="${o.clase ? o.clase(x) : ''}"><td class="nowrap">${fechaAnio(x.fecha)}</td><td>${o.concepto(x)}</td>
         <td class="num nowrap">${+x.monto > 0 ? plata(x.monto) : ''}</td><td class="num ok nowrap">${+x.monto < 0 ? plata(-x.monto) : ''}</td>
@@ -75,6 +77,16 @@ export function tablaMovimientos(movs, estado, o) {
       ${estado.desde || estado.hasta ? `<tfoot><tr><th colspan="2">Totales del período</th><th class="num">${plata(suma)}</th><th class="num">${plata(resta)}</th>
         <th class="num">${plata(ver[0].saldo)}</th>${extra}</tr></tfoot>` : ''}`
       : `<tbody><tr><td class="muted vacio">${movs.length ? `Sin movimientos en este período.${antes ? ` El saldo era ${esc(plata(anterior))}.` : ''}` : o.vacio}</td></tr></tbody>`}</table></div>`;
+}
+
+// Lo del período: los movimientos que entran (del más nuevo al más viejo), el último de antes (`antes`) y su saldo (`anterior`),
+// y lo que sumó y restó en el período. Lo usan la tabla y el PDF.
+export function resumenPeriodo(movs, estado) {
+  const ver = movs.filter(m => enPeriodo(m.fecha, estado));
+  const antes = estado.desde ? movs.find(m => !enPeriodo(m.fecha, { desde: estado.desde, hasta: '' })) || null : null;
+  const r2 = n => Math.round(n * 100) / 100;
+  return { ver, antes, anterior: antes ? +antes.saldo : 0,
+    suma: r2(ver.reduce((t, m) => t + Math.max(+m.monto, 0), 0)), resta: r2(ver.reduce((t, m) => t + Math.max(-m.monto, 0), 0)) };
 }
 
 // "📋 Ver movimientos" (ficha del cliente y del proveedor): baja hasta la lista y deja el foco en el período elegido.

@@ -2,6 +2,7 @@
 import { llamar } from './base.js';
 import { $, $$, esc, plata, fecha, fechaAnio, dia, hoyDia, sumarDias, textoVence, numero, aviso, correr, modal, confirmar, subpantalla, tarjeta } from './ui.js';
 import { fijar, activarPeriodo, tablaMovimientos, irAMovimientos } from './periodo.js';
+import { pdfMovimientos } from './movimientos_pdf.js';
 import { verCompra } from './compras.js';
 
 // Lo elegido se mantiene al ir y volver de la sección
@@ -110,8 +111,13 @@ function ficha(id, ctx, vista) {
       caja.innerHTML = tablaMovimientos(movs, periodoMovs, { titulo: ICO.lista, suma: 'Compra / suma', resta: 'Pagado / resta',
         vacio: 'Sin movimientos. Si ya le debías algo, cargalo con "Saldo inicial / ajuste".', clase: x => x.anulado ? 'anulada' : '',
         concepto: x => `${linkCompra(x.compra_id, x.concepto)}${x.forma ? ` <span class="muted">(${esc(x.forma)}${x.de_caja ? ', de la caja' : ''})</span>` : ''}<div class="muted chico">${esc(x.usuario)}</div>`,
-        extra: x => ['pago', 'ajuste'].includes(x.tipo) && !x.compra_id && !x.anulado ? `<button class="link" data-anular="${x.id}">Anular</button>` : '' });
+        extra: x => ['pago', 'ajuste'].includes(x.tipo) && !x.compra_id && !x.anulado ? `<button class="link" data-anular="${x.id}">Anular</button>` : '', pdf: true });
       activarPeriodo(caja, periodoMovs, pintarMovs);
+      $('[data-pdf]', caja)?.addEventListener('click', () => correr(() => pdfMovimientos({ ctx, movs, estado: periodoMovs,
+        titulo: 'Movimientos de la cuenta', quien: `Proveedor: ${p.nombre}${p.cuit ? ' (CUIT ' + p.cuit + ')' : ''}`, suma: 'Compra / suma', resta: 'Pagado / resta',
+        archivo: `Movimientos ${p.nombre}`, anulado: x => x.anulado, detalle: { campo: 'compra_id', funcion: 'compra' },
+        texto: x => x.concepto + (x.forma ? ` (${x.forma}${x.de_caja ? ', de la caja' : ''})` : ''),
+        textoSaldo: s => +s > 0.004 ? `Saldo al cierre: ${plata(s)} a pagar a ${p.nombre}` : +s < -0.004 ? `Saldo al cierre: ${plata(-s)} a nuestro favor` : 'Saldo al cierre: la cuenta está al día' })));
       $$('[data-compra]', caja).forEach(b => b.onclick = () => verCompra(+b.dataset.compra, { ...ctx, recargar: otraVez }));
       $$('[data-anular]', caja).forEach(b => b.onclick = () => anularMov(+b.dataset.anular));
     };

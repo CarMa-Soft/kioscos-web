@@ -3,6 +3,7 @@
 // antigüedad de la deuda; la ficha saca el estado de cuenta en PDF o lo arma para mandar por WhatsApp.
 import { llamar } from './base.js';
 import { fijar, activarPeriodo, tablaMovimientos, irAMovimientos } from './periodo.js';
+import { pdfMovimientos } from './movimientos_pdf.js';
 import { $, $$, esc, plata, cant, fechaAnio, dia, hoyDia, textoVence, numero, aviso, correr, modal, confirmar, telefonoWhatsApp, subpantalla, tarjeta } from './ui.js';
 import { verVenta } from './caja.js';
 import { envasesDelCliente } from './envases.js';
@@ -143,9 +144,14 @@ export async function pantallaClientes(vista, ctx) {
       // Movimientos del período elegido (se filtran acá: la base los trae todos y el saldo es el de siempre)
       const pintarMovs = () => {
         const caja = $('#cf-movs', vista);
-        caja.innerHTML = tablaMovimientos(movs, periodoMovs, { titulo: ICO.lista, suma: 'Debe', resta: 'Pagó', vacio: 'Sin movimientos.',
+        caja.innerHTML = tablaMovimientos(movs, periodoMovs, { titulo: ICO.lista, suma: 'Debe', resta: 'Pagó', vacio: 'Sin movimientos.', pdf: true,
           concepto: x => `${linkVenta(x.venta_id, x.concepto)}${x.forma ? ` <span class="muted">(${esc(x.forma)})</span>` : ''}<div class="muted chico">${esc(x.usuario)}</div>` });
         activarPeriodo(caja, periodoMovs, pintarMovs);
+        $('[data-pdf]', caja)?.addEventListener('click', () => correr(() => pdfMovimientos({ ctx, movs, estado: periodoMovs,
+          titulo: 'Movimientos de la cuenta', quien: `Cliente: ${c.nombre}`, suma: 'Debe', resta: 'Pagó', archivo: `Movimientos ${c.nombre}`,
+          texto: x => x.concepto + (x.forma ? ` (${x.forma})` : ''), detalle: { campo: 'venta_id', funcion: 'venta' },
+          textoSaldo: s => +s > 0.004 ? `Saldo al cierre: debe ${plata(s)}` : +s < -0.004 ? `Saldo al cierre: ${plata(-s)} a favor del cliente` : 'Saldo al cierre: la cuenta está al día',
+          pie: `Documento no válido como factura. Ante cualquier diferencia, comunicate con nosotros${ctx.config.negocio?.telefono ? ' al ' + ctx.config.negocio.telefono : ''}.` })));
         $$('[data-venta]', caja).forEach(b => b.onclick = () => verVenta(+b.dataset.venta, ctx, otraVez));
       };
       pintarMovs();

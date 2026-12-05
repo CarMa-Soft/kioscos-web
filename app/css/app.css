@@ -342,6 +342,7 @@ details.pagadas summary h3 { display: inline-block; }
 /* Ficha del cliente (pantalla dentro de Clientes): compras y movimientos lado a lado si entran cómodos; si no, uno abajo del otro */
 .cf-volver { font-size: .9rem; margin-bottom: .2rem; padding: 0; }
 .cf-cabecera { flex-direction: column; gap: .75rem; }   /* ficha del cliente y del proveedor: los botones siempre abajo del nombre */
+.cf-pdf { margin: 0 0 0 auto; align-items: center; gap: .75rem; }   /* tilde y 📄 PDF de los movimientos, a la derecha de los chips */
 .cf-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 640px), 1fr)); column-gap: 1.5rem; align-items: start; }
 .cf-cols > section { min-width: 0; }
 .cf-cols .c-tabla .tabla th, .cf-cols .c-tabla .tabla td { padding-left: .6rem; padding-right: .6rem; }

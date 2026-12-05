@@ -280,7 +280,10 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
   de fábrica Todo; cada sección recuerda el suyo al pasar de una ficha a otra). Se filtran en el navegador: `cuenta_cliente` y
   `cuenta_proveedor` traen todos los movimientos, así el saldo de cada renglón es el real; abajo, "Saldo anterior" y los totales del
   período. Las fechas de estas listas y de la ficha de stock llevan el año (`fechaAnio` de ui.js). En las dos fichas los botones van
-  siempre abajo del nombre (`.cf-cabecera`) y "📋 Ver movimientos" baja hasta la lista (`irAMovimientos`).
+  siempre abajo del nombre (`.cf-cabecera`) y "📋 Ver movimientos" baja hasta la lista (`irAMovimientos`). **📄 PDF** (al lado de los chips,
+  `movimientos_pdf.js`): lo que se ve, del más viejo al más nuevo, con saldo anterior, totales y saldo al cierre; los anulados del proveedor
+  en gris con "(anulado)". La tilde "Con el detalle de cada compra" (`estado.detalle`) pide cada venta o compra (`venta` / `compra`, de a 6)
+  y lista sus productos. Aparte del "📄 Estado de cuenta" del cliente (lo que debe hoy), que no cambió.
   La ficha saca el **estado de cuenta** en PDF (jsPDF, con los productos de cada compra, `llamar('venta')`) o arma el texto para
   **WhatsApp** (`telefonoWhatsApp` de ui.js, también lo usa Pedidos: saca el 0 y el 15). Como el Fichero de GSCom.
 
