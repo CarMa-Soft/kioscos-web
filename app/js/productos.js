@@ -82,7 +82,7 @@ export async function pantallaProductos(vista, ctx) {
       </div>
       <div class="chips" id="grupos"></div>
     </div>
-    <div class="p-aviso" id="aviso-revisar" hidden>Se crearon en la caja con lo mínimo. Abrí cada uno, completá el nombre, el costo y la categoría, y guardalo: deja de estar a revisar. El stock real (contalo) se pone en Stock, en el mismo formulario.</div>
+    <div class="p-aviso" id="aviso-revisar" hidden>Se crearon en la caja con lo mínimo. Abrí cada uno, completá el nombre, el costo y la categoría, y guardalo: con el costo cargado deja de estar a revisar. El stock real (contalo) se pone en Stock, en el mismo formulario.</div>
     <div class="p-aviso" id="aviso-bajas" hidden>Los desactivados no aparecen para vender. Abrí uno y tildá "Activo" para que vuelva a aparecer.</div>
     <div class="tabla-caja p-tabla"><table class="tabla" id="tabla"></table></div>`;
 
@@ -196,7 +196,7 @@ export async function pantallaProductos(vista, ctx) {
     const v = p || { por_peso: false, favorito: false, activo: true, margen: +(ctx.config.margen ?? 40) > 0 ? +(ctx.config.margen ?? 40) : null };
     const m = modal(p ? 'Editar producto' : 'Nuevo producto', `<form class="form ancho" id="f-prod">
       ${p && entregas[p.id] ? `<div class="p-aviso">📦 Para entregar (ventas ya cobradas y encargos): ${entregas[p.id].map(aQuien).join('; ')}</div>` : ''}
-      ${p?.a_revisar ? '<div class="p-aviso">Se creó con lo mínimo (en la caja, o desde el catálogo general sin costo o sin categoría). Completá lo que falte (costo, categoría); al guardarlo deja de estar a revisar. El stock real (contalo) se pone en Stock, más abajo.</div>' : ''}
+      ${p?.a_revisar ? '<div class="p-aviso">Se creó con lo mínimo (en la caja, o desde el catálogo general sin costo o sin categoría). Completá lo que falte (costo, categoría); al guardarlo con el costo deja de estar a revisar. El stock real (contalo) se pone en Stock, más abajo.</div>' : ''}
       <label>Nombre<input class="input" name="nombre" maxlength="120" required value="${esc(v.nombre || '')}" autofocus></label>
       <div class="fila"><label class="crece">Código de barras<input class="input mono" name="codigo" maxlength="40" value="${esc(v.codigo || '')}" autocomplete="off"></label>
         <label class="crece">Categoría<select class="input" name="categoria_id"><option value="">Sin categoría</option>${cats.map(c => `<option value="${c.id}" ${c.id === v.categoria_id ? 'selected' : ''}>${esc(c.nombre)}</option>`).join('')}</select></label></div>
@@ -222,7 +222,7 @@ export async function pantallaProductos(vista, ctx) {
             <button type="button" class="link chico p-ver-movs" id="ver-movs">📋 Ver movimientos o ajustar</button></label>`
         : `<label class="crece">Stock inicial<input class="input" name="stock" inputmode="decimal" value="0"></label>`}
         <label class="crece">Stock mínimo<input class="input" name="stock_min" inputmode="decimal" value="${v.stock_min ?? 0}"></label></div>
-      ${p?.a_revisar ? '<p class="muted chico p-primera">Es la primera carga del stock: poné lo que contaste. Queda como "Stock inicial" en sus movimientos. Después de guardar, se cambia solo con "Ajustar stock".</p>' : ''}
+      ${p?.a_revisar ? '<p class="muted chico p-primera">Es la primera carga del stock: poné lo que contaste. Queda como "Stock inicial" en sus movimientos. Cuando deja de estar a revisar (al guardarlo con el costo), se cambia solo con "Ajustar stock".</p>' : ''}
       <label class="check"><input type="checkbox" name="por_peso" ${v.por_peso ? 'checked' : ''}> Se vende por kilo</label>
       <label id="plu-box" ${v.por_peso && conBalanza ? '' : 'hidden'}>Código de balanza (PLU) <span class="muted">(el que tiene en la balanza, para leer sus etiquetas)</span>
         <input class="input mono" name="plu" maxlength="6" inputmode="numeric" value="${esc(v.plu || '')}"></label>
