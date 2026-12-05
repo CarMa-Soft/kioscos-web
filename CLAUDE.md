@@ -490,8 +490,10 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
   Hasta 500 sin revisar por negocio. Varios con la tilde "Es un producto que no está cargado" lleva al mismo alta.
 - Mientras está a revisar, su stock no cuenta: Pedidos no lo propone y Vender no pregunta por faltantes (queda en negativo).
 - Productos tiene el filtro "A revisar" (con aviso) y la etiqueta en la lista y en la ficha; al guardarlo desde la ficha
-  (`guardar_producto`) deja de estar a revisar. Inicio le avisa al dueño cuántos hay, con botón a ese filtro.
-- Ajustes → "Vender como Varios": config `varios` (false = sin el botón, y un trigger en `venta_items` rechaza la venta sin
+  (`guardar_producto`) con costo > 0 deja de estar a revisar (base 63; sin costo, sigue a revisar). Mientras está a revisar,
+  la ficha deja cargar el stock real ahí mismo (va como ajuste "Stock inicial"); después, solo con Ajustar stock. Inicio le avisa al dueño cuántos hay, con botón a ese filtro.
+- Varios: ya no hay botón ni opción en Ajustes (#182): va con la tilde "No crear el producto" de "No está cargado". La config
+  `varios` se borró en base 63; si alguien la pusiera en false, el trigger de `venta_items` rechazaría la venta sin
   producto). Reportes muestra lo vendido como Varios (`reporte().varios`).
 
 ## Entregas pendientes visibles fuera de Vender
