@@ -17,8 +17,6 @@ let filtro = '', grupo = 'todos', categoria = '', orden = { col: 'nombre', asc: 
 let enLista = false;   // mostrando la lista de precios para imprimir
 let enPromos = false;  // mostrando las promociones
 let enGeneral = false; // en Cargar productos (catálogo general y nuevos)
-// Motivos para cambiar el stock desde la ficha del producto (corregir el número). Lo que se rompe o vence va por Salidas.
-const MOTIVOS_FICHA = ['Conteo', 'Error de carga'];
 let fichaStock = null; // el producto cuya ficha de stock se abre (una vez: al volver, la lista)
 // Desde Inicio: abrir la lista con los productos a revisar
 export function verARevisar() { grupo = 'revisar'; filtro = ''; categoria = ''; }
@@ -214,15 +212,17 @@ export async function pantallaProductos(vista, ctx) {
         <label class="crece">Margen % <span class="muted chico" id="margen-ayuda"></span><input class="input" name="margen" inputmode="decimal" value="${v.margen != null ? +v.margen : margen(v) == null ? '' : Math.round(margen(v) * 10) / 10}"></label>
         <label class="crece">Precio de venta<input class="input" name="precio" inputmode="decimal" required value="${v.precio ?? ''}"></label></div>
       <label class="check"><input type="checkbox" name="margen_auto" ${v.margen != null ? 'checked' : ''}> Margen automático <span class="muted">(el precio sigue al costo: se recalcula solo al cargar una compra con costo nuevo)</span></label>
-      <div class="fila p-fila-stock">${p
-        // ya cargado: el stock se cambia acá mismo, pero como ajuste con su motivo (queda en la ficha de stock)
-        ? `<label class="crece">Stock${v.por_peso ? ' (kg)' : ''}<input class="input" name="stock_nuevo" inputmode="decimal" autocomplete="off" value="${String(+v.stock || 0).replace('.', ',')}">
+      <div class="fila p-fila-stock">${p?.a_revisar
+        // a revisar (creado en la caja o del catálogo): la primera carga del stock real va acá mismo, como "Stock inicial"
+        ? `<label class="crece">Stock real <span class="muted">(contalo)</span><input class="input" name="stock_nuevo" inputmode="decimal" autocomplete="off" value="${String(+v.stock || 0).replace('.', ',')}">
             <button type="button" class="link chico p-ver-movs" id="ver-movs">📋 Ver movimientos</button></label>`
+        : p
+        // ya cargado: el stock se ve pero se cambia con "Ajustar stock" (con el motivo), desde su ficha de stock
+        ? `<label class="crece">Stock<input class="input" value="${cant(v.stock)}${v.por_peso ? ' kg' : ''}" disabled title="Se cambia con &quot;Ajustar stock&quot;, en los movimientos">
+            <button type="button" class="link chico p-ver-movs" id="ver-movs">📋 Ver movimientos o ajustar</button></label>`
         : `<label class="crece">Stock inicial<input class="input" name="stock" inputmode="decimal" value="0"></label>`}
         <label class="crece">Stock mínimo<input class="input" name="stock_min" inputmode="decimal" value="${v.stock_min ?? 0}"></label></div>
-      ${p ? `<div class="p-ajuste" id="p-ajuste" hidden><span id="p-ajuste-dif"></span>
-        <label>Motivo<select class="input" name="motivo_stock">${MOTIVOS_FICHA.map(x => `<option>${x}</option>`).join('')}</select></label>
-        <span class="muted chico">Queda en los movimientos del producto. Si se rompió o venció, mejor una Salida de mercadería.</span></div>` : ''}
+      ${p?.a_revisar ? '<p class="muted chico p-primera">Es la primera carga del stock: queda como "Stock inicial" en sus movimientos. Después de guardar, se cambia solo con "Ajustar stock".</p>' : ''}
       <label class="check"><input type="checkbox" name="por_peso" ${v.por_peso ? 'checked' : ''}> Se vende por kilo</label>
       <label id="plu-box" ${v.por_peso && conBalanza ? '' : 'hidden'}>Código de balanza (PLU) <span class="muted">(el que tiene en la balanza, para leer sus etiquetas)</span>
         <input class="input mono" name="plu" maxlength="6" inputmode="numeric" value="${esc(v.plu || '')}"></label>
@@ -233,14 +233,9 @@ export async function pantallaProductos(vista, ctx) {
       <div class="fila fin">${p ? '<button type="button" class="btn peligro izq" id="eliminar">Eliminar</button>' : ''}
         <button type="button" class="btn" data-cerrar>Cancelar</button><button class="btn primario">Guardar</button></div></form>`, { ancho: true });
     if (p) $('#ver-movs', m.el).onclick = () => { m.cerrar(); verStock(p); };
-    // stock cambiado en la ficha: se muestra la diferencia y se pide el motivo (va como ajuste al guardar)
+    // primera carga del stock (a revisar): si cambió, al guardar va como ajuste "Stock inicial"
     const stockNuevo = () => { const x = $('[name=stock_nuevo]', m.el); return x && x.value.trim() !== '' ? numero(x.value) : null; };
     const cambioStock = () => { const x = stockNuevo(); return p && x != null && Number.isFinite(x) && Math.abs(x - +p.stock) >= 0.0005 ? Math.round((x - +p.stock) * 1000) / 1000 : 0; };
-    if (p) $('[name=stock_nuevo]', m.el).oninput = () => {
-      const d = cambioStock(), u = p.por_peso ? ' kg' : '';
-      $('#p-ajuste', m.el).hidden = !d;
-      $('#p-ajuste-dif', m.el).innerHTML = d > 0 ? `Entran <b class="ok">${cant(d)}${u}</b> (de ${cant(p.stock)} a ${cant(+p.stock + d)}).` : d < 0 ? `Salen <b class="mal">${cant(-d)}${u}</b> (de ${cant(p.stock)} a ${cant(+p.stock + d)}).` : '';
-    };
     $('[name=por_peso]', m.el).onchange = ev => { $('#plu-box', m.el).hidden = !ev.target.checked || !conBalanza; };
     // Costo, margen y precio conectados: el margen calcula el precio (redondeado hacia arriba como en Ajustes → Precios),
     // el precio muestra el margen que queda, y un costo nuevo mantiene el margen y propone el precio.
@@ -330,7 +325,7 @@ export async function pantallaProductos(vista, ctx) {
         const env = $('[name=envase_tipo_id]', m.el);   // módulo envases: en qué envase va
         if (env.dataset.cargado && env.value !== env.dataset.antes) await llamar('envase_producto', { p_producto_id: r.id, p_tipo_id: env.value ? +env.value : null });
         if (auto || p?.margen != null) await llamar('margen_producto', { p_id: r.id, p_margen: auto ? mg : null });
-        if (cambioStock()) await llamar('ajustar_stock', { p_producto_id: r.id, p_nuevo: stockNuevo(), p_motivo: f.get('motivo_stock') || 'Conteo' });
+        if (cambioStock()) await llamar('ajustar_stock', { p_producto_id: r.id, p_nuevo: stockNuevo(), p_motivo: 'Stock inicial' });
         m.cerrar();
         aviso(tilde && !auto ? 'Producto guardado con precio fijo: para el margen automático hacen falta el costo y el margen' : 'Producto guardado', tilde && !auto ? 'info' : 'ok');
         await cat.actualizar(); ctx.recargar();
