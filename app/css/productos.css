@@ -83,3 +83,7 @@ tr.p-guardado td { animation: p-destello 1.2s ease-out; }
   .p-acciones .btn.primario { grid-column: 1 / -1; order: -1; }
   .p-acciones #general, .p-acciones #importar { grid-column: 1 / -1; }   /* los de texto largo, a lo ancho */
 }
+
+/* Ficha del producto: el stock se ve pero se cambia con "Ajustar stock" (en sus movimientos) */
+#f-prod .input:disabled { background: var(--fondo); color: inherit; cursor: default; }
+.p-ver-movs { align-self: flex-start; margin-top: .25rem; }

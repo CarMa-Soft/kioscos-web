@@ -66,6 +66,16 @@ select pruebas.ok((current_setting('prueba.ff0')::jsonb ->> 'cantidad')::int = 0
   and (current_setting('prueba.ff0')::jsonb ->> 'final')::numeric = 0, 'hasta ayer: nada (lo de hoy no cuenta para ese período)');
 select pruebas.falla(format($$select public.ficha_stock(%s, '2026-02-10', '2026-02-01')$$, current_setting('prueba.f_arroz')), 'Rango de fechas inválido', 'rango al revés');
 
+\echo == El stock no se cambia desde la ficha del producto
+select pruebas.falla(format($$select public.guardar_producto('{"id": %s, "nombre": "Arroz F", "precio": 900, "stock": 25}')$$, current_setting('prueba.f_arroz')),
+  'Ajustar stock', 'guardar la ficha con otro stock no se puede');
+select pruebas.ok((public.guardar_producto(jsonb_build_object('id', current_setting('prueba.f_arroz'), 'nombre', 'Arroz F largo fino', 'precio', 950, 'stock', 20)) ->> 'stock')::numeric = 20,
+  'con el mismo stock se guarda');
+select pruebas.ok((public.guardar_producto(jsonb_build_object('id', current_setting('prueba.f_arroz'), 'nombre', 'Arroz F largo fino', 'precio', 950)) ->> 'stock')::numeric = 20,
+  'y sin el stock también (la ficha ya no lo manda)');
+select pruebas.ok((public.ficha_stock(current_setting('prueba.f_arroz')::bigint, current_setting('prueba.hoy_f')::date, current_setting('prueba.hoy_f')::date)
+  ->> 'cantidad')::int = 8, 'guardar la ficha no suma movimientos');
+
 \echo == Lo ve el empleado
 select pruebas.como('5f000000-0000-4000-8000-0000000000f1');
 select set_config('prueba.t_flor', public.iniciar_usuario(current_setting('prueba.fu')::bigint, '8888') ->> 'token', false);

@@ -30,9 +30,10 @@ select pruebas.ok((pruebas.prod(current_setting('prueba.pan')) ->> 'activo')::bo
 
 \echo == Eliminar: solo si no tiene movimientos
 select set_config('prueba.err', public.guardar_producto('{"nombre": "Cargado por error", "precio": 10, "stock": 5}') ->> 'id', false);
-select public.guardar_producto(jsonb_build_object('id', current_setting('prueba.err'), 'nombre', 'Cargado por error', 'precio', 10, 'stock', 7));
+-- desde la ficha el stock ya no se cambia (se ajusta con su motivo): guardarlo con el mismo stock sí se puede
+select public.guardar_producto(jsonb_build_object('id', current_setting('prueba.err'), 'nombre', 'Cargado por error', 'precio', 10, 'stock', 5));
 select pruebas.ok(public.eliminar_producto(current_setting('prueba.err')::bigint) ? 'eliminado',
-  'con solo "Stock inicial" y "Corrección desde la ficha" se borra');
+  'con solo "Stock inicial" se borra');
 select pruebas.ok(pruebas.prod(current_setting('prueba.err')) is null
   and not exists (select 1 from jsonb_array_elements(public.productos_de_baja()) x where (x ->> 'id')::bigint = current_setting('prueba.err')::bigint),
   'y ya no está, ni entre los dados de baja');
