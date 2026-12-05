@@ -232,8 +232,10 @@ export async function pantallaVender(vista, ctx) {
         <span class="muted">${esc([p._general.marca, textoContenido(p._general)].filter(Boolean).join(' · '))}</span><b class="muted">${+p._general.precio_ref ? `ref. ${plata(p._general.precio_ref)}` : ''}</b></button>`
       : `<button class="resultado ${k === marcado ? 'marcado' : ''}" data-k="${k}" tabindex="-1"><span>${esc(p.nombre)}</span>
         <span class="muted">${p.codigo ? esc(p.codigo) + ' · ' : ''}stock ${cant(p.stock)}</span><b>${plata(p.precio)}${p.por_peso ? '/kg' : ''}</b></button>`;
-    res.innerHTML = (k0 ? propios.map(fila).join('') : `<p class="muted sin">No hay productos con "${esc(texto ?? escaner.value)}".</p>`)
+    res.innerHTML = (k0 ? propios.map(fila).join('') : `<button class="resultado v-agregar" data-alta tabindex="-1"><span>No hay productos con "<b>${esc(texto ?? escaner.value)}</b>".</span><span class="v-agregar-tecla">Apretá <kbd>Enter</kbd> para agregarlo</span></button>`)
       + (sugeridos.length > k0 ? `<p class="cg-sug-tit">📚 Del catálogo general (no los tenés cargados: elegí uno y ponele tu precio)</p>${sugeridos.slice(k0).map((p, i) => fila(p, k0 + i)).join('')}` : '');
+    // "no está": tocarlo es lo mismo que Enter (abre el alta rápida)
+    $$('[data-alta]', res).forEach(b => b.onmousedown = e => { e.preventDefault(); escaner.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
     $$('[data-k]', res).forEach(b => b.onmousedown = e => {
       e.preventDefault();
       const p = sugeridos[+b.dataset.k], n = separarCantidad(escaner.value.trim())[0] || 1;
