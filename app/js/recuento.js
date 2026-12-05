@@ -8,6 +8,8 @@ import * as cat from './catalogo.js';
 import { $, $$, esc, plata, cant, fecha, numero, aviso, correr, modal, confirmar, cargaSinGuardar } from './ui.js';
 import { botonCamara, campoEscaner, seguirLector } from './escaner.js';
 
+// Un AJ es un recuento (Recuento de stock) o un ajuste de un producto (Ajustar stock)
+const queEs = r => r.origen === 'ajuste' ? 'Ajuste' : 'Recuento';
 const r3 = n => Math.round((+n || 0) * 1000) / 1000;
 const sinAcentos = s => String(s ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 const svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
@@ -41,7 +43,7 @@ export async function pantallaRecuento(vista, ctx, alSalir) {
   let suma = leerSuma();
 
   vista.innerHTML = `<div class="cabecera"><div><button class="link cf-volver" id="volver">← Productos</button><h2>Recuento de stock</h2></div>
-      <div class="acciones"><button class="btn" id="anteriores">Recuentos anteriores</button></div></div>
+      <div class="acciones"><button class="btn" id="anteriores" title="Los recuentos y los ajustes de un producto confirmados (AJ)">Ajustes anteriores (AJ)</button></div></div>
     <p class="muted">Contá los productos (escaneando o buscándolos) y escribí lo que hay. Cada uno se guarda al contarlo: podés seguir otro día
       o desde otra PC. Al <b>confirmar</b> se ajustan todas las diferencias juntas y queda un comprobante (AJ) valorizado al costo.
       Si se vende mientras contás, no pasa nada: se ajusta la diferencia contra el stock que había cuando contaste cada producto.</p>
@@ -220,14 +222,16 @@ export async function pantallaRecuento(vista, ctx, alSalir) {
 async function anteriores(vista, ctx, alSalir) {
   const lista = await llamar('recuentos');
   const signo = n => `${+n < 0 ? '−' : ''}${plata(Math.abs(+n))}`;
-  vista.innerHTML = `<div class="cabecera"><div><button class="link cf-volver" id="volver">← Recuento de stock</button><h2>Recuentos anteriores</h2></div></div>
-    <div class="tabla-caja c-tabla"><table class="tabla">${lista.length ? `<thead><tr><th>Nº</th><th>Fecha</th><th>Motivo</th><th>Lo confirmó</th>
+  vista.innerHTML = `<div class="cabecera"><div><button class="link cf-volver" id="volver">← Recuento de stock</button><h2>Ajustes de stock (AJ)</h2></div></div>
+    <div class="tabla-caja c-tabla"><table class="tabla">${lista.length ? `<thead><tr><th>Nº</th><th>Fecha</th><th>Tipo</th><th>Motivo</th><th>Lo hizo</th>
         <th class="num">Contados</th><th class="num">Con diferencia</th><th class="num">Faltante</th><th class="num">Sobrante</th><th class="num">Neto</th></tr></thead><tbody>
       ${lista.map(r => `<tr class="clic ${r.estado === 'anulado' ? 'anulada' : ''}" data-id="${r.id}"><td class="nowrap"><b>${esc(r.etiqueta)}</b>${r.estado === 'anulado' ? ' <span class="etiqueta">anulado</span>' : ''}</td>
-        <td class="nowrap">${fecha(r.fecha)}</td><td>${esc(r.motivo)}${r.notas ? `<div class="muted chico">${esc(r.notas)}</div>` : ''}</td><td>${esc(r.usuario || '')}</td>
+        <td class="nowrap">${fecha(r.fecha)}</td>
+        <td>${r.origen === 'ajuste' ? `Ajuste<div class="muted chico">${esc(r.producto || '')}</div>` : `Recuento<div class="muted chico">${r.contados} producto${+r.contados === 1 ? '' : 's'}</div>`}</td>
+        <td>${esc(r.motivo)}${r.notas ? `<div class="muted chico">${esc(r.notas)}</div>` : ''}</td><td>${esc(r.usuario || '')}</td>
         <td class="num">${r.contados}</td><td class="num">${r.con_diferencia}</td><td class="num mal">${+r.faltante ? plata(r.faltante) : ''}</td>
         <td class="num ok">${+r.sobrante ? plata(r.sobrante) : ''}</td><td class="num"><b>${signo(r.neto)}</b></td></tr>`).join('')}</tbody>`
-      : '<tbody><tr><td class="muted vacio">Todavía no se confirmó ningún recuento.</td></tr></tbody>'}</table></div>`;
+      : '<tbody><tr><td class="muted vacio">Todavía no hay recuentos ni ajustes con comprobante.</td></tr></tbody>'}</table></div>`;
   $('#volver').onclick = () => { verAnteriores = false; ctx.recargar(); };
   $$('tr[data-id]', vista).forEach(tr => tr.onclick = () => verRecuento(+tr.dataset.id, ctx, () => ctx.recargar()));
 }
@@ -237,7 +241,7 @@ export function verRecuento(id, ctx, alCambiar = () => {}) {
   correr(async () => {
     const r = await llamar('recuento', { p_id: id });
     const signo = n => `${+n < 0 ? '−' : +n > 0 ? '+' : ''}`;
-    const m = modal(`Recuento ${r.etiqueta || ''}`, `<dl class="kv">
+    const m = modal(`${queEs(r)} ${r.etiqueta || ''}`, `<dl class="kv">
         <dt>Fecha</dt><dd>${fecha(r.fecha)} · ${esc(r.confirmado_por || '')}</dd><dt>Motivo</dt><dd>${esc(r.motivo)}</dd>
         ${r.notas ? `<dt>Notas</dt><dd>${esc(r.notas)}</dd>` : ''}
         <dt>Resultado</dt><dd>${r.contados} contado${+r.contados === 1 ? '' : 's'} · ${r.con_diferencia} con diferencia · faltante <b class="mal">${plata(r.faltante)}</b> · sobrante <b class="ok">${plata(r.sobrante)}</b></dd>
@@ -248,14 +252,14 @@ export function verRecuento(id, ctx, alCambiar = () => {}) {
           <td class="num">${plata(i.costo)}</td><td class="num">${+i.valor ? signo(i.valor) + plata(Math.abs(i.valor)) : ''}</td></tr>`).join('')}</tbody>
         <tfoot><tr><th colspan="5">Neto al costo</th><th class="num">${signo(r.neto)}${plata(Math.abs(r.neto))}</th></tr></tfoot></table></div>
       <p class="muted chico">"En el sistema" es el stock cuando se contó cada producto; la diferencia se aplicó sobre el stock al confirmar.</p>
-      <div class="fila fin">${r.estado === 'confirmado' ? '<button class="btn peligro izq" id="anular">Anular recuento</button>' : ''}
+      <div class="fila fin">${r.estado === 'confirmado' ? `<button class="btn peligro izq" id="anular">Anular ${queEs(r).toLowerCase()}</button>` : ''}
         <button class="btn" id="pdf">📄 PDF</button><button class="btn primario" data-cerrar>Cerrar</button></div>`, { ancho: true });
     $('#pdf', m.el).onclick = () => correr(() => pdfRecuento(r, ctx));
     if ($('#anular', m.el)) $('#anular', m.el).onclick = async () => {
-      if (!await confirmar('Anular recuento', `Se revierten las diferencias del ${r.etiqueta}: cada producto vuelve a tener lo que tenía antes de este ajuste (más lo que se movió después).`, 'Anular')) return;
+      if (!await confirmar(`Anular ${queEs(r).toLowerCase()}`, `Se revierten las diferencias del ${r.etiqueta}: cada producto vuelve a tener lo que tenía antes de este ajuste (más lo que se movió después).`, 'Anular')) return;
       correr(async () => {
         await llamar('anular_recuento', { p_id: r.id });
-        m.cerrar(); aviso(`Recuento ${r.etiqueta} anulado`, 'ok');
+        m.cerrar(); aviso(`${queEs(r)} ${r.etiqueta} anulado`, 'ok');
         await cat.actualizar(); alCambiar();
       });
     };
@@ -269,7 +273,7 @@ async function pdfRecuento(r, ctx) {
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   const signo = x => `${+x < 0 ? '-' : +x > 0 ? '+' : ''}`;   // en el PDF, el guion común (la letra del PDF no trae el signo menos)
   doc.setFontSize(11); doc.text([n.nombre, n.cuit && 'CUIT ' + n.cuit, n.direccion].filter(Boolean).join(' · '), 14, 16);
-  doc.setFontSize(18); doc.text(`Recuento de stock ${r.etiqueta}${r.estado === 'anulado' ? ' (ANULADO)' : ''}`, 14, 27);
+  doc.setFontSize(18); doc.text(`${r.origen === 'ajuste' ? 'Ajuste' : 'Recuento'} de stock ${r.etiqueta}${r.estado === 'anulado' ? ' (ANULADO)' : ''}`, 14, 27);
   doc.setFontSize(10);
   doc.text([`${fecha(r.fecha)} · ${r.confirmado_por || ''} · Motivo: ${r.motivo}${r.notas ? ' · ' + r.notas : ''}`,
     `${r.contados} productos contados, ${r.con_diferencia} con diferencia. Faltante ${plata(r.faltante)} · sobrante ${plata(r.sobrante)} · neto ${signo(r.neto)}${plata(Math.abs(r.neto))} (al costo)`], 14, 34);

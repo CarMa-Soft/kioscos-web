@@ -19,7 +19,7 @@ const TIPOS = {
   inicial: 'Stock inicial', ajuste: 'Ajuste', venta: 'Venta', venta_anulada: 'Anulación de venta', devolucion: 'Devolución de venta',
   entrega: 'Entrega pendiente', compra: 'Compra', compra_anulada: 'Anulación de compra', devolucion_compra: 'Devolución a proveedor',
   entrada: 'Entrada', salida: 'Salida', entrada_anulada: 'Anulación de entrada', salida_anulada: 'Anulación de salida',
-  recuento: 'Recuento', recuento_anulado: 'Anulación de recuento',
+  recuento: 'Recuento', recuento_anulado: 'Anulación de ajuste',
 };
 // Ajustar stock es para corregir el número contado. Lo que se rompe, vence o falta va por Salida de mercadería (con comprobante).
 const MOTIVOS = ['Conteo', 'Error de carga', 'Otro'];
@@ -105,6 +105,7 @@ export function ajustarStock(p, despues, { antesDeSalida } = {}) {
     <p class="chico" id="diferencia">&nbsp;</p>
     <label>Motivo<select class="input" name="motivo" required><option value="">Elegí el motivo…</option>${MOTIVOS.map(x => `<option>${x}</option>`).join('')}</select></label>
     <label>Detalle <span class="muted" id="detalle-ayuda">(opcional)</span><input class="input" name="detalle" maxlength="80" autocomplete="off"></label>
+    <p class="muted chico">Queda un comprobante AJ con la diferencia al costo (Productos → Recuento de stock → Ajustes anteriores).</p>
     <p class="chico">¿Se rompió, venció o lo robaron? <button type="button" class="link" id="a-salida">Hacé una Salida de mercadería ›</button></p>
     <div class="fila fin"><button type="button" class="btn" data-cerrar>Cancelar</button><button class="btn primario">Guardar el ajuste</button></div></form>`);
   const f = $('#f-ajuste', m.el);
@@ -128,7 +129,7 @@ export function ajustarStock(p, despues, { antesDeSalida } = {}) {
     correr(async () => {
       const r = await llamar('ajustar_stock', { p_producto_id: p.id, p_nuevo: v, p_motivo: motivo });
       m.cerrar();
-      aviso(`Stock de ${p.nombre}: ${cant(r.stock)}${unidad}`, 'ok');
+      aviso(`Stock de ${p.nombre}: ${cant(r.stock)}${unidad}${r.comprobante ? ` · ${r.comprobante.etiqueta}` : ''}`, 'ok');
       cat.actualizar().catch(() => {});
       despues(r);
     });
