@@ -133,10 +133,9 @@ export async function pantallaVender(vista, ctx) {
             <span class="v-lector" id="lector"><i></i><span></span></span></label>
           <div id="resultados" class="resultados flotan" hidden></div>
         </div>
-        <p class="v-tip">Tip: escribí <kbd>3*</kbd> antes del código para cargar 3 unidades · <kbd>↑</kbd><kbd>↓</kbd> para elegir · clic en el precio para cambiarlo</p>
+        <p class="v-tip">Tip: escribí <kbd>3*</kbd> antes del código para cargar 3 unidades · <kbd>↓</kbd> y <kbd>Enter</kbd> elige de la lista; <kbd>Enter</kbd> solo, lo que no está cargado · clic en el precio para cambiarlo</p>
         <div id="accesos"></div>
         <div class="v-barra">
-          ${ctx.config.varios === false ? '' : `<button class="v-btn" id="varios">${ICO.mas} Varios / precio libre</button>`}
           <button class="v-btn" id="encargo" ${conModulo('encargos') ? '' : 'hidden'} title="Un cliente encarga algo sin pagarlo (o con seña)">📋 Encargo</button>
           <button class="v-btn peligro" id="vaciar">${ICO.tacho} Vaciar</button>
           <button class="v-btn" id="sonido" aria-pressed="${conSonido()}" title="Sonido al agregar un producto (en esta PC)">${conSonido() ? '🔊' : '🔇'}</button>
@@ -181,7 +180,7 @@ export async function pantallaVender(vista, ctx) {
     const [, texto] = separarCantidad(escaner.value.trim());
     clearTimeout(esperaGeneral);
     if (texto.length < 2 || /^\d{6,}$/.test(texto)) { res.hidden = true; sugeridos = []; return; }   // un código se agrega con Enter
-    sugeridos = cat.buscar(texto, 12); marcado = 0;
+    sugeridos = cat.buscar(texto, 12); marcado = -1;   // ninguno elegido: se elige con ↓ y Enter
     pintarSugeridos(texto);
     if (texto.length >= 3 && conModulo('catalogo_general')) esperaGeneral = setTimeout(async () => {
       const n = ++pedidoGeneral;
@@ -198,7 +197,8 @@ export async function pantallaVender(vista, ctx) {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       if (res.hidden || !sugeridos.length) return;
       e.preventDefault();
-      marcado = (marcado + (e.key === 'ArrowDown' ? 1 : -1) + sugeridos.length) % sugeridos.length;
+      const L = sugeridos.length;
+      marcado = marcado < 0 ? (e.key === 'ArrowDown' ? 0 : L - 1) : (marcado + (e.key === 'ArrowDown' ? 1 : -1) + L) % L;
       return pintarSugeridos();
     }
     if (e.key === 'Escape') { escaner.value = ''; res.hidden = true; return; }
@@ -213,12 +213,16 @@ export async function pantallaVender(vista, ctx) {
       venta.items.push(nuevo = { producto_id: bal.p.id, nombre: bal.p.nombre, cantidad: bal.cantidad, precio: null, por_peso: true, etiqueta: bal.importe ?? null });
       bip(); pintar(); return escaner.focus();
     }
-    const p = cat.porCodigoDeBarras(texto) || (!res.hidden && sugeridos[marcado]) || (cat.buscar(texto, 2).length === 1 ? cat.buscar(texto, 1)[0] : null);
+    // un código, o el que se eligió con las flechas; Enter sin elegir nada es "no está cargado"
+    const p = cat.porCodigoDeBarras(texto) || (!res.hidden && marcado >= 0 && sugeridos[marcado]) || null;
     if (p?._general) return delGeneral(p._general, n > 0 ? n : 1);
     if (p) return agregar(p, n > 0 ? n : 1);
-    // no existe: suena, y se ofrece crearlo con lo mínimo (queda "a revisar" en Productos)
-    sonidoError(); escaner.select(); res.hidden = true;
-    altaRapida(texto, n > 0 ? n : 1);
+    // no está: se ofrece crearlo con lo mínimo (queda "a revisar" en Productos) o venderlo como Varios. Arriba van los
+    // parecidos, por si era uno de esos (así un Enter de costumbre no duplica el producto). Un código que no está, suena.
+    const esCodigo = /^\d{6,}$/.test(texto);
+    if (esCodigo) sonidoError();
+    escaner.select(); res.hidden = true;
+    altaRapida(texto, n > 0 ? n : 1, { parecidos: esCodigo ? [] : cat.buscar(texto, 5) });
   };
   function pintarSugeridos(texto) {
     res.hidden = false;
@@ -251,20 +255,32 @@ export async function pantallaVender(vista, ctx) {
   }
   // Alta rápida desde la caja: nombre (opcional), código y precio. El producto queda "a revisar": el dueño completa
   // después en Productos el costo, la categoría y el stock real. La puede usar también el empleado.
-  function altaRapida(texto, n = 1, { nombre = '', precio = '', delCatalogo = false } = {}) {
+  // Con "No crear el producto" se vende como Varios: descripción e importe, sin stock (lo que antes era el botón Varios).
+  function altaRapida(texto, n = 1, { nombre = '', precio = '', delCatalogo = false, parecidos = [] } = {}) {
     const esCodigo = /^\d{6,}$/.test(texto);
     const m = modal('No está cargado', `<form class="form" id="f-alta-caja">
-      <p>${delCatalogo ? 'Está en el catálogo general pero no en tus productos.' : texto ? (esCodigo ? `No hay ningún producto con el código <b>${esc(texto)}</b>.` : `No hay productos con "<b>${esc(texto)}</b>".`) : ''}
-        Crealo acá con lo mínimo y se agrega a la venta.</p>
+      <p>${delCatalogo ? 'Está en el catálogo general pero no en tus productos.' : texto ? (esCodigo ? `No hay ningún producto con el código <b>${esc(texto)}</b>.` : parecidos.length ? `Buscaste "<b>${esc(texto)}</b>" sin elegir ninguno de la lista.` : `No hay productos con "<b>${esc(texto)}</b>".`) : ''}
+        ${parecidos.length ? '' : 'Crealo acá con lo mínimo y se agrega a la venta.'}</p>
+      ${parecidos.length ? `<div class="alta-parecidos"><p class="chico"><b>¿Es alguno de estos?</b> Tocalo y se agrega.</p>${parecidos.map((p, k) => `<button type="button" class="resultado" data-parecido="${k}">
+        <span>${esc(p.nombre)}</span><span class="muted">stock ${cant(p.stock)}</span><b>${plata(p.precio)}${p.por_peso ? '/kg' : ''}</b></button>`).join('')}
+        <p class="chico"><b>Si no es ninguno,</b> crealo acá con lo mínimo y se agrega a la venta.</p></div>` : ''}
       <label>Nombre <span class="muted">(si lo dejás vacío, se completa después)</span><input class="input" name="nombre" maxlength="120" value="${esc(nombre || (esCodigo ? '' : texto))}" autocomplete="off"></label>
       <div class="fila"><label class="crece">Código de barras<input class="input mono" name="codigo" maxlength="40" value="${esCodigo ? esc(texto) : ''}" autocomplete="off"></label>
         <label class="crece">Precio<input class="input" name="precio" inputmode="decimal" autocomplete="off" required value="${esc(precio)}"></label></div>
       <p class="muted chico cg-ayuda" id="alta-general" hidden></p>
-      <p class="muted chico">Queda <b>a revisar</b> en Productos, para completar el costo, la categoría y el stock.</p>
-      <div class="fila fin"><button type="button" class="btn" data-cerrar>Cancelar</button><button class="btn primario">Crear y agregar</button></div></form>`,
+      ${delCatalogo ? '' : '<label class="check"><input type="checkbox" name="varios"> No crear el producto: venderlo como <b>Varios</b> (algo que no va al catálogo, como una fotocopia o una seña)</label>'}
+      <p class="muted chico" id="alta-nota">Queda <b>a revisar</b> en Productos, para completar el costo, la categoría y el stock.</p>
+      <div class="fila fin"><button type="button" class="btn" data-cerrar>Cancelar</button><button class="btn primario" id="alta-ok">Crear y agregar</button></div></form>`,
       { alCerrar: () => enfocar() });
     const f = $('#f-alta-caja', m.el);
     (esCodigo || !texto ? f.elements.nombre : f.elements.precio).focus();
+    $$('[data-parecido]', m.el).forEach(b => b.onclick = () => { m.cerrar(); agregar(parecidos[+b.dataset.parecido], n); });
+    const comoVarios = () => f.elements.varios?.checked;
+    if (f.elements.varios) f.elements.varios.onchange = () => {   // Varios: sin código ni "a revisar"
+      f.elements.codigo.closest('label').hidden = comoVarios();
+      $('#alta-nota', m.el).innerHTML = comoVarios() ? 'No pasa por el stock ni por las estadísticas de productos.' : 'Queda <b>a revisar</b> en Productos, para completar el costo, la categoría y el stock.';
+      $('#alta-ok', m.el).textContent = comoVarios() ? 'Agregar' : 'Crear y agregar';
+    };
     // un código que está en el catálogo general: el nombre ya viene (y la marca y el contenido); falta solo el precio
     let general = null;
     if (esCodigo) delCatalogoGeneral(texto, g => {
@@ -278,6 +294,11 @@ export async function pantallaVender(vista, ctx) {
       e.preventDefault();
       const precioN = numero(f.elements.precio.value);
       if (!(precioN > 0)) { f.elements.precio.focus(); return aviso('Poné el precio'); }
+      if (comoVarios()) {
+        const cantN = Math.max(1, Math.round(n)), desc = f.elements.nombre.value.trim() || 'Varios';
+        venta.items.push(nuevo = { producto_id: null, nombre: cantN > 1 ? `${cantN} x ${desc}` : desc, cantidad: 1, importe: r2(cantN * precioN) });
+        m.cerrar(); bip(); pintar(); return enfocar();
+      }
       const datos = { nombre: f.elements.nombre.value.trim(), codigo: f.elements.codigo.value.trim(), precio: r2(precioN),
         ...(general && f.elements.codigo.value.trim() === texto ? datosDelGeneral(general) : {}) };   // si no cambiaron el código
       // sin internet: va a la venta como producto nuevo y se crea cuando se sube (sinconexion.js)
@@ -314,25 +335,6 @@ export async function pantallaVender(vista, ctx) {
       const kg = numero(new FormData(e.target).get('kg'));
       if (!(kg > 0)) return aviso('Poné los kilos');
       venta.items.push({ producto_id: p.id, nombre: p.nombre, cantidad: r3(kg), precio: null, por_peso: true });
-      m.cerrar(); pintar();
-    };
-  }
-  function varios() {
-    const m = modal('Varios', `<form class="form" id="f-varios"><label>Descripción<input class="input" name="nombre" placeholder="Varios" maxlength="120"></label>
-      <label>Importe<input class="input grande" name="importe" inputmode="decimal" autocomplete="off" required></label>
-      <label class="check"><input type="checkbox" name="guardar"> Es un producto que no está cargado: crearlo (queda a revisar)</label>
-      <div class="fila fin"><button type="button" class="btn" data-cerrar>Cancelar</button><button class="btn primario">Agregar</button></div></form>`,
-      { alCerrar: () => enfocar() });
-    $('[name=importe]', m.el).focus();
-    $('#f-varios', m.el).onsubmit = e => {
-      e.preventDefault();
-      const f = new FormData(e.target), imp = numero(f.get('importe'));
-      if (!(imp > 0)) return aviso('Poné el importe');
-      if (f.get('guardar') === 'on') {   // es un producto que todavía no está cargado: se crea "a revisar"
-        m.cerrar();
-        return altaRapida('', 1, { nombre: f.get('nombre').trim(), precio: String(r2(imp)) });
-      }
-      venta.items.push({ producto_id: null, nombre: f.get('nombre').trim() || 'Varios', cantidad: 1, importe: r2(imp) });
       m.cerrar(); pintar();
     };
   }
@@ -817,7 +819,6 @@ export async function pantallaVender(vista, ctx) {
     if (eleccion === 'imprimir') imprimir(ticketVenta(ticket, ctx.config));
   }
 
-  if ($('#varios')) $('#varios').onclick = () => varios();
   $('#sonido').onclick = e => {
     const si = !conSonido();
     try { localStorage.setItem('vender-sonido', si ? 'si' : 'no'); } catch { /* sin almacenamiento */ }
