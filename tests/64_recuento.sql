@@ -54,15 +54,17 @@ select pruebas.como('64000000-0000-4000-8000-000000000641', current_setting('pru
 select pruebas.falla($$select public.confirmar_recuento('{"id": 0}')$$, 'cambió', 'otro recuento no se confirma');
 select set_config('prueba.rc1c', public.confirmar_recuento(jsonb_build_object('id', current_setting('prueba.rc1')::jsonb -> 'id'))::text, false);
 select pruebas.ok(current_setting('prueba.rc1c')::jsonb @> '{"estado": "confirmado", "etiqueta": "AJ-0001", "numero": 1}', 'queda AJ-0001');
-select pruebas.ok((select stock from public.productos where id = current_setting('prueba.rc_yerba')::bigint) = 5,
+select pruebas.ok(pruebas.stock(current_setting('prueba.rc_yerba')) = 5,
   'yerba: 8 (después de la venta) − 3 de diferencia = 5');
-select pruebas.ok((select stock from public.productos where id = current_setting('prueba.rc_azucar')::bigint) = 8, 'azúcar: 5 + 3 = 8');
-select pruebas.ok((select stock from public.productos where id = current_setting('prueba.rc_fideos')::bigint) = 8, 'fideos: sin cambio');
+select pruebas.ok(pruebas.stock(current_setting('prueba.rc_azucar')) = 8, 'azúcar: 5 + 3 = 8');
+select pruebas.ok(pruebas.stock(current_setting('prueba.rc_fideos')) = 8, 'fideos: sin cambio');
 select pruebas.ok((select x from jsonb_array_elements(current_setting('prueba.rc1c')::jsonb -> 'items') x where (x ->> 'producto_id') = current_setting('prueba.rc_yerba'))
   @> '{"stock_al_contar": 10, "contado": 7, "stock_antes": 8, "diferencia": -3, "stock_despues": 5, "costo": 1000, "valor": -3000}',
   'el renglón guarda el stock al contar, el de antes, la diferencia, el costo y el después');
+reset role;   -- la tabla de movimientos no se lee como usuario
 select pruebas.ok((select count(*) from public.movimientos_stock where recuento_id = (current_setting('prueba.rc1')::jsonb ->> 'id')::bigint) = 2,
   'solo los que tienen diferencia mueven el stock');
+set local role authenticated;
 select pruebas.ok(public.recuento_abierto() = 'null'::jsonb, 'ya no hay recuento abierto');
 select pruebas.falla(format($$select public.confirmar_recuento('{"id": %s}')$$, current_setting('prueba.rc1')::jsonb ->> 'id'), 'No hay un recuento', 'no se confirma dos veces');
 -- el costo cambia después: el comprobante no
@@ -80,10 +82,12 @@ select pruebas.ok(current_setting('prueba.rc_ficha')::jsonb -> 'movimientos' -> 
 
 \echo == Anular
 select pruebas.ok(public.anular_recuento((current_setting('prueba.rc1')::jsonb ->> 'id')::bigint) ->> 'estado' = 'anulado', 'se anula');
-select pruebas.ok((select stock from public.productos where id = current_setting('prueba.rc_yerba')::bigint) = 8
-  and (select stock from public.productos where id = current_setting('prueba.rc_azucar')::bigint) = 5, 'el stock vuelve');
+select pruebas.ok(pruebas.stock(current_setting('prueba.rc_yerba')) = 8
+  and pruebas.stock(current_setting('prueba.rc_azucar')) = 5, 'el stock vuelve');
+reset role;
 select pruebas.ok((select count(*) from public.movimientos_stock where tipo = 'recuento_anulado' and recuento_id = (current_setting('prueba.rc1')::jsonb ->> 'id')::bigint) = 2,
   'con su movimiento al revés');
+set local role authenticated;
 select pruebas.falla(format($$select public.anular_recuento(%s)$$, current_setting('prueba.rc1')::jsonb ->> 'id'), 'Ya estaba anulado', 'no se anula dos veces');
 
 \echo == Otro recuento, descartar y vacío
@@ -94,7 +98,7 @@ select pruebas.ok(public.confirmar_recuento(jsonb_build_object('id', current_set
   @> '{"etiqueta": "AJ-0002", "con_diferencia": 0}', 'el siguiente es AJ-0002; sin diferencias, igual queda');
 select public.contar_recuento(current_setting('prueba.rc_azucar')::bigint, 1);
 select public.descartar_recuento();
-select pruebas.ok(public.recuento_abierto() = 'null'::jsonb and (select stock from public.productos where id = current_setting('prueba.rc_azucar')::bigint) = 5,
+select pruebas.ok(public.recuento_abierto() = 'null'::jsonb and pruebas.stock(current_setting('prueba.rc_azucar')) = 5,
   'descartar no mueve nada');
 select set_config('prueba.rc3', public.empezar_recuento()::text, false);
 select pruebas.falla(format($$select public.confirmar_recuento('{"id": %s}')$$, current_setting('prueba.rc3')::jsonb ->> 'id'), 'No contaste', 'vacío no se confirma');
