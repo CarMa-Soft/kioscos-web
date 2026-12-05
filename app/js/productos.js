@@ -214,7 +214,7 @@ export async function pantallaProductos(vista, ctx) {
       <label class="check"><input type="checkbox" name="margen_auto" ${v.margen != null ? 'checked' : ''}> Margen automático <span class="muted">(el precio sigue al costo: se recalcula solo al cargar una compra con costo nuevo)</span></label>
       <div class="fila p-fila-stock">${p?.a_revisar
         // a revisar (creado en la caja o del catálogo): la primera carga del stock real va acá mismo, como "Stock inicial"
-        ? `<label class="crece">Stock real <span class="muted">(contalo)</span><input class="input" name="stock_nuevo" inputmode="decimal" autocomplete="off" value="${String(+v.stock || 0).replace('.', ',')}">
+        ? `<label class="crece">Stock real<input class="input" name="stock_nuevo" inputmode="decimal" autocomplete="off" value="${String(+v.stock || 0).replace('.', ',')}">
             <button type="button" class="link chico p-ver-movs" id="ver-movs">📋 Ver movimientos</button></label>`
         : p
         // ya cargado: el stock se ve pero se cambia con "Ajustar stock" (con el motivo), desde su ficha de stock
@@ -222,7 +222,7 @@ export async function pantallaProductos(vista, ctx) {
             <button type="button" class="link chico p-ver-movs" id="ver-movs">📋 Ver movimientos o ajustar</button></label>`
         : `<label class="crece">Stock inicial<input class="input" name="stock" inputmode="decimal" value="0"></label>`}
         <label class="crece">Stock mínimo<input class="input" name="stock_min" inputmode="decimal" value="${v.stock_min ?? 0}"></label></div>
-      ${p?.a_revisar ? '<p class="muted chico p-primera">Es la primera carga del stock: queda como "Stock inicial" en sus movimientos. Después de guardar, se cambia solo con "Ajustar stock".</p>' : ''}
+      ${p?.a_revisar ? '<p class="muted chico p-primera">Es la primera carga del stock: poné lo que contaste. Queda como "Stock inicial" en sus movimientos. Después de guardar, se cambia solo con "Ajustar stock".</p>' : ''}
       <label class="check"><input type="checkbox" name="por_peso" ${v.por_peso ? 'checked' : ''}> Se vende por kilo</label>
       <label id="plu-box" ${v.por_peso && conBalanza ? '' : 'hidden'}>Código de balanza (PLU) <span class="muted">(el que tiene en la balanza, para leer sus etiquetas)</span>
         <input class="input mono" name="plu" maxlength="6" inputmode="numeric" value="${esc(v.plu || '')}"></label>
