@@ -154,6 +154,9 @@ html { scroll-padding-top: var(--alto-barra, 0px); }
 .resultados.flotan { position: absolute; left: 0; right: 0; z-index: 20; box-shadow: 0 8px 24px rgba(0, 0, 0, .12); }
 .resultado.marcado { background: #ecfdf3; }
 .resultados .sin { padding: .7rem .9rem; margin: 0; }
+.resultados .v-agregar { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem 1rem; color: var(--suave); }
+.resultados .v-agregar b { color: inherit; }
+.resultados .v-agregar .v-agregar-tecla { margin-left: auto; color: #027a48; font-weight: 600; white-space: nowrap; }
 .ayuda { margin: .4rem 0 0; }
 .cuenta { display: grid; gap: .2rem; }
 .renglon-cuenta { display: flex; justify-content: space-between; font-size: .95rem; }
