@@ -106,7 +106,7 @@ export async function pantallaVender(vista, ctx) {
   const conModulo = m => (ctx.negocio.modulos || []).includes(m);   // catálogo general y encargos: según el rubro
   // Sin internet, con la caja y las promociones de la última vez (sinconexion.js): se puede seguir cobrando
   let caja, promosHoy;
-  const guardada = () => { const g = sc.cajaGuardada(); if (!g) throw new Error('Sin conexión a internet: para cobrar sin internet, Vender se tiene que haber abierto antes con internet en esta PC'); sc.marcarSinConexion(); return g; };
+  const guardada = () => { const g = sc.cajaGuardada(); if (!g) throw new Error('Sin conexión a internet: para cobrar sin internet, la app se tiene que haber abierto antes con internet en este aparato'); sc.marcarSinConexion(); return g; };
   if (sc.estaSinConexion()) ({ caja, promos: promosHoy } = guardada());
   else {
     try {

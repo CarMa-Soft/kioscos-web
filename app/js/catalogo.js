@@ -30,19 +30,24 @@ function guardar() {
 
 // Carga el catálogo del negocio: del navegador si lo hay (y lo actualiza), si no completo
 export async function cargar(negocioId) {
-  clave = 'kioscos.catalogo.' + negocioId;
-  if (!estado || estado.negocio !== negocioId) {
-    try { estado = JSON.parse(localStorage.getItem(clave) || 'null'); } catch { estado = null; }
-    if (estado?.negocio !== negocioId) estado = null;
-  }
-  if (!estado) {
+  if (!cargarGuardado(negocioId)) {
     const r = await llamar('catalogo');
     estado = { negocio: negocioId, ahora: r.ahora, categorias: r.categorias, productos: Object.fromEntries(r.productos.map(p => [p.id, p])) };
     indexar(); guardar();
     return;
   }
-  indexar();
   await actualizar();
+}
+
+// Solo el del navegador, sin pedir nada (la app abierta sin internet). false si no hay.
+export function cargarGuardado(negocioId) {
+  clave = 'kioscos.catalogo.' + negocioId;
+  if (!estado || estado.negocio !== negocioId) {
+    try { estado = JSON.parse(localStorage.getItem(clave) || 'null'); } catch { estado = null; }
+    if (estado?.negocio !== negocioId) estado = null;
+  }
+  if (estado) indexar();
+  return !!estado;
 }
 
 // Trae solo lo que cambió (incluye los dados de baja, que se sacan)
