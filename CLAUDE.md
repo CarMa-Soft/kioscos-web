@@ -497,6 +497,9 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
 - En Vender, un código o nombre que no está ofrece crearlo ahí (`alta_desde_caja`, también el empleado): nombre opcional
   (vacío = "Producto <código>"), código y precio. Queda `productos.a_revisar` con costo 0 y precio fijo, y se agrega a la venta.
   Hasta 500 sin revisar por negocio. Varios con la tilde "Es un producto que no está cargado" lleva al mismo alta.
+- Un **código leído** que no está (con internet): arriba del alta, "¿Ya lo tenés cargado con otro código?" busca en el catálogo
+  (flechas y Enter) y, confirmando, `agregar_codigo_caja` (base 68: también el empleado, sin costo en la respuesta; mismas reglas
+  que `agregar_codigo`, que sigue siendo del dueño) se lo agrega al producto elegido, que entra a la venta.
 - Mientras está a revisar, su stock no cuenta: Pedidos no lo propone y Vender no pregunta por faltantes (queda en negativo).
 - Productos tiene el filtro "A revisar" (con aviso) y la etiqueta en la lista y en la ficha; al guardarlo desde la ficha
   (`guardar_producto`) con costo > 0 deja de estar a revisar (base 63; sin costo, sigue a revisar). Mientras está a revisar,

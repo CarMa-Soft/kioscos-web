@@ -746,6 +746,9 @@ details.pagadas summary h3 { display: inline-block; }
 .rp-sec-recorridos { --sec: var(--primario); --sec-fondo: #ecfdf3; --sec-borde: #abefc6; }
 .rp-sec-rendir .rp-juntas { background: #fff; }
 /* Vender, "No está cargado": los productos parecidos a lo escrito, por si era uno de esos */
+.alta-otro-codigo { background: #f0f9ff; border: 1px solid #b9e6fe; border-radius: 10px; padding: .6rem .8rem; margin-bottom: .6rem; }
+.alta-otro-codigo .buscador { margin: .4rem 0 .6rem; }
+.alta-otro-codigo .resultados { position: static; box-shadow: none; max-height: 14rem; overflow: auto; }
 .alta-parecidos { margin-bottom: .4rem; }
 .alta-parecidos p { margin: .2rem 0 .4rem; }
 .alta-parecidos .resultado { border: 1px solid var(--borde); border-radius: 8px; margin-bottom: .3rem; }
