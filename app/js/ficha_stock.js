@@ -34,7 +34,8 @@ const ICO = {
 };
 
 // Abre la ficha de stock en la vista de la sección. alSalir: volver a la lista ("← Productos", "atrás" o Esc).
-export function pantallaFichaStock(vista, ctx, producto, alSalir) {
+// volverA: el texto del botón de volver (por ejemplo, al producto si se abrió desde su ficha).
+export function pantallaFichaStock(vista, ctx, producto, alSalir, volverA = 'Productos') {
   const admin = ctx.yo.rol === 'admin';
   const sub = subpantalla(alSalir);
   const unidad = producto.por_peso ? ' kg' : '';
@@ -46,7 +47,7 @@ export function pantallaFichaStock(vista, ctx, producto, alSalir) {
     const tarjeta = (color, ico, etq, valor, subt = '') => `<div class="c-tarjeta ${color}"><span class="c-ico">${ico}</span><div><div class="etq">${etq}</div>
       <div class="valor">${valor}</div>${subt ? `<div class="c-sub">${subt}</div>` : ''}</div></div>`;
     const movs = f.movimientos;
-    vista.innerHTML = `<div class="cabecera"><div><button class="link cf-volver" id="volver">← Productos</button><h2>${esc(p.nombre)}</h2>
+    vista.innerHTML = `<div class="cabecera"><div><button class="link cf-volver" id="volver">← ${esc(volverA)}</button><h2>${esc(p.nombre)}</h2>
         <p class="muted">Ficha de stock${p.codigo ? ` · <span class="mono">${esc(p.codigo)}</span>` : ''}${p.activo === false ? ' · <span class="etiqueta">dado de baja</span>' : ''}
           · stock actual <b>${cant(p.stock)}${unidad}</b></p></div>
       ${admin ? '<div class="acciones"><button class="btn primario" id="ajustar">Ajustar stock</button></div>' : ''}</div>

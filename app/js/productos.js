@@ -20,6 +20,7 @@ let enPromos = false;  // mostrando las promociones
 let enGeneral = false; // en Cargar productos (catálogo general y nuevos)
 let enRecuento = false; // en el recuento de stock
 let fichaStock = null; // el producto cuya ficha de stock se abre (una vez: al volver, la lista)
+let volverAlProducto = null;   // la ficha de stock se abrió desde "Movimientos" del producto: al volver, se reabre el producto
 // Desde Inicio: abrir la lista con los productos a revisar
 export function verARevisar() { grupo = 'revisar'; filtro = ''; categoria = ''; }
 export function verParaReponer() { grupo = 'reponer'; filtro = ''; categoria = ''; }   // desde Inicio
@@ -52,7 +53,10 @@ export async function pantallaProductos(vista, ctx) {
   if (enPromos) return pantallaPromociones(vista, ctx, () => { enPromos = false; ctx.recargar(); });
   if (enGeneral) return pantallaCatalogoGeneral(vista, ctx, () => { enGeneral = false; ctx.recargar(); });
   if (enRecuento) return pantallaRecuento(vista, ctx, () => { enRecuento = false; ctx.recargar(); });
-  if (fichaStock) { const p = fichaStock; fichaStock = null; return pantallaFichaStock(vista, ctx, p, () => ctx.recargar()); }
+  if (fichaStock) {
+    const p = fichaStock; fichaStock = null;
+    return pantallaFichaStock(vista, ctx, p, () => ctx.recargar(), volverAlProducto ? 'Volver al producto' : 'Productos');
+  }
   // el catálogo trae solo los activos (con costos: solo el dueño los recibe); los dados de baja vienen aparte
   const [r, bajas, entregas] = await Promise.all([llamar('catalogo'), llamar('productos_de_baja'), porProducto()]);
   const aEntregar = id => (entregas[id] || []).reduce((s, e) => s + +e.cantidad, 0);
@@ -194,6 +198,11 @@ export async function pantallaProductos(vista, ctx) {
   $('#general').onclick = () => { enGeneral = true; ctx.recargar(); };
   $('#recuento').onclick = () => { enRecuento = true; ctx.recargar(); };
   pintar();
+  if (volverAlProducto) {   // se volvió de "Movimientos" de la ficha del producto: se reabre, con los datos al día
+    const id = volverAlProducto; volverAlProducto = null;
+    const p = [...activos, ...bajas].find(x => x.id === id);
+    if (p) setTimeout(() => ficha(p));
+  }
 
   const conBalanza = (ctx.negocio.modulos || []).includes('balanza');   // el código de balanza (PLU), solo con el módulo
   function ficha(p) {
@@ -238,7 +247,7 @@ export async function pantallaProductos(vista, ctx) {
       ${p ? `<label class="check"><input type="checkbox" name="activo" ${v.activo !== false ? 'checked' : ''}> Activo <span class="muted">(si lo destildás no aparece para vender)</span></label>` : ''}
       <div class="fila fin">${p ? '<button type="button" class="btn peligro izq" id="eliminar">Eliminar</button>' : ''}
         <button type="button" class="btn" data-cerrar>Cancelar</button><button class="btn primario">Guardar</button></div></form>`, { ancho: true, alCerrar: () => { if (stockAjustado) ctx.recargar(); } });
-    if (p) $('#ver-movs', m.el).onclick = () => { m.cerrar(); verStock(p); };
+    if (p) $('#ver-movs', m.el).onclick = () => { volverAlProducto = p.id; m.cerrar(); verStock(p); };
     // Ajustar stock de este producto sin salir de la ficha: al guardar se ve el stock nuevo y, al cerrar la ficha, la lista se actualiza
     if ($('#ajustar-stock', m.el)) $('#ajustar-stock', m.el).onclick = () => ajustarStock(p, r => {
       p.stock = r.stock; stockAjustado = true;
