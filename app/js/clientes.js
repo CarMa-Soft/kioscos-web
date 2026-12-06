@@ -4,6 +4,7 @@
 import { llamar } from './base.js';
 import { fijar, activarPeriodo, tablaMovimientos, irAMovimientos } from './periodo.js';
 import { pdfMovimientos } from './movimientos_pdf.js';
+import { pdfClientes } from './informes_pdf.js';
 import { $, $$, esc, plata, cant, fechaAnio, dia, hoyDia, textoVence, numero, aviso, correr, modal, confirmar, telefonoWhatsApp, subpantalla, tarjeta, textoPdf } from './ui.js';
 import { verVenta } from './caja.js';
 import { envasesDelCliente } from './envases.js';
@@ -44,6 +45,7 @@ export async function pantallaClientes(vista, ctx) {
     <div class="c-filtros">
       <label class="c-buscar">${ICO.lupa}<input id="filtro" placeholder="Buscar por nombre o teléfono…" value="${esc(filtro)}" autocomplete="off"></label>
       <div class="chips" id="grupos"></div>
+      <button class="btn" id="pdf" title="Los clientes que se ven, con estos filtros y este orden, en A4. Con &quot;Deben&quot;, con lugar para anotar lo cobrado">📄 PDF</button>
     </div>
     <div class="tabla-caja c-tabla"><table class="tabla" id="tabla"></table></div>`;
   const GRUPOS = [['todos', 'Todos', () => true], ['deben', 'Deben', c => +c.saldo > 0.004]];
@@ -82,6 +84,16 @@ export async function pantallaClientes(vista, ctx) {
       return (x < y ? -1 : x > y ? 1 : 0) * dir || a.nombre.localeCompare(b.nombre); });
   }
   $('#filtro').oninput = e => { filtro = e.target.value; pintar(); };
+  // PDF de lo que se ve (Todos o Deben, la búsqueda y el orden de la pantalla)
+  $('#pdf').onclick = () => {
+    const f = filtro.trim().toLowerCase(), cond = GRUPOS.find(x => x[0] === grupo)[2];
+    const ver = ordenar(lista.filter(c => (!f || c.nombre.toLowerCase().includes(f) || (c.telefono || '').includes(f)) && cond(c)));
+    if (!ver.length) return aviso('No hay clientes con estos filtros');
+    const col = COLS.find(c => c[0] === orden.col)[1].toLowerCase();
+    const sentido = orden.col === 'nombre' ? (orden.asc ? '(A a Z)' : '(Z a A)') : orden.col === 'desde' ? (orden.asc ? '(la más vieja primero)' : '(la más nueva primero)') : (orden.asc ? '(menor primero)' : '(mayor primero)');
+    const filtros = [grupo === 'deben' ? 'los que deben' : 'todos', filtro.trim() && `búsqueda "${filtro.trim()}"`, `ordenados por ${col} ${sentido}`].filter(Boolean).join(' · ');
+    correr(() => pdfClientes({ ctx, clientes: ver, filtros, deben: grupo === 'deben' }));
+  };
   $('#nuevo').onclick = () => formCliente(null, admin, () => ctx.recargar());
   // las tarjetas de arriba filtran la lista
   tarjeta($('#t-deben'), () => { grupo = 'deben'; pintar(); });

@@ -4,6 +4,7 @@ import * as sc from './sinconexion.js';
 import * as cat from './catalogo.js';
 import { $, $$, esc, plata, cant, hora, fecha, numero, aviso, correr, modal, confirmar, pedirAutorizacion } from './ui.js';
 import { imprimir, ticketVenta, ticketDevolucion, ticketCierre } from './impresion.js';
+import { pdfCierre } from './informes_pdf.js';
 import * as fe from './factura.js';
 
 // Íconos (trazos SVG, toman el color del texto). Los estilos son los de Hoy, Clientes y Proveedores (clases c- en app.css).
@@ -202,8 +203,9 @@ export async function pantallaCaja(vista, ctx) {
       ${r.notas ? `<p><b>Notas:</b> ${esc(r.notas)}</p>` : ''}
       <h3>Movimientos</h3><div class="tabla-caja"><table class="tabla"><tbody>${(r.movimientos || []).map(x => `<tr><td>${hora(x.fecha)}</td><td>${esc(x.concepto)}${x.ajuste ? ' <span class="etiqueta">ajuste</span>' : ''}</td>
         <td>${esc(x.forma)}</td><td class="num ${x.tipo === 'egreso' ? 'mal' : ''}">${x.tipo === 'egreso' ? '−' : ''}${plata(x.monto)}</td></tr>`).join('') || '<tr><td class="muted vacio">Sin movimientos.</td></tr>'}</tbody></table></div>
-      <div class="fila fin"><button class="btn" id="imp-cierre">Imprimir cierre</button><button class="btn primario" data-cerrar>Listo</button></div>`, { ancho: true, alCerrar });
+      <div class="fila fin"><button class="btn" id="pdf-cierre" title="El cierre en una hoja A4, con todos los movimientos y lugar para las firmas">📄 PDF</button><button class="btn" id="imp-cierre">Imprimir cierre</button><button class="btn primario" data-cerrar>Listo</button></div>`, { ancho: true, alCerrar });
     $('#imp-cierre', m.el).onclick = () => imprimir(ticketCierre(r, ctx.config));
+    $('#pdf-cierre', m.el).onclick = () => correr(() => pdfCierre(r, ctx));
   }
 
   function turnosAnteriores() {

@@ -456,6 +456,12 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
 
 📄 PDF en los filtros de Compras: las compras que se ven (Todas o Factura pendiente, y la búsqueda), en un período Desde/Hasta (por el día de la compra), en A4, de la más vieja a la más nueva. Con la tilde "Con el detalle", debajo de cada compra van sus productos (`compra`, de a 6 consultas). Las anuladas van en gris y no suman; el total es neto de lo devuelto, y al pie se separa lo pagado con la caja, a cuenta y aparte. Los reportes en PDF van en A4.
 
+## PDF del cierre de caja y de Clientes (informes_pdf.js)
+
+- **Cierre de caja**: 📄 PDF en el resumen del turno (al cerrar y en Turnos anteriores), al lado de "Imprimir cierre" (el ticket). En A4: el resumen del turno como el ticket, el conteo de billetes al costado, las notas, todos los movimientos del turno y líneas para firmar (Cerró / Controló).
+- **Clientes**: 📄 PDF en los filtros: los que se ven (Todos o Deben, la búsqueda y el orden). Con "Deben" sale "Clientes que deben", en grilla y con una columna en blanco "Cobrado / notas" para salir a cobrar. Al pie, el total que deben.
+- Los textos que pueden ser largos van con `textoPdf` (ui.js), que pasa al renglón de abajo y devuelve cuánto se alargó.
+
 ## Lista de precios (para imprimir y etiquetar)
 - Productos: **precio en la tabla** (`enLinea`): tocar el valor abre un campo; Enter o salir guarda, Esc cancela. Con
   `cambiar_precio(p_id, p_precio)` (dueño; deja el producto sin margen automático; tests/33). Tocar el **stock** abre la ficha de stock (abajo).
