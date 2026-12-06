@@ -108,6 +108,7 @@ html { scroll-padding-top: var(--alto-barra, 0px); }
 .input.como-vender:focus, .input.como-vender:focus-visible { outline: none; border-color: var(--primario); box-shadow: 0 0 0 4px rgba(15, 123, 69, .12); }
 .input.cant { width: 5.5rem; text-align: right; padding: .3rem .4rem; }
 .pin { font-size: 1.4rem; letter-spacing: .4rem; max-width: 12rem; }
+.pin-oculto { -webkit-text-security: disc; text-security: disc; }
 .btn { font: inherit; padding: .55rem 1rem; border: 1px solid #cbd2d9; border-radius: 8px; background: #fff; color: var(--texto); cursor: pointer; }
 .btn:hover { background: var(--fondo); }
 .btn:disabled { opacity: .6; cursor: wait; }

@@ -139,6 +139,14 @@ export function modal(titulo, cuerpo, { ancho = false, alCerrar } = {}) {
   return { el: fondo, cerrar };
 }
 
+// Los campos de PIN no son contraseñas: si son type=password, el navegador ofrece "usar la contraseña guardada" (la de la
+// cuenta) y guardarlos. Donde se puede, van como texto con los puntitos por CSS (-webkit-text-security; Chrome, Edge, Safari y
+// Firefox nuevo). Si el navegador no lo soporta, quedan como contraseña.
+export function ocultarPines(raiz = document) {
+  if (!CSS.supports?.('-webkit-text-security', 'disc')) return;
+  raiz.querySelectorAll('input.pin[type=password]').forEach(i => { i.type = 'text'; i.classList.add('pin-oculto'); i.autocomplete = 'off'; i.spellcheck = false; });
+}
+
 // Un dueño autoriza con su PIN algo que el usuario actual no puede hacer solo (descuento por encima del tope,
 // devolución). Devuelve el permiso de un solo uso de autorizar_dueno, o null si se cancela.
 export function pedirAutorizacion(usuarios, mensaje) {
@@ -150,6 +158,7 @@ export function pedirAutorizacion(usuarios, mensaje) {
       <label>PIN ${duenos.length === 1 ? 'de ' + esc(duenos[0].nombre) : 'del dueño'}<input class="input pin" name="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="8" required autofocus></label>
       <div class="fila fin"><button type="button" class="btn" data-cerrar>Cancelar</button><button class="btn primario">Autorizar</button></div></form>`,
       { alCerrar: () => listo(token) });
+    ocultarPines(m.el);
     $('#f-aut', m.el).onsubmit = e => {
       e.preventDefault();
       const f = new FormData(e.target);
