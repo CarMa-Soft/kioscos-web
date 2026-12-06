@@ -91,6 +91,7 @@ export async function pantallaProductos(vista, ctx) {
     </div>
     <div class="p-aviso" id="aviso-revisar" hidden>Se crearon en la caja con lo mínimo. Abrí cada uno, completá el nombre, el costo y la categoría, y guardalo: con el costo cargado deja de estar a revisar. El stock real (contalo) se pone en Stock, en el mismo formulario.</div>
     <div class="p-aviso" id="aviso-bajas" hidden>Los desactivados no aparecen para vender. Abrí uno y tildá "Activo" para que vuelva a aparecer.</div>
+    <div class="p-orden-cel" id="orden-cel"></div>
     <div class="tabla-caja p-tabla"><table class="tabla" id="tabla"></table></div>`;
 
   // Los productos de un botón que coinciden con la búsqueda y la categoría (de acá salen también las cantidades de los botones)
@@ -171,6 +172,11 @@ export async function pantallaProductos(vista, ctx) {
             ? (grupo === 'desactivados' ? 'No hay productos desactivados.' : 'Todavía no hay productos: cargá el primero con "Nuevo producto", o muchos juntos con "Importar" (planilla) o "Cargar productos" (escaneando la góndola).')
             : 'Ningún producto coincide con los filtros.'}</td></tr>`}</tbody>
       ${ver.length > 300 ? `<tfoot><tr><td class="muted" colspan="6">Se muestran 300 de ${ver.length}: usá la búsqueda o los filtros para ver los demás.</td></tr></tfoot>` : ''}`;
+    // en el celular el encabezado de la tabla no se ve: se ordena con una lista y el botón de subir/bajar
+    $('#orden-cel').innerHTML = `<label>Ordenar por <select class="input" id="orden-col">${COLS.map(([c, nombre]) => `<option value="${c}" ${orden.col === c ? 'selected' : ''}>${nombre}</option>`).join('')}</select></label>
+      <button class="btn" id="orden-dir" title="Cambiar el sentido">${['nombre', 'categoria'].includes(orden.col) ? (orden.asc ? 'A → Z' : 'Z → A') : (orden.asc ? '▲ Menor primero' : '▼ Mayor primero')}</button>`;
+    $('#orden-col').onchange = e => { const c = e.target.value; orden = { col: c, asc: c === 'nombre' || c === 'categoria' }; pintar(); };
+    $('#orden-dir').onclick = () => { orden = { ...orden, asc: !orden.asc }; pintar(); };
     $$('[data-orden]').forEach(b => b.onclick = () => {
       const c = b.dataset.orden;
       orden = orden.col === c ? { col: c, asc: !orden.asc } : { col: c, asc: c === 'nombre' || c === 'categoria' };
