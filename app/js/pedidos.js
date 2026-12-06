@@ -3,7 +3,7 @@
 // Cada pedido se exporta a PDF, a Excel o se manda por WhatsApp. No se marca como recibido: al cargar la compra, lo que
 // llegó y supera el mínimo sale solo del pedido.
 import { llamar } from './base.js';
-import { $, $$, esc, plata, cant, dia, hoyDia, numero, aviso, correr, telefonoWhatsApp } from './ui.js';
+import { $, $$, esc, plata, cant, dia, hoyDia, numero, aviso, correr, telefonoWhatsApp, textoPdf } from './ui.js';
 
 let conPrecios = false;   // los precios de referencia en el PDF y el Excel (por si se los manda al proveedor)
 
@@ -110,10 +110,11 @@ async function pdf(g, negocio) {
     import('https://cdn.jsdelivr.net/npm/jspdf-autotable@5.0.9/+esm')]);
   const { cab, cuerpo, total } = filas(g);
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
-  doc.setFontSize(16); doc.text(`Pedido a ${g.nombre}`, 14, 18);
-  doc.setFontSize(10); doc.text(`${negocio} · ${dia(hoyDia())}`, 14, 25);
+  let d = 0;   // lo que se alargaron los renglones de arriba (un proveedor de nombre largo pasa al renglón de abajo)
+  doc.setFontSize(16); d += textoPdf(doc, `Pedido a ${g.nombre}`, 14, 18);
+  doc.setFontSize(10); d += textoPdf(doc, `${negocio} · ${dia(hoyDia())}`, 14, 25 + d);
   autoTable(doc, {
-    startY: 31, head: [cab],
+    startY: 31 + d, head: [cab],
     body: cuerpo.map(f => f.map((v, c) => c === 0 ? cant(v) : c >= 4 ? plata(v) : v)),
     foot: conPrecios ? [['', '', '', 'Total estimado', '', plata(total)]] : undefined,
     styles: { fontSize: 10 }, headStyles: { fillColor: [31, 41, 51] }, footStyles: { fillColor: [245, 246, 248], textColor: 20 },

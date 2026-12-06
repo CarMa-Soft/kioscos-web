@@ -3,7 +3,7 @@
 // compra", debajo de cada compra van sus productos (la misma consulta que abre la venta o la compra).
 // Aparte del "📄 Estado de cuenta" del cliente, que es lo que debe hoy, compra por compra.
 import { llamar } from './base.js';
-import { plata, cant, dia, hoyDia, fechaAnio, aviso } from './ui.js';
+import { plata, cant, dia, hoyDia, fechaAnio, aviso, textoPdf } from './ui.js';
 import { resumenPeriodo } from './periodo.js';
 
 // o: { ctx, titulo, quien ("Cliente: …"), movs, estado, suma, resta (títulos), texto(x) (el concepto en texto),
@@ -21,12 +21,13 @@ export async function pdfMovimientos(o) {
     : desde ? `desde el ${dia(desde)}` : hasta ? `hasta el ${dia(hasta)}` : 'todos';
 
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
-  doc.setFontSize(11); doc.text([n.nombre, n.cuit && 'CUIT ' + n.cuit, n.direccion, n.telefono && 'Tel. ' + n.telefono].filter(Boolean).join(' · '), 14, 16);
-  doc.setFontSize(18); doc.text(o.titulo, 14, 27);
-  doc.setFontSize(11); doc.text(`${o.quien} · movimientos ${periodo} · emitido el ${dia(hoyDia())}`, 14, 34);
+  let d = 0;   // lo que se alargaron los renglones de arriba (un nombre largo pasa al renglón de abajo)
+  doc.setFontSize(11); d += textoPdf(doc, [n.nombre, n.cuit && 'CUIT ' + n.cuit, n.direccion, n.telefono && 'Tel. ' + n.telefono].filter(Boolean).join(' · '), 14, 16);
+  doc.setFontSize(18); d += textoPdf(doc, o.titulo, 14, 27 + d);
+  doc.setFontSize(11); d += textoPdf(doc, `${o.quien} · movimientos ${periodo} · emitido el ${dia(hoyDia())}`, 14, 34 + d);
   const gris = [110, 110, 110];
   autoTable(doc, {
-    startY: 40, head: [['Fecha', 'Concepto', o.suma, o.resta, 'Saldo']],
+    startY: 40 + d, head: [['Fecha', 'Concepto', o.suma, o.resta, 'Saldo']],
     body: [
       ...(antes ? [[{ content: 'Saldo anterior', colSpan: 4, styles: { textColor: gris } }, plata(anterior)]] : []),
       ...filas.map(x => {
@@ -42,11 +43,12 @@ export async function pdfMovimientos(o) {
     foot: [['', desde || hasta ? 'TOTALES DEL PERÍODO' : 'TOTALES', plata(suma), plata(resta), plata(ver[0].saldo)]],
     styles: { fontSize: 9.5 }, headStyles: { fillColor: [31, 41, 51] }, footStyles: { fillColor: [245, 246, 248], textColor: 20, fontSize: 10 },
     columnStyles: { 0: { cellWidth: 30 }, 2: { halign: 'right', cellWidth: 28 }, 3: { halign: 'right', cellWidth: 28 }, 4: { halign: 'right', cellWidth: 30, fontStyle: 'bold' } },
+    didParseCell: x => { if (x.section !== 'body' && x.column.index >= 2) x.cell.styles.halign = 'right'; },   // títulos y totales, alineados con los importes
   });
   const final = +ver[0].saldo;
   let y = doc.lastAutoTable.finalY + 8;
-  doc.setFontSize(11); doc.text(o.textoSaldo(final), 14, y);
-  if (o.pie) { doc.setFontSize(8.5); doc.setTextColor(90); doc.text(o.pie, 14, y + 8); }
+  doc.setFontSize(11); y += textoPdf(doc, o.textoSaldo(final), 14, y);
+  if (o.pie) { doc.setFontSize(8.5); doc.setTextColor(90); textoPdf(doc, o.pie, 14, y + 8); }
   doc.save(`${o.archivo} ${desde || ''}${hasta && hasta !== desde ? ' al ' + hasta : ''}${!desde && !hasta ? hoyDia() : ''}`.replace(/[\\/:*?"<>|]/g, '-').trim() + '.pdf');
 }
 

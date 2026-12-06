@@ -4,7 +4,7 @@
 import { llamar } from './base.js';
 import { fijar, activarPeriodo, tablaMovimientos, irAMovimientos } from './periodo.js';
 import { pdfMovimientos } from './movimientos_pdf.js';
-import { $, $$, esc, plata, cant, fechaAnio, dia, hoyDia, textoVence, numero, aviso, correr, modal, confirmar, telefonoWhatsApp, subpantalla, tarjeta } from './ui.js';
+import { $, $$, esc, plata, cant, fechaAnio, dia, hoyDia, textoVence, numero, aviso, correr, modal, confirmar, telefonoWhatsApp, subpantalla, tarjeta, textoPdf } from './ui.js';
 import { verVenta } from './caja.js';
 import { envasesDelCliente } from './envases.js';
 import { repartoDelCliente } from './reparto.js';
@@ -360,24 +360,25 @@ async function estadoPdf(c, ctx) {
   const productos = d => (ventas.get(d.venta_id)?.items || []).map(i => `${+i.cantidad !== 1 ? cant(i.cantidad) + ' × ' : ''}${i.nombre}`).join(' · ');
   const total = pend.reduce((s, d) => s + +d.pendiente, 0);
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
-  doc.setFontSize(11); doc.text([n.nombre, n.direccion, n.telefono && 'Tel. ' + n.telefono].filter(Boolean).join(' · '), 14, 16);
-  doc.setFontSize(18); doc.text('Estado de cuenta', 14, 27);
-  doc.setFontSize(11); doc.text(`Cliente: ${c.nombre} · al ${dia(hoyDia())}`, 14, 34);
+  let extra = 0;   // lo que se alargaron los renglones de arriba (un nombre largo pasa al renglón de abajo)
+  doc.setFontSize(11); extra += textoPdf(doc, [n.nombre, n.direccion, n.telefono && 'Tel. ' + n.telefono].filter(Boolean).join(' · '), 14, 16);
+  doc.setFontSize(18); doc.text('Estado de cuenta', 14, 27 + extra);
+  doc.setFontSize(11); extra += textoPdf(doc, `Cliente: ${c.nombre} · al ${dia(hoyDia())}`, 14, 34 + extra);
   if (pend.length) {
     autoTable(doc, {
-      startY: 40, head: [['Fecha', 'Compra', 'Vence', 'Importe', 'Pagado', 'Pendiente']],
+      startY: 40 + extra, head: [['Fecha', 'Compra', 'Vence', 'Importe', 'Pagado', 'Pendiente']],
       body: pend.map(d => [fechaCorta(d.fecha), nombreDeuda(d) + (productos(d) ? '\n' + productos(d) : ''), dia(d.vencimiento),
         plata(d.importe), +d.aplicado > 0.004 ? plata(d.aplicado) : '—', plata(d.pendiente)]),
       foot: [['', 'TOTAL ADEUDADO', '', '', '', plata(total)]],
       styles: { fontSize: 9.5 }, headStyles: { fillColor: [31, 41, 51] }, footStyles: { fillColor: [245, 246, 248], textColor: 20, fontSize: 11 },
       columnStyles: { 1: { cellWidth: 70 }, 3: { halign: 'right' }, 4: { halign: 'right' }, 5: { halign: 'right', fontStyle: 'bold' } },
     });
-  } else { doc.setFontSize(13); doc.text('No tiene deuda pendiente.', 14, 46); }
-  let y = (doc.lastAutoTable?.finalY || 50) + 8;
+  } else { doc.setFontSize(13); doc.text('No tiene deuda pendiente.', 14, 46 + extra); }
+  let y = (doc.lastAutoTable?.finalY || 50 + extra) + 8;
   doc.setFontSize(10);
   if (+c.a_favor > 0.004) { doc.text(`Además tiene ${plata(c.a_favor)} a favor.`, 14, y); y += 7; }
   doc.setFontSize(8.5); doc.setTextColor(90);
-  doc.text(`Documento no válido como factura. Ante cualquier diferencia, comunicate con nosotros${n.telefono ? ' al ' + n.telefono : ''}.`, 14, y + 4);
+  textoPdf(doc, `Documento no válido como factura. Ante cualquier diferencia, comunicate con nosotros${n.telefono ? ' al ' + n.telefono : ''}.`, 14, y + 4);
   doc.save(`Estado de cuenta ${c.nombre} ${hoyDia()}`.replace(/[\\/:*?"<>|]/g, '-') + '.pdf');
 }
 

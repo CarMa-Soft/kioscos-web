@@ -2,7 +2,7 @@
 // búsqueda), en un período, en A4. Con la tilde "Con el detalle", debajo de cada compra van sus productos (cantidad, costo e
 // importe), para controlar lo que llegó contra la factura o el remito. Las anuladas van marcadas y no suman.
 import { llamar } from './base.js';
-import { plata, cant, dia, hoyDia, esc, modal, correr, aviso, $ } from './ui.js';
+import { plata, cant, dia, hoyDia, esc, modal, correr, aviso, $, textoPdf } from './ui.js';
 
 const ELEGIDO = { desde: hoyDia().slice(0, 8) + '01', hasta: hoyDia(), detalle: false };   // se recuerda mientras la app está abierta
 
@@ -47,9 +47,10 @@ async function pdfCompras(o, lista, op) {
   const comprobante = c => c.factura_pendiente && !c.anulada ? `Factura pendiente${c.remito ? ' · remito ' + c.remito : ''}` : (c.comprobante || '');
 
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
-  doc.setFontSize(11); doc.text([n.nombre, n.cuit && 'CUIT ' + n.cuit, n.direccion].filter(Boolean).join(' · '), 14, 16);
-  doc.setFontSize(18); doc.text(op.detalle ? 'Compras con el detalle' : 'Compras', 14, 27);
-  doc.setFontSize(10); doc.text(doc.splitTextToSize(`${validas.length} compra${validas.length === 1 ? '' : 's'} ${periodo} · ${o.filtros} · emitido el ${dia(hoyDia())}`, 182), 14, 34);
+  let d = 0;   // lo que se alargaron los renglones de arriba (unos filtros largos pasan al renglón de abajo)
+  doc.setFontSize(11); d += textoPdf(doc, [n.nombre, n.cuit && 'CUIT ' + n.cuit, n.direccion].filter(Boolean).join(' · '), 14, 16);
+  doc.setFontSize(18); doc.text(op.detalle ? 'Compras con el detalle' : 'Compras', 14, 27 + d);
+  doc.setFontSize(10); d += textoPdf(doc, `${validas.length} compra${validas.length === 1 ? '' : 's'} ${periodo} · ${o.filtros} · emitido el ${dia(hoyDia())}`, 14, 34 + d);
   const body = [];
   for (const c of filas) {
     const est = c.anulada ? { textColor: gris } : {};
@@ -64,7 +65,7 @@ async function pdfCompras(o, lista, op) {
     }
   }
   autoTable(doc, {
-    startY: 40, head: [['Fecha', 'Proveedor', 'Comprobante', op.detalle ? 'Productos / costo' : 'Productos', 'Total', 'Pago']], body,
+    startY: 40 + d, head: [['Fecha', 'Proveedor', 'Comprobante', op.detalle ? 'Productos / costo' : 'Productos', 'Total', 'Pago']], body,
     foot: [[{ content: 'TOTAL', colSpan: 4 }, { content: plata(total), styles: { halign: 'right' } }, '']],
     styles: { fontSize: 9.5, cellPadding: 1.8, valign: 'top' }, headStyles: { fillColor: [31, 41, 51] }, footStyles: { fillColor: [245, 246, 248], textColor: 20, fontSize: 10 },
     columnStyles: { 0: { cellWidth: 22 }, 3: { halign: 'right', cellWidth: op.detalle ? 26 : 20 }, 4: { halign: 'right', cellWidth: 28 }, 5: { cellWidth: 36 } },
@@ -74,8 +75,8 @@ async function pdfCompras(o, lista, op) {
   let y = doc.lastAutoTable.finalY + 7;
   if (y > 275) { doc.addPage(); y = 20; }
   doc.setFontSize(10); doc.setTextColor(20);
-  doc.text(`Pagado con la caja: ${plata(deCaja)} · a cuenta de proveedores: ${plata(aCuenta)}${total - deCaja - aCuenta > 0.004 ? ` · pagado aparte: ${plata(total - deCaja - aCuenta)}` : ''}`, 14, y);
-  if (!o.completa && op.desde) { doc.setFontSize(8.5); doc.setTextColor(110); doc.text('La pantalla de Compras trae las últimas 300 compras: si el período es muy largo, puede faltar alguna de las más viejas.', 14, y + 6); }
+  y += textoPdf(doc, `Pagado con la caja: ${plata(deCaja)} · a cuenta de proveedores: ${plata(aCuenta)}${total - deCaja - aCuenta > 0.004 ? ` · pagado aparte: ${plata(total - deCaja - aCuenta)}` : ''}`, 14, y);
+  if (!o.completa && op.desde) { doc.setFontSize(8.5); doc.setTextColor(110); textoPdf(doc, 'La pantalla de Compras trae las últimas 300 compras: si el período es muy largo, puede faltar alguna de las más viejas.', 14, y + 6); }
   const hojas = doc.internal.getNumberOfPages();
   for (let i = 1; i <= hojas; i++) { doc.setPage(i); doc.setFontSize(8.5); doc.setTextColor(120); doc.text(`${n.nombre} · Compras ${periodo} · hoja ${i} de ${hojas}`, 14, 290); }
   doc.save(`compras ${op.desde || ''}${op.hasta && op.hasta !== op.desde ? ' al ' + op.hasta : ''}`.trim() + '.pdf');

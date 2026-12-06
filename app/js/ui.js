@@ -179,3 +179,12 @@ export function confirmar(titulo, texto, boton = 'Aceptar') {
     $('#si', m.el).onclick = () => { res(true); m.el.remove(); };
   });
 }
+
+// PDF (jsPDF): escribe un texto en x, y; si no entra en el ancho (por defecto, el de una hoja A4 con 14 mm de margen), sigue
+// en el renglón de abajo en vez de salirse de la hoja (el nombre de un proveedor largo, los filtros, las notas).
+// Devuelve cuánto se alargó (0 si entró en un renglón), para correr hacia abajo lo que va después.
+export function textoPdf(doc, texto, x, y, ancho = 182) {
+  const ls = doc.splitTextToSize(String(texto), ancho);
+  doc.text(ls, x, y);
+  return (ls.length - 1) * doc.getLineHeight() / doc.internal.scaleFactor;
+}
