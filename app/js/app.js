@@ -1,7 +1,10 @@
 // Arranque: entrar con la cuenta (una vez por PC), elegir el usuario y poner el PIN, y después las secciones.
 import { sb, llamar, guardarToken, conLimite, llamarComoDueno, mandarRecuperacion, hayUsuario } from './base.js';
 import * as cat from './catalogo.js';
-import { $, $$, esc, ROL, aviso, correr, modal, siVenceLaSesion, hayCargaSinGuardar } from './ui.js';
+import { $, $$, esc, ROL, aviso, correr, modal, siVenceLaSesion, hayCargaSinGuardar, ocultarPines } from './ui.js';
+// En el celular (pantalla táctil) los textos dicen "este celular" en vez de "esta PC"
+const tactil = () => matchMedia('(pointer: coarse)').matches;
+const aparato = () => tactil() ? 'este celular' : 'esta PC';
 import { pantallaVender } from './vender.js';
 import { pantallaCaja } from './caja.js';
 import { pantallaComprobantes } from './comprobantes.js';
@@ -170,9 +173,10 @@ function pantallaElegir() {
       <div class="fila entrada-fila"><button type="button" class="btn" id="volver">Volver</button><button class="btn primario">Entrar</button></div>
       <p class="pin-olvido"><button type="button" class="link" id="olvide">¿Olvidaste tu PIN?</button></p>
     </form>
-    <p class="pie"><button class="link" id="salir">Salir de la cuenta de esta PC</button></p>`, logoNegocio());
+    <p class="pie"><button class="link" id="salir">Salir de la cuenta de ${aparato()}</button></p>`, logoNegocio());
+  ocultarPines(raiz);
   // en el celular (pantalla táctil) el PIN se pone con el teclado de la app: sin el del celular, que tapa la pantalla
-  if (matchMedia('(pointer: coarse)').matches) $('#f-pin [name=pin]').setAttribute('inputmode', 'none');
+  if (tactil()) $('#f-pin [name=pin]').setAttribute('inputmode', 'none');
   let elegido = null;
   $$('.usuario').forEach(b => b.onclick = () => {
     elegido = datos.usuarios.find(u => u.id === +b.dataset.id);
@@ -204,7 +208,7 @@ function pantallaElegir() {
     });
   };
   $('#salir').onclick = async () => {
-    if (confirm('Para volver a entrar en esta PC va a hacer falta el email y la contraseña de la cuenta. ¿Salir?')) await salirDeLaCuenta();
+    if (confirm(`Para volver a entrar en ${aparato()} va a hacer falta el email y la contraseña de la cuenta. ¿Salir?`)) await salirDeLaCuenta();
   };
   if (soloUno()) {
     $('.usuarios').hidden = true; $('#volver').hidden = true; $('p.muted', raiz).hidden = true;
@@ -224,7 +228,7 @@ function pantallaElegir() {
 function olvidePin(u, alTerminar) {
   const m = modal('¿Olvidaste tu PIN?', `<form class="form" id="f-olvido">
     <p class="muted">Para ponerle un PIN nuevo a <b>${esc(u.nombre)}</b>, entrá con la <b>cuenta del dueño</b> (su email y contraseña). No es la cuenta
-      con la que está abierta esta PC. No queda guardada.</p>
+      con la que está abierta ${aparato()}. No queda guardada.</p>
     <p class="chico pista-dueno" id="pista-dueno" hidden></p>
     <label>Email del dueño<input class="input" name="email" type="email" autocomplete="off" required autofocus></label>
     <label>Contraseña<input class="input" name="clave" type="password" autocomplete="off" required></label>
@@ -232,6 +236,7 @@ function olvidePin(u, alTerminar) {
       <label class="crece">Repetilo<input class="input pin" name="pin2" type="password" inputmode="numeric" maxlength="8" pattern="\\d{4,8}" required></label></div>
     <p class="chico"><button type="button" class="link" id="olvide-clave-dueno">¿Olvidaste la contraseña de la cuenta del dueño?</button></p>
     <div class="fila fin"><button type="button" class="btn" data-cerrar>Cancelar</button><button class="btn primario">Poner PIN nuevo</button></div></form>`);
+  ocultarPines(m.el);
   // la pista: el email del dueño a medias (h•••••@gmail.com)
   llamar('pista_cuenta_dueno').then(p => { if (p) { $('#pista-dueno', m.el).innerHTML = `La cuenta del dueño es <b>${esc(p)}</b>`; $('#pista-dueno', m.el).hidden = false; } }).catch(() => {});
   $('#olvide-clave-dueno', m.el).onclick = () => olvideClave($('[name=email]', m.el).value);
