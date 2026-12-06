@@ -448,6 +448,10 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
   tomado y la app quedaba esperando sin fin.
 - `mostrarSeccion`: si la sección no se pudo cargar, muestra "No se pudo cargar" con Reintentar y Recargar la página.
 
+## PDF de Productos (productos_pdf.js)
+- "📄 PDF" en los filtros de Productos: lo que se ve (`visibles()`: grupo, categoría, búsqueda y orden), en **A4**. Listado (stock,
+  mínimo, costo y precio opcionales, con la mercadería valorizada) o Planilla para contar (columna "Contado" vacía; el stock del
+  sistema, opcional). Sin consultas a la base: usa lo que ya cargó la pantalla. Los PDF de reportes van en A4.
 ## PDF de Compras (compras_pdf.js)
 
 📄 PDF en los filtros de Compras: las compras que se ven (Todas o Factura pendiente, y la búsqueda), en un período Desde/Hasta (por el día de la compra), en A4, de la más vieja a la más nueva. Con la tilde "Con el detalle", debajo de cada compra van sus productos (`compra`, de a 6 consultas). Las anuladas van en gris y no suman; el total es neto de lo devuelto, y al pie se separa lo pagado con la caja, a cuenta y aparte. Los reportes en PDF van en A4.
