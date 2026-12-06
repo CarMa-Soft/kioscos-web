@@ -171,6 +171,8 @@ function pantallaElegir() {
       <p class="pin-olvido"><button type="button" class="link" id="olvide">¿Olvidaste tu PIN?</button></p>
     </form>
     <p class="pie"><button class="link" id="salir">Salir de la cuenta de esta PC</button></p>`, logoNegocio());
+  // en el celular (pantalla táctil) el PIN se pone con el teclado de la app: sin el del celular, que tapa la pantalla
+  if (matchMedia('(pointer: coarse)').matches) $('#f-pin [name=pin]').setAttribute('inputmode', 'none');
   let elegido = null;
   $$('.usuario').forEach(b => b.onclick = () => {
     elegido = datos.usuarios.find(u => u.id === +b.dataset.id);
