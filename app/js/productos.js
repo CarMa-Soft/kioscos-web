@@ -1,5 +1,6 @@
 // Productos y categorías (solo dueño). Los costos se piden a la base cada vez y no se guardan en el navegador.
 import { llamar } from './base.js';
+import { pdfProductosModal } from './productos_pdf.js';
 import * as cat from './catalogo.js';
 import { $, $$, esc, plata, cant, fecha, numero, aviso, correr, modal, confirmar } from './ui.js';
 import { botonCamara } from './escaner.js';
@@ -86,6 +87,7 @@ export async function pantallaProductos(vista, ctx) {
           <input id="filtro" placeholder="Buscar por nombre o código…" value="${esc(filtro)}" autocomplete="off"></label>
         <select class="input p-select" id="categoria"><option value="">Todas las categorías</option><option value="sin" ${categoria === 'sin' ? 'selected' : ''}>Sin categoría</option>
           ${cats.map(c => `<option value="${c.id}" ${String(c.id) === categoria ? 'selected' : ''}>${esc(c.nombre)}</option>`).join('')}</select>
+        <button class="btn" id="pdf" title="Los productos que se ven, con estos filtros y este orden, en A4: listado o planilla para contar">📄 PDF</button>
       </div>
       <div class="chips" id="grupos"></div>
     </div>
@@ -116,6 +118,17 @@ export async function pantallaProductos(vista, ctx) {
   };
   fi.boton($('#fe-imp'), ctx, { productos: activos, categorias: cats, visibles });   // solo responsables inscriptos con factura electrónica
   const hayFiltros = () => filtro.trim() || categoria || grupo !== 'todos';
+  // PDF de lo que se ve (filtros y orden de la pantalla)
+  $('#pdf').onclick = () => {
+    const ver = visibles();
+    if (!ver.length) return aviso('No hay productos con estos filtros');
+    const col = COLS.find(c => c[0] === orden.col)?.[1] || '';
+    const filtros = [grupo === 'todos' ? 'todos' : GRUPOS.find(g => g[0] === grupo)[1].toLowerCase(),
+      categoria === 'sin' ? 'sin categoría' : categoria && 'categoría ' + catNombre(+categoria),
+      filtro.trim() && `búsqueda "${filtro.trim()}"`,
+      `ordenados por ${col.toLowerCase()} ${['nombre', 'categoria'].includes(orden.col) ? (orden.asc ? '(A a Z)' : '(Z a A)') : (orden.asc ? '(menor primero)' : '(mayor primero)')}`].filter(Boolean).join(' · ');
+    pdfProductosModal({ ctx, productos: ver, catNombre, filtros });
+  };
 
   const COLS = [['nombre', 'Producto', ''], ['categoria', 'Categoría', ''], ['stock', 'Stock', 'num'], ['costo', 'Costo', 'num'], ['precio', 'Precio', 'num'], ['margen', 'Margen', 'num']];
   // El precio tocándolo en la tabla: aparece un campo; Enter o salir del campo guarda, Esc deja como estaba.
