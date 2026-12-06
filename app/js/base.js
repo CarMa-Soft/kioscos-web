@@ -11,6 +11,8 @@ export function guardarToken(t) {
   tokenEnMemoria = t || null;
 }
 let tokenEnMemoria = leerToken();
+// Hay un usuario con PIN en esta PC (sin internet, la app arranca con él: sinconexion.js)
+export const hayUsuario = () => !!tokenEnMemoria;
 
 // Ningún pedido espera para siempre: si internet se colgó (o la PC estuvo suspendida), a los 30 segundos se corta y la
 // pantalla avisa en vez de quedar en "Cargando…". Las funciones (lectura de facturas con IA) tienen 2 minutos.

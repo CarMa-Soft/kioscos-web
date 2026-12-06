@@ -21,6 +21,26 @@ export function iniciar(neg, usuario, lista) {
   if (pendientes().length) subir().catch(() => {});
 }
 
+// ---------- Abrir la app sin internet ----------
+// Cada vez que se entra con internet se guarda lo de datos_inicio (negocio, usuarios, config y quién es "yo"). Si la app se
+// abre sin internet (el celular en un lugar sin señal), app.js arranca con esto, con el catálogo guardado, directo en Vender.
+const CLAVE_INICIO = 'kioscos.inicio';
+export function recordarInicio(datos) {
+  try { if (datos?.yo) localStorage.setItem(CLAVE_INICIO, JSON.stringify(datos)); } catch { /* sin lugar */ }
+}
+export function inicioGuardado() {
+  try { return JSON.parse(localStorage.getItem(CLAVE_INICIO) || 'null'); } catch { return null; }
+}
+// Al entrar con internet: la caja y las promociones quedan guardadas ya (sin esperar a abrir Vender), por si después se
+// abre la app sin internet
+export async function prepararCaja() {
+  try {
+    const [caja, promos] = await Promise.all([llamar('estado_caja'), llamar('promociones_vigentes').catch(() => cajaGuardada()?.promos || [])]);
+    recordarCaja(caja, promos);
+  } catch { /* sin internet: queda la de la última vez */ }
+}
+export function olvidarInicio() { try { localStorage.removeItem(CLAVE_INICIO); } catch { /* nada */ } }
+
 // ---------- La cola de ventas guardadas ----------
 export function pendientes() {
   if (!negocio) return [];
@@ -34,7 +54,7 @@ function guardarCola(lista) {
 export function guardarVenta(v) {
   const lista = pendientes();
   lista.push(v);
-  try { guardarCola(lista); } catch { throw new Error('No se pudo guardar la venta en esta PC (sin espacio en el navegador). Anotala a mano.'); }
+  try { guardarCola(lista); } catch { throw new Error('No se pudo guardar la venta en este aparato (sin espacio en el navegador). Anotala a mano.'); }
   pintarBarra();
 }
 const totalDe = lista => lista.reduce((s, v) => s + (+v.total || 0), 0);
@@ -154,7 +174,7 @@ function pintarBarra() {
   const cuantas = n === 1 ? '1 venta guardada' : `${n} ventas guardadas`;
   el.classList.toggle('sin-red', sinConexion);
   el.innerHTML = sinConexion
-    ? `<b>📴 Sin internet.</b> <span>Podés seguir cobrando: las ventas se guardan en esta PC y se suben solas cuando vuelva.${n ? ` (${cuantas}: ${plata(totalDe(lista))})` : ''}</span>
+    ? `<b>📴 Sin internet.</b> <span>Podés seguir cobrando: las ventas se guardan en este aparato y se suben solas cuando vuelva (con la app abierta).${n ? ` (${cuantas}: ${plata(totalDe(lista))})` : ''}</span>
        ${n ? '<button class="btn chico" id="sc-ver">Ver</button>' : ''}`
     : `<b>${n === 1 ? '1 venta hecha' : `${n} ventas hechas`} sin conexión ${conError ? 'no se pudo subir' : 'sin subir'}.</b>
        <button class="btn chico primario" id="sc-subir">Subir ahora</button><button class="btn chico" id="sc-ver">Ver</button>`;
@@ -173,7 +193,7 @@ export function verPendientes() {
   const lista = pendientes();
   const admin = yo?.rol === 'admin';
   const m = modal('Ventas hechas sin conexión', `
-    <p class="muted">Quedaron guardadas en esta PC. Se suben solas cuando hay internet; para que entren en el turno, subilas antes de cerrar la caja.</p>
+    <p class="muted">Quedaron guardadas en este aparato. Se suben solas cuando hay internet; para que entren en el turno, subilas antes de cerrar la caja.</p>
     ${lista.length ? `<table class="tabla"><thead><tr><th>Cuándo</th><th>Vendió</th><th>Productos</th><th class="num">Total</th>${admin ? '<th></th>' : ''}</tr></thead><tbody>
       ${lista.map(v => `<tr><td>${fecha(v.fecha)}</td><td>${esc(v.usuario || '')}</td><td class="corto">${esc(v.resumen || '')}${v.error ? `<div class="mal chico">${esc(v.error)}</div>` : ''}</td>
         <td class="num">${plata(v.total)}</td>${admin ? `<td><button class="btn chico peligro" data-descartar="${esc(v.clave)}">Descartar</button></td>` : ''}</tr>`).join('')}</tbody></table>`

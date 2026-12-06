@@ -1,5 +1,5 @@
 // Arranque: entrar con la cuenta (una vez por PC), elegir el usuario y poner el PIN, y después las secciones.
-import { sb, llamar, guardarToken, conLimite, llamarComoDueno, mandarRecuperacion } from './base.js';
+import { sb, llamar, guardarToken, conLimite, llamarComoDueno, mandarRecuperacion, hayUsuario } from './base.js';
 import * as cat from './catalogo.js';
 import { $, $$, esc, ROL, aviso, correr, modal, siVenceLaSesion, hayCargaSinGuardar } from './ui.js';
 import { pantallaVender } from './vender.js';
@@ -61,9 +61,9 @@ window.addEventListener('unhandledrejection', ev => {
   if (ev.reason instanceof TypeError && !/fetch|network|load failed/i.test(ev.reason.message) || ev.reason instanceof ReferenceError) aviso('Algo falló en la app. Probá de nuevo; si sigue pasando, recargá la página con el botón ↻ del navegador');
 });
 
-// Instalar como app: el service worker (sw.js, no guarda nada) y el botón "Instalar la app" del menú, que aparece cuando el
+// Instalar como app y abrirla sin internet: el service worker (sw.js guarda una copia de la app) y el botón "Instalar la app" del menú, que aparece cuando el
 // navegador ofrece instalarla (Chrome y Edge; ya instalada, no aparece)
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
 let pedidoInstalar = null;
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); pedidoInstalar = e; if ($('#instalar')) $('#instalar').hidden = false; });
 window.addEventListener('appinstalled', () => { pedidoInstalar = null; if ($('#instalar')) $('#instalar').hidden = true; aviso('Listo: la app quedó instalada', 'ok'); });
@@ -273,7 +273,7 @@ async function cambiarDeUsuario() {
 
 async function salirDeLaCuenta() {
   await correr(async () => { try { await llamar('cerrar_usuario'); } catch { /* ya no había sesión */ } });
-  guardarToken(null);
+  guardarToken(null); sc.olvidarInicio();
   await sb.auth.signOut();
   datos = null; cat.olvidarTodo();
   pantallaCuenta();
@@ -434,11 +434,17 @@ async function mostrarSeccion() {
   if (desdeElMenu && location.hash === s.ruta) { volverAlMenu(); setTimeout(volverAlMenu, 50); }
   // si no se pudo cargar (sin internet, la base no respondió), no queda en "Cargando…": se ofrece reintentar
   if (!ok && $('#vista') === vista && vista.querySelector('.esqueleto')) {
-    vista.innerHTML = `<div class="recuadro-blanco"><p><b>No se pudo cargar ${esc(s.nombre)}.</b></p>
+    const sinRed = sc.estaSinConexion() && s.ruta !== '#/vender';
+    vista.innerHTML = sinRed
+      ? `<div class="recuadro-blanco"><p><b>${esc(s.nombre)} necesita internet.</b></p>
+        <p class="muted">Sin internet se puede seguir vendiendo: las ventas quedan guardadas en este aparato y se suben solas cuando vuelve la señal.</p>
+        <div class="fila"><button class="btn primario" id="ir-vender">Ir a Vender</button><button class="btn" id="reintentar-seccion">Reintentar</button></div></div>`
+      : `<div class="recuadro-blanco"><p><b>No se pudo cargar ${esc(s.nombre)}.</b></p>
       <p class="muted">Puede ser que se haya cortado internet o que la PC haya estado suspendida.</p>
       <div class="fila"><button class="btn primario" id="reintentar-seccion">Reintentar</button><button class="btn" id="recargar-pagina">Recargar la página</button></div></div>`;
     $('#reintentar-seccion').onclick = () => mostrarSeccion();
-    $('#recargar-pagina').onclick = () => location.reload();
+    if (sinRed) $('#ir-vender').onclick = () => location.replace('#/vender');
+    else $('#recargar-pagina').onclick = () => location.reload();
   }
 }
 
@@ -458,10 +464,19 @@ setInterval(revisarVersion, 2 * 60 * 1000);
 // ---------- Arranque ----------
 async function iniciar() {
   clearInterval(refresco);
-  let session;
-  try { ({ data: { session } } = await conLimite(sb.auth.getSession())); } catch (e) { return pantallaSinNegocio(e.message); }
+  // sin internet (el celular en un lugar sin señal): con lo guardado la última vez, directo a Vender
+  const guardado = !abierta && hayUsuario() && sc.inicioGuardado();
+  if (guardado && !navigator.onLine && arrancarSinConexion(guardado)) return;
+  const espera = guardado ? 10 * 1000 : undefined;   // con algo guardado, no se espera tanto a una señal que no anda
+  const deRed = e => e?.codigo === 'red' || e?.name === 'AuthRetryableFetchError' || /fetch|network|load failed/i.test(e?.message || '');
+  let session, error;
+  try { ({ data: { session }, error } = await conLimite(sb.auth.getSession(), espera)); }
+  catch (e) { if (guardado && deRed(e) && arrancarSinConexion(guardado)) return; return pantallaSinNegocio(e.message); }
+  if (!session && guardado && deRed(error) && arrancarSinConexion(guardado)) return;
   if (!session) return pantallaCuenta();
-  try { datos = await llamar('datos_inicio'); } catch (e) { return pantallaSinNegocio(e.message); }
+  try { datos = await conLimite(llamar('datos_inicio'), espera); }
+  catch (e) { if (guardado && deRed(e) && arrancarSinConexion(guardado)) return; return pantallaSinNegocio(e.message); }
+  sc.recordarInicio(datos);
   const bvNegocio = document.getElementById('bv-negocio');
   if (bvNegocio && datos.negocio?.nombre) bvNegocio.textContent = datos.negocio.nombre;   // en la bienvenida, el nombre del negocio
   recordarMarca();
@@ -471,6 +486,7 @@ async function iniciar() {
   sc.iniciar(datos.negocio.id, datos.yo, datos.usuarios);   // ventas hechas sin conexión: la barra de aviso y subir las que quedaron
   const ok = await correr(async () => { await cat.cargar(datos.negocio.id); return true; });
   if (!ok) return quitarBienvenida();
+  sc.prepararCaja();   // para poder abrir Vender sin internet más tarde
   refresco = setInterval(() => cat.actualizar().catch(() => {}), 60 * 1000);
   // la primera vez que entra el dueño, el recorrido de bienvenida (un momento después, con la pantalla ya armada)
   setTimeout(() => recorridoPrimeraVez(datos), 700);
@@ -484,5 +500,20 @@ async function iniciar() {
   await mostrarSeccion();
 }
 let abierta = false;   // ya se mostró la primera pantalla desde que se abrió la app
+
+// La app abierta sin internet: el último usuario de este aparato, el catálogo guardado y Vender (que cobra y guarda las
+// ventas en el aparato: sinconexion.js). Cuando vuelve la señal, las ventas se suben solas. false si no hay con qué.
+function arrancarSinConexion(guardado) {
+  if (!guardado?.yo || !cat.cargarGuardado(guardado.negocio.id)) return false;
+  datos = guardado;
+  document.title = `Vendalia · ${datos.negocio.nombre}`;
+  armarMarco();
+  sc.iniciar(datos.negocio.id, datos.yo, datos.usuarios);
+  sc.marcarSinConexion();
+  refresco = setInterval(() => cat.actualizar().catch(() => {}), 60 * 1000);
+  abierta = true;
+  if (location.hash !== '#/vender') location.replace('#/vender'); else mostrarSeccion();
+  return true;
+}
 
 iniciar();
