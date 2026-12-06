@@ -1,6 +1,7 @@
 // Compras (solo dueño): lista, detalle con anular, y cargar una compra a mano (con escáner o búsqueda).
 // Los costos se piden a la base cada vez (catalogo() con costos, solo para el dueño) y no se guardan en el navegador.
 import { llamar } from './base.js';
+import { pdfComprasModal } from './compras_pdf.js';
 import * as cat from './catalogo.js';
 import { $, $$, esc, plata, cant, fecha, dia, hoyDia, sumarDias, numero, aviso, correr, modal, confirmar, cargaSinGuardar } from './ui.js';
 import { botonCamara, campoEscaner, seguirLector } from './escaner.js';
@@ -60,6 +61,7 @@ export async function pantallaCompras(vista, ctx) {
     <div class="c-filtros">
       <label class="c-buscar">${ICO.lupa}<input id="buscar" placeholder="Buscar por proveedor o comprobante…" value="${esc(buscar)}" autocomplete="off"></label>
       <div class="chips" id="grupos"></div>
+      <button class="btn" id="pdf" title="Las compras que se ven, en un período, en A4 (con el detalle de cada una, si querés)">📄 PDF</button>
     </div>
     <div class="tabla-caja c-tabla"><table class="tabla" id="tabla"></table></div>`;
   const coincide = c => { const w = sinAcentos(buscar).split(/\s+/).filter(Boolean), t = sinAcentos(`${c.proveedor || ''} ${c.comprobante || ''} ${c.remito || ''}`); return w.every(x => t.includes(x)); };
@@ -78,6 +80,12 @@ export async function pantallaCompras(vista, ctx) {
     $$('tr[data-id]').forEach(tr => tr.onclick = () => verCompra(+tr.dataset.id, ctx));
   };
   $('#buscar').oninput = e => { buscar = e.target.value; pintar(); };
+  $('#pdf').onclick = () => {
+    const lista = (soloPendientes ? pendientes : todas).filter(coincide);
+    if (!lista.length) return aviso('No hay compras con estos filtros');
+    const filtros = [soloPendientes ? 'con factura pendiente' : 'todas', buscar.trim() && `búsqueda "${buscar.trim()}"`].filter(Boolean).join(' · ');
+    pdfComprasModal({ ctx, compras: lista, filtros, diaDe, completa: todas.length < 300 });
+  };
   $('#nueva').onclick = () => { borrador ??= vacio(); correr(() => nuevaCompra(vista, ctx)); };
   $('#factura-ia').onclick = () => { enFactura = true; ctx.recargar(); };
   if ($('#ver-pendientes')) $('#ver-pendientes').onclick = () => { soloPendientes = true; buscar = ''; $('#buscar').value = ''; pintar(); };

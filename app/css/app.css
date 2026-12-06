@@ -373,6 +373,7 @@ details.pagadas summary h3 { display: inline-block; }
 .c-tarjetas.de-a-tres { grid-template-columns: repeat(3, minmax(0, 1fr)); }   /* Hoy: filas de tres, así no quedan angostas */
 @media (max-width: 900px) { .c-tarjetas.de-a-tres { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); } }
 .c-filtros { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; padding: .9rem 1rem; background: #fff; border: 1px solid var(--borde); border-radius: 14px; }
+.c-filtros #pdf { margin-left: auto; }   /* el PDF de lo filtrado, a la derecha de los filtros */
 .c-buscar { flex: 1; min-width: 220px; display: flex; align-items: center; gap: .6rem; padding: 0 .9rem; border: 1px solid #cbd2d9; border-radius: 10px; cursor: text; }
 .c-buscar:focus-within { outline: 2px solid var(--primario); outline-offset: 1px; border-color: transparent; }
 .c-buscar svg { width: 1.05rem; height: 1.05rem; flex: none; fill: none; stroke: var(--suave); stroke-width: 2; stroke-linecap: round; }
