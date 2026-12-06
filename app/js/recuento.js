@@ -5,7 +5,7 @@
 // diferencia sobre el stock de ese momento (lo vendido mientras se contaba queda bien).
 import { llamar } from './base.js';
 import * as cat from './catalogo.js';
-import { $, $$, esc, plata, cant, fecha, numero, aviso, correr, modal, confirmar, cargaSinGuardar } from './ui.js';
+import { $, $$, esc, plata, cant, fecha, numero, aviso, correr, modal, confirmar, cargaSinGuardar, textoPdf } from './ui.js';
 import { botonCamara, campoEscaner, seguirLector } from './escaner.js';
 
 // Un AJ es un recuento (Recuento de stock) o un ajuste de un producto (Ajustar stock)
@@ -272,13 +272,14 @@ async function pdfRecuento(r, ctx) {
   const n = { nombre: ctx.negocio.nombre, ...(ctx.config?.negocio || {}) };
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   const signo = x => `${+x < 0 ? '-' : +x > 0 ? '+' : ''}`;   // en el PDF, el guion común (la letra del PDF no trae el signo menos)
-  doc.setFontSize(11); doc.text([n.nombre, n.cuit && 'CUIT ' + n.cuit, n.direccion].filter(Boolean).join(' · '), 14, 16);
-  doc.setFontSize(18); doc.text(`${r.origen === 'ajuste' ? 'Ajuste' : 'Recuento'} de stock ${r.etiqueta}${r.estado === 'anulado' ? ' (ANULADO)' : ''}`, 14, 27);
+  let d = 0;   // lo que se alargaron los renglones de arriba (unas notas largas pasan al renglón de abajo)
+  doc.setFontSize(11); d += textoPdf(doc, [n.nombre, n.cuit && 'CUIT ' + n.cuit, n.direccion].filter(Boolean).join(' · '), 14, 16);
+  doc.setFontSize(18); d += textoPdf(doc, `${r.origen === 'ajuste' ? 'Ajuste' : 'Recuento'} de stock ${r.etiqueta}${r.estado === 'anulado' ? ' (ANULADO)' : ''}`, 14, 27 + d);
   doc.setFontSize(10);
-  doc.text([`${fecha(r.fecha)} · ${r.confirmado_por || ''} · Motivo: ${r.motivo}${r.notas ? ' · ' + r.notas : ''}`,
-    `${r.contados} productos contados, ${r.con_diferencia} con diferencia. Faltante ${plata(r.faltante)} · sobrante ${plata(r.sobrante)} · neto ${signo(r.neto)}${plata(Math.abs(r.neto))} (al costo)`], 14, 34);
+  d += textoPdf(doc, `${fecha(r.fecha)} · ${r.confirmado_por || ''} · Motivo: ${r.motivo}${r.notas ? ' · ' + r.notas : ''}`, 14, 34 + d);
+  d += textoPdf(doc, `${r.contados} productos contados, ${r.con_diferencia} con diferencia. Faltante ${plata(r.faltante)} · sobrante ${plata(r.sobrante)} · neto ${signo(r.neto)}${plata(Math.abs(r.neto))} (al costo)`, 14, 34 + d + doc.getLineHeight() / doc.internal.scaleFactor);
   autoTable(doc, {
-    startY: 44, head: [['Producto', 'En el sistema', 'Contado', 'Diferencia', 'Costo', 'Valor']],
+    startY: 44 + d, head: [['Producto', 'En el sistema', 'Contado', 'Diferencia', 'Costo', 'Valor']],
     body: r.items.map(i => [i.nombre, cant(i.stock_al_contar), cant(i.contado), +i.diferencia ? signo(i.diferencia) + cant(Math.abs(i.diferencia)) : 'bien',
       plata(i.costo), +i.valor ? signo(i.valor) + plata(Math.abs(i.valor)) : '']),
     foot: [[{ content: 'Neto al costo', colSpan: 5 }, `${signo(r.neto)}${plata(Math.abs(r.neto))}`]],

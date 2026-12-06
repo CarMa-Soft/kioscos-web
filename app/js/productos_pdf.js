@@ -3,7 +3,7 @@
 // - Listado: para controlar en papel (lo que falta, lo de bajo stock…): stock, mínimo y, si se elige, costo y precio.
 // - Planilla para contar: una columna "Contado" vacía para escribir con lapicera (un recuento completo de depósito). El stock
 //   del sistema va solo si se elige (contar sin verlo es más confiable). Lo contado se carga después en Recuento de stock.
-import { plata, cant, dia, hoyDia, esc, modal, correr, $ } from './ui.js';
+import { plata, cant, dia, hoyDia, esc, modal, correr, $, textoPdf } from './ui.js';
 
 const ELEGIDO = { formato: 'lista', costo: true, precio: true, sistema: false };   // se recuerda mientras la app está abierta
 
@@ -39,10 +39,11 @@ async function pdfProductos(o, op) {
   const nombre = p => `${p.nombre}${p.a_revisar ? ' (a revisar)' : ''}`;
 
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
-  doc.setFontSize(11); doc.text([n.nombre, n.cuit && 'CUIT ' + n.cuit, n.direccion].filter(Boolean).join(' · '), 14, 16);
-  doc.setFontSize(18); doc.text(contar ? 'Planilla para contar stock' : 'Listado de productos', 14, 27);
-  doc.setFontSize(10); doc.text(doc.splitTextToSize(`${o.productos.length} productos · ${o.filtros} · emitido el ${dia(hoyDia())}`, 182), 14, 34);
-  let y = 42;
+  let d = 0;   // lo que se alargaron los renglones de arriba (unos filtros largos pasan al renglón de abajo)
+  doc.setFontSize(11); d += textoPdf(doc, [n.nombre, n.cuit && 'CUIT ' + n.cuit, n.direccion].filter(Boolean).join(' · '), 14, 16);
+  doc.setFontSize(18); doc.text(contar ? 'Planilla para contar stock' : 'Listado de productos', 14, 27 + d);
+  doc.setFontSize(10); d += textoPdf(doc, `${o.productos.length} productos · ${o.filtros} · emitido el ${dia(hoyDia())}`, 14, 34 + d);
+  let y = 42 + d;
   if (contar) { doc.text('Contó: ______________________________     Fecha: ____ / ____ / ________', 14, y); y += 6; }
 
   const cols = contar
