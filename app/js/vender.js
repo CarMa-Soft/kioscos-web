@@ -260,8 +260,9 @@ export async function pantallaVender(vista, ctx) {
   // Con "No crear el producto" se vende como Varios: descripción e importe, sin stock (lo que antes era el botón Varios).
   function altaRapida(texto, n = 1, { nombre = '', precio = '', delCatalogo = false, parecidos = [] } = {}) {
     const esCodigo = /^\d{6,}$/.test(texto);
-    // un código leído: puede ser de un producto que ya está (cambió el envase). El dueño lo busca y le agrega este código.
-    const aOtro = esCodigo && !delCatalogo && ctx.yo.rol === 'admin' && !sc.estaSinConexion();
+    // un código leído: puede ser de un producto que ya está (cambió el envase). Se lo busca y se le agrega este código
+    // (agregar_codigo_caja: también el empleado). Necesita internet.
+    const aOtro = esCodigo && !delCatalogo && !sc.estaSinConexion();
     const m = modal('No está cargado', `<form class="form" id="f-alta-caja">
       <p>${delCatalogo ? 'Está en el catálogo general pero no en tus productos.' : texto ? (esCodigo ? `No hay ningún producto con el código <b>${esc(texto)}</b>.` : parecidos.length ? `Buscaste "<b>${esc(texto)}</b>" sin elegir ninguno de la lista.` : `No hay productos con "<b>${esc(texto)}</b>".`) : ''}
         ${parecidos.length || aOtro ? '' : 'Crealo acá con lo mínimo y se agrega a la venta.'}</p>
@@ -293,7 +294,7 @@ export async function pantallaVender(vista, ctx) {
       };
       const elegir = p => correr(async () => {
         if (!await confirmar('Agregar código', `¿Agregar el código ${texto} a "${p.nombre}"? Desde ahora los dos códigos encuentran ese producto.`, 'Agregar')) return inp.focus();
-        const r = await llamar('agregar_codigo', { p_producto_id: p.id, p_codigo: texto });
+        const r = await llamar('agregar_codigo_caja', { p_producto_id: p.id, p_codigo: texto });
         await cat.actualizar().catch(() => {});
         m.cerrar();
         agregar(cat.producto(p.id) || { ...p, ...r }, n);
