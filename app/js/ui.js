@@ -139,12 +139,13 @@ export function modal(titulo, cuerpo, { ancho = false, alCerrar } = {}) {
   return { el: fondo, cerrar };
 }
 
-// Los campos de PIN no son contraseñas: si son type=password, el navegador ofrece "usar la contraseña guardada" (la de la
-// cuenta) y guardarlos. Donde se puede, van como texto con los puntitos por CSS (-webkit-text-security; Chrome, Edge, Safari y
-// Firefox nuevo). Si el navegador no lo soporta, quedan como contraseña.
+// Los campos de PIN no son contraseñas: con type=password el navegador ofrece "usar la contraseña guardada" (la de la cuenta)
+// y guardarlos. Se arman como texto (class pin-oculto), con los puntitos por CSS (-webkit-text-security; Chrome, Edge, Safari y
+// Firefox nuevo). Tienen que NACER como texto: Chrome sigue tratando como contraseña un campo que alguna vez fue type=password.
+// Solo si el navegador no soporta ese CSS se pasan a contraseña (para que no se vean los números).
 export function ocultarPines(raiz = document) {
-  if (!CSS.supports?.('-webkit-text-security', 'disc')) return;
-  raiz.querySelectorAll('input.pin[type=password]').forEach(i => { i.type = 'text'; i.classList.add('pin-oculto'); i.autocomplete = 'off'; i.spellcheck = false; });
+  if (CSS.supports?.('-webkit-text-security', 'disc')) return;
+  raiz.querySelectorAll('input.pin-oculto').forEach(i => { i.type = 'password'; });
 }
 
 // Un dueño autoriza con su PIN algo que el usuario actual no puede hacer solo (descuento por encima del tope,
@@ -155,7 +156,7 @@ export function pedirAutorizacion(usuarios, mensaje) {
     let token = null;
     const m = modal('Autorización del dueño', `<form class="form" id="f-aut"><p>${esc(mensaje)}</p>
       <label ${duenos.length === 1 ? 'hidden' : ''}>Dueño<select class="input" name="dueno">${duenos.map(u => `<option value="${u.id}">${esc(u.nombre)}</option>`).join('')}</select></label>
-      <label>PIN ${duenos.length === 1 ? 'de ' + esc(duenos[0].nombre) : 'del dueño'}<input class="input pin" name="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="8" required autofocus></label>
+      <label>PIN ${duenos.length === 1 ? 'de ' + esc(duenos[0].nombre) : 'del dueño'}<input class="input pin pin-oculto" name="pin" type="text" spellcheck="false" inputmode="numeric" autocomplete="off" maxlength="8" required autofocus></label>
       <div class="fila fin"><button type="button" class="btn" data-cerrar>Cancelar</button><button class="btn primario">Autorizar</button></div></form>`,
       { alCerrar: () => listo(token) });
     ocultarPines(m.el);

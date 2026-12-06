@@ -167,7 +167,7 @@ function pantallaElegir() {
       <span class="usuario-txt"><b>${esc(u.nombre)}</b><small>${ROL[u.rol]}</small></span><span class="usuario-flecha" aria-hidden="true">›</span></button>`).join('')}</div>
     <form id="f-pin" class="form" hidden>
       <div class="pin-quien"><span class="usuario-ini grande" id="pin-ini"></span><b id="pin-de"></b></div>
-      <label class="pin-campo"><span class="pin-ayuda">Tu PIN</span><input class="input pin" name="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="8" pattern="\\d{4,8}" required></label>
+      <label class="pin-campo"><span class="pin-ayuda">Tu PIN</span><input class="input pin pin-oculto" name="pin" type="text" spellcheck="false" inputmode="numeric" autocomplete="off" maxlength="8" pattern="\\d{4,8}" required></label>
       <div class="teclado-pin" aria-label="Teclado numérico">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button type="button" data-tecla="${n}">${n}</button>`).join('')}
         <button type="button" data-tecla="borrar" aria-label="Borrar">⌫</button><button type="button" data-tecla="0">0</button><button type="button" data-tecla="limpiar" aria-label="Borrar todo">C</button></div>
       <div class="fila entrada-fila"><button type="button" class="btn" id="volver">Volver</button><button class="btn primario">Entrar</button></div>
@@ -232,8 +232,8 @@ function olvidePin(u, alTerminar) {
     <p class="chico pista-dueno" id="pista-dueno" hidden></p>
     <label>Email del dueño<input class="input" name="email" type="email" autocomplete="off" required autofocus></label>
     <label>Contraseña<input class="input" name="clave" type="password" autocomplete="off" required></label>
-    <div class="fila"><label class="crece">PIN nuevo <span class="muted">(4 a 8 números)</span><input class="input pin" name="pin" type="password" inputmode="numeric" maxlength="8" pattern="\\d{4,8}" required></label>
-      <label class="crece">Repetilo<input class="input pin" name="pin2" type="password" inputmode="numeric" maxlength="8" pattern="\\d{4,8}" required></label></div>
+    <div class="fila"><label class="crece">PIN nuevo <span class="muted">(4 a 8 números)</span><input class="input pin pin-oculto" name="pin" type="text" autocomplete="off" spellcheck="false" inputmode="numeric" maxlength="8" pattern="\\d{4,8}" required></label>
+      <label class="crece">Repetilo<input class="input pin pin-oculto" name="pin2" type="text" autocomplete="off" spellcheck="false" inputmode="numeric" maxlength="8" pattern="\\d{4,8}" required></label></div>
     <p class="chico"><button type="button" class="link" id="olvide-clave-dueno">¿Olvidaste la contraseña de la cuenta del dueño?</button></p>
     <div class="fila fin"><button type="button" class="btn" data-cerrar>Cancelar</button><button class="btn primario">Poner PIN nuevo</button></div></form>`);
   ocultarPines(m.el);
