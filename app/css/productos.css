@@ -1,7 +1,8 @@
 /* Productos: filtros y tabla de la lista. Clases con prefijo p- para no tocar las de otras secciones. */
 .p-filtros { background: #fff; border: 1px solid var(--borde); border-radius: 14px; padding: 1.1rem 1.25rem; box-shadow: 0 1px 2px rgba(16, 24, 40, .04);
   display: grid; gap: .9rem; }
-.p-busqueda { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: .75rem; }
+.p-busqueda { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto; gap: .75rem; }
+.pdf-opciones { margin: -.2rem 0 .4rem 1.8rem; display: grid; gap: .3rem; }
 .p-buscar { display: flex; align-items: center; gap: .6rem; padding: 0 .9rem; border: 1px solid #cbd2d9; border-radius: 10px; background: #fff; cursor: text; }
 .p-buscar:focus-within { outline: 2px solid var(--primario); outline-offset: 1px; border-color: transparent; }
 .p-buscar svg { width: 1.05rem; height: 1.05rem; flex: none; fill: none; stroke: var(--suave); stroke-width: 2; stroke-linecap: round; }

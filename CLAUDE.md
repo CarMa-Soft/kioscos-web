@@ -448,6 +448,11 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
   tomado y la app quedaba esperando sin fin.
 - `mostrarSeccion`: si la sección no se pudo cargar, muestra "No se pudo cargar" con Reintentar y Recargar la página.
 
+## PDF de Productos (productos_pdf.js)
+- "📄 PDF" en los filtros de Productos: lo que se ve (`visibles()`: grupo, categoría, búsqueda y orden), en **A4**. Listado (stock,
+  mínimo, costo y precio opcionales, con la mercadería valorizada) o Planilla para contar (columna "Contado" vacía; el stock del
+  sistema, opcional). Sin consultas a la base: usa lo que ya cargó la pantalla. Los PDF de reportes van en A4.
+
 ## Lista de precios (para imprimir y etiquetar)
 - Productos: **precio en la tabla** (`enLinea`): tocar el valor abre un campo; Enter o salir guarda, Esc cancela. Con
   `cambiar_precio(p_id, p_precio)` (dueño; deja el producto sin margen automático; tests/33). Tocar el **stock** abre la ficha de stock (abajo).
