@@ -260,9 +260,14 @@ export async function pantallaVender(vista, ctx) {
   // Con "No crear el producto" se vende como Varios: descripción e importe, sin stock (lo que antes era el botón Varios).
   function altaRapida(texto, n = 1, { nombre = '', precio = '', delCatalogo = false, parecidos = [] } = {}) {
     const esCodigo = /^\d{6,}$/.test(texto);
+    // un código leído: puede ser de un producto que ya está (cambió el envase). El dueño lo busca y le agrega este código.
+    const aOtro = esCodigo && !delCatalogo && ctx.yo.rol === 'admin' && !sc.estaSinConexion();
     const m = modal('No está cargado', `<form class="form" id="f-alta-caja">
       <p>${delCatalogo ? 'Está en el catálogo general pero no en tus productos.' : texto ? (esCodigo ? `No hay ningún producto con el código <b>${esc(texto)}</b>.` : parecidos.length ? `Buscaste "<b>${esc(texto)}</b>" sin elegir ninguno de la lista.` : `No hay productos con "<b>${esc(texto)}</b>".`) : ''}
-        ${parecidos.length ? '' : 'Crealo acá con lo mínimo y se agrega a la venta.'}</p>
+        ${parecidos.length || aOtro ? '' : 'Crealo acá con lo mínimo y se agrega a la venta.'}</p>
+      ${aOtro ? `<div class="alta-otro-codigo"><p class="chico"><b>¿Ya lo tenés cargado con otro código?</b> (por ejemplo, cambió el envase) Buscalo y se le agrega este código.</p>
+        <div class="buscador"><input class="input" id="ac-buscar" placeholder="Buscá el producto por nombre…" autocomplete="off"><div class="resultados" id="ac-res" hidden></div></div>
+        <p class="chico"><b>Si es nuevo,</b> crealo acá con lo mínimo y se agrega a la venta.</p></div>` : ''}
       ${parecidos.length ? `<div class="alta-parecidos"><p class="chico"><b>¿Es alguno de estos?</b> Tocalo y se agrega.</p>${parecidos.map((p, k) => `<button type="button" class="resultado" data-parecido="${k}">
         <span>${esc(p.nombre)}</span><span class="muted">stock ${cant(p.stock)}</span><b>${plata(p.precio)}${p.por_peso ? '/kg' : ''}</b></button>`).join('')}
         <p class="chico"><b>Si no es ninguno,</b> crealo acá con lo mínimo y se agrega a la venta.</p></div>` : ''}
@@ -275,7 +280,31 @@ export async function pantallaVender(vista, ctx) {
       <div class="fila fin"><button type="button" class="btn" data-cerrar>Cancelar</button><button class="btn primario" id="alta-ok">Crear y agregar</button></div></form>`,
       { alCerrar: () => enfocar() });
     const f = $('#f-alta-caja', m.el);
-    (esCodigo || !texto ? f.elements.nombre : f.elements.precio).focus();
+    (aOtro ? $('#ac-buscar', m.el) : esCodigo || !texto ? f.elements.nombre : f.elements.precio).focus();
+    if (aOtro) {
+      const inp = $('#ac-buscar', m.el), res = $('#ac-res', m.el);
+      let lista = [], k = 0;
+      const pintarLista = () => {
+        res.hidden = !inp.value.trim();
+        res.innerHTML = lista.map((p, i) => `<button type="button" class="resultado ${i === k ? 'marcado' : ''}" data-ac="${i}" tabindex="-1"><span>${esc(p.nombre)}</span>
+          <span class="muted mono">${esc(cat.codigosDe(p).join(' · '))}</span><b>${plata(p.precio)}${p.por_peso ? '/kg' : ''}</b></button>`).join('')
+          || '<p class="muted sin">No hay productos con ese nombre: si es nuevo, crealo abajo.</p>';
+        $$('[data-ac]', res).forEach(b => b.onmousedown = e => { e.preventDefault(); elegir(lista[+b.dataset.ac]); });
+      };
+      const elegir = p => correr(async () => {
+        if (!await confirmar('Agregar código', `¿Agregar el código ${texto} a "${p.nombre}"? Desde ahora los dos códigos encuentran ese producto.`, 'Agregar')) return inp.focus();
+        const r = await llamar('agregar_codigo', { p_producto_id: p.id, p_codigo: texto });
+        await cat.actualizar().catch(() => {});
+        m.cerrar();
+        agregar(cat.producto(p.id) || { ...p, ...r }, n);
+        aviso(`Código agregado a "${p.nombre}"`, 'ok');
+      });
+      inp.oninput = () => { lista = inp.value.trim() ? cat.buscar(inp.value, 8) : []; k = 0; pintarLista(); };
+      inp.onkeydown = e => {
+        if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && lista.length) { e.preventDefault(); k = (k + (e.key === 'ArrowDown' ? 1 : -1) + lista.length) % lista.length; pintarLista(); }
+        else if (e.key === 'Enter') { e.preventDefault(); if (lista[k]) elegir(lista[k]); else f.elements.nombre.focus(); }
+      };
+    }
     $$('[data-parecido]', m.el).forEach(b => b.onclick = () => { m.cerrar(); agregar(parecidos[+b.dataset.parecido], n); });
     const comoVarios = () => f.elements.varios?.checked;
     if (f.elements.varios) f.elements.varios.onchange = () => {   // Varios: sin código ni "a revisar"
@@ -290,7 +319,7 @@ export async function pantallaVender(vista, ctx) {
       if (!f.elements.nombre.value.trim()) f.elements.nombre.value = g.nombre;
       const ay = $('#alta-general', m.el); ay.hidden = false;
       ay.innerHTML = `📚 Del catálogo general${[g.marca, textoContenido(g)].filter(Boolean).length ? ` (${esc([g.marca, textoContenido(g)].filter(Boolean).join(' · '))})` : ''}${+g.precio_ref ? ` · precio de referencia en las cadenas: <b>${plata(g.precio_ref)}</b>` : ''}`;
-      setTimeout(() => { if (!document.activeElement || document.activeElement === f.elements.nombre || document.activeElement === document.body) f.elements.precio.focus(); }, 60);   // después del foco de la ventana
+      setTimeout(() => { if (!aOtro && (!document.activeElement || document.activeElement === f.elements.nombre || document.activeElement === document.body)) f.elements.precio.focus(); }, 60);   // después del foco de la ventana
     });
     f.onsubmit = e => {
       e.preventDefault();
