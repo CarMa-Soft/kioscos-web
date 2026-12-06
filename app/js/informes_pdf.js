@@ -116,3 +116,43 @@ export async function pdfClientes(o) {
   pieDeHojas(doc, `${n.nombre} · ${o.deben ? 'Clientes que deben' : 'Clientes'} al ${dia(hoyDia())}`);
   doc.save(archivo(`${o.deben ? 'clientes que deben' : 'clientes'} ${hoyDia()}`));
 }
+
+// ---------- Proveedores a pagar ----------
+// r: lo que devuelve `vencimientos` (lo que vence hasta una fecha, por proveedor; lo de antes de hoy ya está vencido).
+// nombreDeuda(d): el comprobante como se ve en la pantalla. Una columna en blanco para anotar lo pagado.
+export async function pdfAPagar(r, ctx, nombreDeuda) {
+  const { jsPDF, autoTable } = await libs();
+  const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+  const { n, y } = encabezado(doc, ctx, 'Proveedores a pagar');
+  const total = r.proveedores.reduce((s, p) => s + +p.total, 0);
+  const vencido = r.proveedores.reduce((s, p) => s + p.deudas.filter(d => d.vencimiento < r.hoy).reduce((a, d) => a + +d.pendiente, 0), 0);
+  doc.setFontSize(10);
+  let d = textoPdf(doc, `Lo que vence hasta el ${dia(r.hasta)} · ${r.proveedores.length} proveedor${r.proveedores.length === 1 ? '' : 'es'} · emitido el ${dia(r.hoy)}`, 14, y);
+  doc.setFontSize(11);
+  d += textoPdf(doc, `A pagar: ${plata(total)}${vencido > 0.004 ? ` · ya vencido: ${plata(vencido)}` : ' · nada vencido'}`, 14, y + 6 + d);
+  const rojo = [180, 40, 40];
+  const estado = v => { const n = Math.round((new Date(v + 'T00:00') - new Date(r.hoy + 'T00:00')) / 864e5);
+    return n < 0 ? `venció hace ${-n} día${n === -1 ? '' : 's'}` : n === 0 ? 'vence hoy' : `vence en ${n} día${n === 1 ? '' : 's'}`; };
+  const body = [];
+  for (const p of r.proveedores) {
+    const cab = { fontStyle: 'bold', fillColor: [232, 238, 234] };
+    body.push([{ content: p.nombre + (p.telefono ? `   ·   tel. ${p.telefono}` : '') + (+p.sin_aplicar > 0.004 ? `\nTiene ${plata(p.sin_aplicar)} a cuenta sin aplicar` : ''), colSpan: 3, styles: cab },
+      { content: plata(p.total), styles: { ...cab, halign: 'right' } }, { content: '', styles: cab }]);
+    for (const x of p.deudas) {
+      const v = x.vencimiento < r.hoy, est = v || x.vencimiento === r.hoy ? { textColor: rojo } : {};
+      body.push([{ content: nombreDeuda(x), styles: { cellPadding: { top: 1.4, bottom: 1.4, left: 6, right: 2 } } }, dia(x.vencimiento),
+        { content: estado(x.vencimiento), styles: est }, { content: plata(x.pendiente), styles: { halign: 'right' } }, '']);
+    }
+  }
+  autoTable(doc, {
+    startY: y + d + 11, head: [['Comprobante', 'Vence', '', 'Pendiente', 'Pagado / notas']], body,
+    foot: [[{ content: `TOTAL A PAGAR HASTA EL ${dia(r.hasta)}`, colSpan: 3 }, { content: plata(total), styles: { halign: 'right' } }, '']],
+    theme: 'grid', styles: { fontSize: 9.5, cellPadding: 1.6, valign: 'top', lineColor: [190, 190, 190], lineWidth: 0.2 },
+    headStyles: { fillColor: OSCURO, textColor: 255 }, footStyles: { fillColor: CLARO, textColor: 20, fontSize: 10 },
+    columnStyles: { 1: { cellWidth: 24 }, 2: { cellWidth: 34 }, 3: { cellWidth: 30 }, 4: { cellWidth: 34 } },
+    didParseCell: x => { if (x.section === 'head' && x.column.index === 3) x.cell.styles.halign = 'right'; },
+    showHead: 'everyPage', margin: { left: 14, right: 14, bottom: 16 },
+  });
+  pieDeHojas(doc, `${n.nombre} · Proveedores a pagar hasta el ${dia(r.hasta)}`);
+  doc.save(archivo(`proveedores a pagar hasta ${r.hasta}`));
+}
