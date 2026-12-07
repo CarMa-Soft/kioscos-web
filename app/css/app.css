@@ -492,6 +492,22 @@ details.pagadas summary h3 { display: inline-block; }
 .vto-prov .tabla { table-layout: fixed; }
 .vto-prov .tabla th:nth-child(1) { width: 42%; } .vto-prov .tabla th:nth-child(2) { width: 18%; } .vto-prov .tabla th:nth-child(3) { width: 22%; }
 .vto-cabeza { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: .4rem; }
+/* Celular: cada comprobante como una tarjeta (la tabla de columnas fijas encimaba la fecha, el aviso y el importe):
+   arriba el comprobante; abajo el vencimiento y cuánto falta, y a la derecha el importe */
+@media (max-width: 640px) {
+  .vto-prov .c-tabla { overflow-x: visible; }
+  .vto-prov .tabla, .vto-prov .tabla tbody { display: block; }
+  .vto-prov .tabla thead { display: none; }
+  .vto-prov .tabla tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .15rem .75rem; padding: .6rem .9rem; border-bottom: 1px solid var(--borde); }
+  .vto-prov .tabla tr:last-child { border-bottom: 0; }
+  .vto-prov .tabla td { padding: 0; border: 0; white-space: normal; }
+  .vto-prov .tabla td:nth-child(1) { grid-column: 1 / -1; font-weight: 600; overflow-wrap: anywhere; }
+  .vto-prov .tabla td:nth-child(2) { grid-column: 1; grid-row: 2; font-size: .85rem; color: var(--suave); }
+  .vto-prov .tabla td:nth-child(2)::before { content: 'Vence '; }
+  .vto-prov .tabla td:nth-child(3) { grid-column: 1; grid-row: 3; font-size: .85rem; }
+  .vto-prov .tabla td:nth-child(4) { grid-column: 2; grid-row: 2 / span 2; align-self: center; text-align: right; }
+  .vto-cabeza { flex-wrap: wrap; gap: .5rem; }
+}
 
 /* Clientes: cuánto del límite de fiado usó */
 .c-uso { height: 5px; border-radius: 99px; background: #eaecf0; overflow: hidden; margin: .3rem 0 .1rem auto; max-width: 9rem; }
