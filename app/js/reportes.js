@@ -1,9 +1,9 @@
 // Reportes (solo dueño), en dos solapas con el mismo período:
-// - Plata: ventas, ganancia, devoluciones, desgloses, promociones, descuentos y recargos, mercadería valorizada y fiado (reporte, reporte_promos).
+// - Plata: ventas, ganancia, devoluciones, desgloses, promociones, descuentos y recargos, mercadería valorizada y cuenta corriente (reporte, reporte_promos).
 // - Mercadería: unidades y kilos, más vendidos con los días de stock y productos sin movimiento (reporte_mercaderia).
 // Todos los números los calcula la base: el empleado no puede pedirlos.
 import { llamar } from './base.js';
-import { $, $$, esc, plata, cant, fecha, correr, tarjeta as tarjetaClic } from './ui.js';
+import { $, $$, esc, plata, cant, fecha, correr, tarjeta as tarjetaClic, formaVisible } from './ui.js';
 import { columnas, activarGraficos } from './graficos.js';
 import { verVenta } from './caja.js';
 import { verRemito } from './remitos.js';
@@ -124,7 +124,7 @@ async function solapaPlata(vista, dias) {
     ${dias > 1 && dias <= 93 && r.por_dia.length ? `${titulo(ICO.calendario, 'Por día')}<p class="muted chico r-ayuda">Tocá un día para ver solo ese día.</p><div id="r-por-dia">${columnas(diasDe(r))}</div>` : ''}
     ${r.por_hora.length ? `${titulo(ICO.reloj, 'Por hora')}<div id="r-por-hora">${columnas(horasDe(r), { alto: 150 })}</div>` : ''}
     <div class="dos-columnas">
-      <div>${titulo(ICO.tarjeta, 'Por forma de pago')}${tabla(['Forma', 'Total'], r.por_forma.map(x => [esc(x.forma), plata(x.total)]))}</div>
+      <div>${titulo(ICO.tarjeta, 'Por forma de pago')}${tabla(['Forma', 'Total'], r.por_forma.map(x => [esc(formaVisible(x.forma)), plata(x.total)]))}</div>
       <div>${titulo(ICO.persona, 'Por vendedor')}${tabla(['Vendedor', 'Total'], r.por_usuario.map(x => [esc(x.nombre), plata(x.total)]))}</div>
     </div>
     ${titulo(ICO.etiqueta, 'Por categoría')}${tabla(['Categoría', 'Vendido', 'Costo', 'Ganancia'], r.por_categoria.map(x => [esc(x.categoria), plata(x.importe), plata(x.costo), plata(x.importe - x.costo)]))}
@@ -137,7 +137,7 @@ async function solapaPlata(vista, dias) {
       ${tarjeta(+r.descuentos.general ? 'naranja' : 'gris', ICO.porciento, 'Descuento general', plata(r.descuentos.general))}
       ${tarjeta(+r.descuentos.renglones ? 'naranja' : 'gris', ICO.etiqueta, 'Rebajado en renglones', plata(r.descuentos.renglones))}
       ${tarjeta(+r.descuentos.ventas_con_descuento ? 'naranja' : 'gris', ICO.candado, 'Ventas con descuento', r.descuentos.ventas_con_descuento, `${r.descuentos.autorizadas} autorizada(s) por un dueño`)}
-      ${tarjeta(+r.descuentos.recargo ? 'verde' : 'gris', ICO.tarjeta, 'Recargos cobrados', plata(r.descuentos.recargo), r.recargos_por_forma.map(x => `${esc(x.forma)} ${plata(x.recargo)}`).join(' · '))}
+      ${tarjeta(+r.descuentos.recargo ? 'verde' : 'gris', ICO.tarjeta, 'Recargos cobrados', plata(r.descuentos.recargo), r.recargos_por_forma.map(x => `${esc(formaVisible(x.forma))} ${plata(x.recargo)}`).join(' · '))}
     </div>
     ${promos?.por_promo.length ? `${titulo(ICO.regalo, 'Promociones')}${tabla(['Promoción', 'Ventas', 'Unidades con descuento', 'Descontado'], promos.por_promo.map(x => [esc(x.nombre), x.ventas, cant(x.unidades), plata(x.descuento)]))}` : ''}
     ${r.descuentos_por_usuario.length ? `${titulo(ICO.persona, 'Descuentos por vendedor')}${tabla(['Vendedor', 'Ventas', 'General', 'Renglones'], r.descuentos_por_usuario.map(x => [esc(x.nombre), x.ventas, plata(x.general), plata(x.renglones)]))}` : ''}
@@ -146,7 +146,7 @@ async function solapaPlata(vista, dias) {
     <div class="c-tarjetas r-tarjetas">
       ${tarjeta('azul', ICO.plata, 'Mercadería valorizada al costo', plata(r.mercaderia.costo))}
       ${tarjeta('verde', ICO.paquete, 'Mercadería a precio de venta', plata(r.mercaderia.venta))}
-      ${tarjeta(+r.fiado_pendiente > 0.004 ? 'rojo' : 'gris', ICO.fiado, 'Fiado pendiente', plata(r.fiado_pendiente))}
+      ${tarjeta(+r.fiado_pendiente > 0.004 ? 'rojo' : 'gris', ICO.fiado, 'Cuenta corriente a cobrar', plata(r.fiado_pendiente))}
     </div>`;
   // el gráfico por día: tocar un día lo abre solo (como 'Elegir fechas' con ese día); el por hora solo muestra el detalle
   const activar = () => {

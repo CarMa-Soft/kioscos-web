@@ -2,7 +2,7 @@
 // La cuenta (promociones, descuentos, recargos, dos medios de pago) es la misma que hace la base; la que vale es la de la base.
 import { llamar } from './base.js';
 import * as cat from './catalogo.js';
-import { $, $$, esc, plata, cant, numero, aviso, correr, modal, confirmar, pedirAutorizacion, cargaSinGuardar } from './ui.js';
+import { $, $$, esc, plata, cant, numero, aviso, correr, modal, confirmar, pedirAutorizacion, cargaSinGuardar, formaVisible } from './ui.js';
 import { botonCamara } from './escaner.js';
 import { formCliente, textoSaldo } from './clientes.js';
 import { imprimir, ticketVenta } from './impresion.js';
@@ -139,7 +139,7 @@ export async function pantallaVender(vista, ctx) {
           <button class="v-btn" id="encargo" ${conModulo('encargos') ? '' : 'hidden'} title="Un cliente encarga algo sin pagarlo (o con seña)">📋 Encargo</button>
           <button class="v-btn peligro" id="vaciar">${ICO.tacho} Vaciar</button>
           <button class="v-btn" id="sonido" aria-pressed="${conSonido()}" title="Sonido al agregar un producto (en esta PC)">${conSonido() ? '🔊' : '🔇'}</button>
-          <span class="v-atajos"><kbd>F2</kbd> cobrar <kbd>F1</kbd> efectivo <kbd>F3</kbd> fiado <kbd>Esc</kbd> limpiar</span>
+          <span class="v-atajos"><kbd>F2</kbd> cobrar <kbd>F1</kbd> efectivo <kbd>F3</kbd> cuenta corriente <kbd>Esc</kbd> limpiar</span>
         </div>
         <div id="sugerencias" class="v-sugerencias"></div>
         <div class="v-renglones" id="renglones"></div>
@@ -513,10 +513,10 @@ export async function pantallaVender(vista, ctx) {
   function pintarPanel() {
     const tt = totales(), c = venta.cliente, fs = formas(), d = venta.dos;
     const efectivo = tt.pagos.filter(p => p.forma === 'Efectivo').reduce((s, p) => s + p.monto, 0);
-    const opciones = sel => fs.map(f => `<option value="${esc(f)}" ${f === sel ? 'selected' : ''}>${esc(f)}${pct(f) ? ` (+${pct(f)}%)` : ''}</option>`).join('');
+    const opciones = sel => fs.map(f => `<option value="${esc(f)}" ${f === sel ? 'selected' : ''}>${esc(formaVisible(f))}${pct(f) ? ` (+${pct(f)}%)` : ''}</option>`).join('');
     const enfocado = document.activeElement?.id;
     const unidades = venta.items.reduce((s, i) => s + (i.producto_id && !i.por_peso ? i.cantidad : 1), 0);
-    // Fiado se muestra siempre: sin cliente elegido, al tocarlo se pide el cliente
+    // Cuenta corriente (la forma 'Fiado') se muestra siempre: sin cliente elegido, al tocarlo se pide el cliente
     const botones = [...caja.formas_pago, 'Fiado'];
     $('#panel').innerHTML = `
       <div class="v-total">
@@ -526,7 +526,7 @@ export async function pantallaVender(vista, ctx) {
           ${tt.promo ? `<div class="ok"><span>Promociones</span><span>−${plata(tt.promo)}</span></div>` : ''}
           ${tt.descuento ? `<div class="ok"><span>Descuento</span><span>−${plata(tt.descuento)}</span></div>` : ''}
           ${tt.sena ? `<div class="ok"><span>Seña ya pagada</span><span>−${plata(tt.sena)}</span></div>` : ''}
-          ${tt.pagos.filter(p => p.recargo).map(p => `<div><span>Recargo ${esc(p.forma)} ${pct(p.forma)}%</span><span>+${plata(p.recargo)}</span></div>`).join('')}</div>` : ''}
+          ${tt.pagos.filter(p => p.recargo).map(p => `<div><span>Recargo ${esc(formaVisible(p.forma))} ${pct(p.forma)}%</span><span>+${plata(p.recargo)}</span></div>`).join('')}</div>` : ''}
       </div>
       <div class="v-cuerpo">
         <div class="v-sec"><b>Forma de pago</b>${d ? '<button class="v-link" id="uno">Un solo medio</button>' : '<button class="v-link" id="dos">+ Dos medios</button>'}</div>
@@ -534,7 +534,7 @@ export async function pantallaVender(vista, ctx) {
             <label>1. <select class="input" id="f1">${opciones(d.forma1)}</select><input class="input" id="m1" inputmode="decimal" placeholder="¿Cuánto paga?" value="${esc(d.monto1)}"></label>
             <label>2. <select class="input" id="f2">${opciones(d.forma2)}</select><span class="resto">${plata(tt.pagos[1].monto)}</span></label>
             <p class="muted chico">En el primero poné cuánto paga con ese medio; el resto va solo al segundo.</p></div>`
-          : `<div class="v-formas">${botones.map(f => `<button class="v-forma ${f === venta.forma ? 'elegida' : ''}" data-forma="${esc(f)}">${icoForma(f)}<span>${esc(f)}</span>${pct(f) ? `<small>+${pct(f)}%</small>` : ''}${f === 'Efectivo' ? '<kbd>F1</kbd>' : f === 'Fiado' ? '<kbd>F3</kbd>' : ''}</button>`).join('')}</div>`}
+          : `<div class="v-formas">${botones.map(f => `<button class="v-forma ${f === venta.forma ? 'elegida' : ''}" data-forma="${esc(f)}">${icoForma(f)}<span>${esc(formaVisible(f))}</span>${pct(f) ? `<small>+${pct(f)}%</small>` : ''}${f === 'Efectivo' ? '<kbd>F1</kbd>' : f === 'Fiado' ? '<kbd>F3</kbd>' : ''}</button>`).join('')}</div>`}
         <div class="v-opciones">
           <div class="v-opc"><span class="v-opc-etq">${ICO.persona} Cliente</span>
             <button class="v-campo" id="elegir-cliente" title="Elegir cliente"><span>${c ? esc(c.nombre) : 'Consumidor final'}</span>${c ? `<small class="${+c.saldo > 0.004 ? 'mal' : ''}">${textoSaldo(c.saldo)}</small>` : ''}${ICO.abajo}</button>
@@ -623,7 +623,7 @@ export async function pantallaVender(vista, ctx) {
       const bloque = fe.enCobro(ctx, { total: tt.total, pagos: tt.pagos, cliente: venta.cliente });   // null: factura apagada
       pedidoFactura = null;
       const m = modal(`Cobrar ${plata(tt.total)}`, `
-        <dl class="kv">${tt.sena ? `<dt>Seña (ya pagada)</dt><dd>${plata(tt.sena)}</dd>` : ''}${tt.pagos.filter(p => p.monto > 0 || (tt.pagos.length === 1 && !tt.sena)).map(p => `<dt>${esc(p.forma)}</dt><dd>${plata(p.monto)}</dd>`).join('')}
+        <dl class="kv">${tt.sena ? `<dt>Seña (ya pagada)</dt><dd>${plata(tt.sena)}</dd>` : ''}${tt.pagos.filter(p => p.monto > 0 || (tt.pagos.length === 1 && !tt.sena)).map(p => `<dt>${esc(formaVisible(p.forma))}</dt><dd>${plata(p.monto)}</dd>`).join('')}
           ${pc > 0 && efectivo > 0 ? `<dt>Paga con</dt><dd>${plata(pc)}</dd><dt>Vuelto</dt><dd class="ok">${plata(pc - efectivo)}</dd>` : ''}</dl>${bloque ? bloque.html : ''}
         <div class="fila fin"><button class="btn izq" data-cerrar>Seguir cargando <kbd>Esc</kbd></button>
           <button class="btn ${conTicket ? '' : 'primario'}" id="no-imp">No imprimir <kbd>${conTicket ? 'N' : 'Enter'}</kbd></button>
@@ -765,7 +765,7 @@ export async function pantallaVender(vista, ctx) {
       if (!(numero(venta.dos.monto1) > 0)) { $('#m1')?.focus(); return aviso('Poné cuánto paga con el primer medio'); }
       if (venta.dos.forma1 === venta.dos.forma2) return aviso('Elegiste dos veces el mismo medio de pago');
     }
-    if (tt.pagos.some(p => p.forma === 'Fiado') && !venta.cliente) return aviso('Para fiar elegí el cliente');
+    if (tt.pagos.some(p => p.forma === 'Fiado') && !venta.cliente) return aviso('Para vender a cuenta corriente elegí el cliente');
     const efectivo = tt.pagos.filter(p => p.forma === 'Efectivo').reduce((s, p) => s + p.monto, 0), pc = numero(venta.pagaCon);
     if (pc > 0 && pc < efectivo) { $('#paga-con')?.focus(); return aviso(`Con ${plata(pc)} no alcanza: faltan ${plata(efectivo - pc)}`); }
     const args = {
@@ -794,8 +794,8 @@ export async function pantallaVender(vista, ctx) {
           if (sc.estaSinConexion()) return guardarSinConexion(args, tt, pc, efectivo, eleccion);
           try { await sc.resolverNuevos(args); r = await llamar('registrar_venta', args); break; } catch (err) {
             if (err.codigo === 'red') { sc.marcarSinConexion(); return guardarSinConexion(args, tt, pc, efectivo, eleccion); }
-            if (err.codigo === 'limite') {   // pasaría el límite de fiado: no se registró nada
-              if (!await confirmar('Límite de fiado', err.message + '. ¿Fiar igual?', 'Fiar igual')) return;
+            if (err.codigo === 'limite') {   // pasaría el límite de cuenta corriente: no se registró nada
+              if (!await confirmar('Límite de cuenta corriente', err.message + '. ¿Cargarla igual a la cuenta?', 'Cargar igual')) return;
               args.p_forzar_limite = true;
             } else if (err.codigo === 'promos') {   // cambió una promoción (o el día): se vuelven a pedir y se revisa la venta
               promos = await llamar('promociones_vigentes').catch(() => promos);
@@ -822,10 +822,10 @@ export async function pantallaVender(vista, ctx) {
   }
 
   // Sin internet: la venta queda guardada en esta PC tal como se cobró (precios y promociones de este momento) y se sube
-  // después (sinconexion.js). Fiado, encargos y lo que se entrega después necesitan internet: la venta sigue en pantalla.
+  // después (sinconexion.js). Cuenta corriente, encargos y lo que se entrega después necesitan internet: la venta sigue en pantalla.
   function guardarSinConexion(args, tt, pc, efectivo, eleccion) {
     if (tt.pagos.some(p => p.forma === 'Fiado' && p.base > 0) || tt.sena || args.p_encargos.length || args.p_entrega || args.p_items.some(i => i.pendiente)) {
-      return aviso('Sin internet no se puede fiar, entregar encargos ni dejar productos para entregar después. Cobrala con otra forma de pago, o esperá que vuelva internet.');
+      return aviso('Sin internet no se puede vender a cuenta corriente, entregar encargos ni dejar productos para entregar después. Cobrala con otra forma de pago, o esperá que vuelva internet.');
     }
     const ahora = new Date().toISOString();
     const items = args.p_items.map((it, k) => {
@@ -866,7 +866,7 @@ export async function pantallaVender(vista, ctx) {
     if (accesoRapido(e)) return;
     if (e.key === 'F2') { e.preventDefault(); cobrar(); }
     if (e.key === 'F1') { e.preventDefault(); venta.forma = 'Efectivo'; venta.dos = null; pintar(); }
-    // F3: Fiado (en esta sección no abre el "buscar en la página" del navegador). Sin cliente, primero lo pide.
+    // F3: Cuenta corriente (en esta sección no abre el "buscar en la página" del navegador). Sin cliente, primero lo pide.
     if (e.key === 'F3') {
       e.preventDefault();
       if (document.querySelector('.modal-fondo')) return;

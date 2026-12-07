@@ -4,7 +4,7 @@
 //   del turno y lugar para las firmas, para archivar o para que el dueño controle el cierre de un empleado.
 // - La lista de Clientes como se ve (📄 PDF en los filtros: Todos o Deben, la búsqueda y el orden): con "Deben", una columna
 //   en blanco para anotar lo cobrado, para salir a cobrar con la hoja.
-import { plata, dia, hoyDia, fecha, hora, textoVence, textoPdf } from './ui.js';
+import { plata, dia, hoyDia, fecha, hora, textoVence, textoPdf, formaVisible } from './ui.js';
 
 const libs = () => Promise.all([import('https://cdn.jsdelivr.net/npm/jspdf@4.2.1/+esm'), import('https://cdn.jsdelivr.net/npm/jspdf-autotable@5.0.9/+esm')])
   .then(([{ jsPDF }, { autoTable }]) => ({ jsPDF, autoTable }));
@@ -38,7 +38,7 @@ export async function pdfCierre(r, ctx) {
   // a la izquierda, las cuentas del turno (como el ticket); a la derecha, el conteo de billetes
   const resumen = [
     [{ content: `Ventas (${r.ventas})`, styles: negrita }, { content: plata(r.total_ventas), styles: negrita }],
-    ...Object.entries(r.por_forma || {}).map(([f, m]) => [{ content: f, styles: sangria }, plata(m)]),
+    ...Object.entries(r.por_forma || {}).map(([f, m]) => [{ content: formaVisible(f), styles: sangria }, plata(m)]),
     [{ content: 'Efectivo inicial', styles: negrita }, plata(r.inicial)],
     ...movs.filter(m => !/^(Venta|Anulación venta|Devolución) /.test(m.concepto) && !m.ajuste)
       .map(m => [{ content: `${m.tipo === 'ingreso' ? '+' : '-'} ${m.concepto}`, styles: sangria }, plata(m.monto)]),
@@ -69,7 +69,7 @@ export async function pdfCierre(r, ctx) {
   if (r.notas) { doc.setFontSize(10); doc.setTextColor(20); y += textoPdf(doc, 'Notas: ' + r.notas, 14, y) + 4; }
   autoTable(doc, {
     startY: y, head: [['Hora', 'Movimiento', 'Forma', 'Entró', 'Salió']],
-    body: movs.length ? movs.map(m => [hora(m.fecha), m.concepto + (m.ajuste ? ' (ajuste)' : ''), m.forma || '',
+    body: movs.length ? movs.map(m => [hora(m.fecha), m.concepto + (m.ajuste ? ' (ajuste)' : ''), formaVisible(m.forma || ''),
       m.tipo === 'egreso' ? '' : plata(m.monto), m.tipo === 'egreso' ? plata(m.monto) : '']) : [[{ content: 'Sin movimientos.', colSpan: 5 }]],
     styles: { fontSize: 9, cellPadding: 1.4 }, headStyles: { fillColor: OSCURO },
     columnStyles: { 0: { cellWidth: 16 }, 2: { cellWidth: 30 }, 3: { halign: 'right', cellWidth: 26 }, 4: { halign: 'right', cellWidth: 26 } },

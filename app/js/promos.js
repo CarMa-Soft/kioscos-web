@@ -1,6 +1,6 @@
 // Promociones por cantidad: la misma cuenta que hace la base (promo_descuentos y promos_venta en la migración
 // 20261222120000_promociones.sql); la que vale es la de la base. Todo en centavos enteros, para redondear igual.
-import { plata } from './ui.js';
+import { plata, formaVisible } from './ui.js';
 import * as cat from './catalogo.js';
 
 const centavos = n => Math.round((+n || 0) * 100);
@@ -120,7 +120,7 @@ export function sugerencias(promos, lineas, formas, aplicadas, sin = []) {
     const enVenta = aplicadas.some(a => a.promocion_id === p.id && a.descuento > 0);
     if (sin.includes(p.id)) { res.push({ promo: p, quitada: true, texto: `${p.nombre}: la quitaste de esta venta` }); continue; }
     if (p.formas?.length && !formas.every(f => p.formas.includes(f))) {
-      if (u >= +p.cantidad) res.push({ promo: p, texto: `${conCondicion(p)} vale solo con ${p.formas.join(' o ')}` });
+      if (u >= +p.cantidad) res.push({ promo: p, texto: `${conCondicion(p)} vale solo con ${p.formas.map(formaVisible).join(' o ')}` });
       continue;
     }
     if (p.tipo === 'combo') {   // lo que falta para el próximo combo, si ya hay algo de él y faltan hasta 3 unidades

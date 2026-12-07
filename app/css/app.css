@@ -509,7 +509,7 @@ details.pagadas summary h3 { display: inline-block; }
   .vto-cabeza { flex-wrap: wrap; gap: .5rem; }
 }
 
-/* Clientes: cuánto del límite de fiado usó */
+/* Clientes: cuánto del límite de cuenta corriente usó */
 .c-uso { height: 5px; border-radius: 99px; background: #eaecf0; overflow: hidden; margin: .3rem 0 .1rem auto; max-width: 9rem; }
 .c-tarjeta .c-uso { margin-left: 0; max-width: 12rem; }
 .c-uso i { display: block; height: 100%; width: 0; background: #12b76a; border-radius: 99px; transition: width .5s ease-out; }

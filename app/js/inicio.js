@@ -47,7 +47,7 @@ export async function pantallaInicio(vista, ctx) {
         <div class="c-sub">ventas menos el costo de la mercadería</div></div></div>` : ''}
       <div class="c-tarjeta ${r.turno ? 'violeta' : 'gris'}" id="t-caja" title="Ir a Caja"><span class="c-ico">${ICO.caja}</span><div><div class="etq">Caja</div><div class="valor">${r.turno ? plata(r.turno.esperado) : 'Cerrada'}</div>
         <div class="c-sub">${r.turno ? `efectivo · turno de ${esc(r.turno.usuario)} desde ${hora(r.turno.apertura)}` : '<a href="#/caja">abrir el turno</a>'}</div></div></div>
-      <div class="c-tarjeta rojo" id="t-fiado" title="Ver los clientes que deben"><span class="c-ico">${ICO.fiado}</span><div><div class="etq">Fiado pendiente</div><div class="valor">${plata(r.fiado_pendiente)}</div>
+      <div class="c-tarjeta rojo" id="t-fiado" title="Ver los clientes que deben"><span class="c-ico">${ICO.fiado}</span><div><div class="etq">Cuenta corriente a cobrar</div><div class="valor">${plata(r.fiado_pendiente)}</div>
         <div class="c-sub"><a href="#/clientes">ver clientes</a></div></div></div>
       ${venc ? `<div class="c-tarjeta ${vencido > 0.004 ? 'rojo' : aPagar > 0.004 ? 'naranja' : 'gris'}" id="t-pagar" title="Ver los vencimientos"><span class="c-ico">${ICO.calendario}</span><div>
         <div class="etq">A pagar a proveedores (7 días)</div><div class="valor">${plata(aPagar)}</div>

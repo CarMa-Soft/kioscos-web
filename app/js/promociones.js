@@ -4,7 +4,7 @@
 // que están por completarse.
 import { llamar } from './base.js';
 import * as cat from './catalogo.js';
-import { $, $$, esc, plata, dia, numero, aviso, correr, modal, confirmar } from './ui.js';
+import { $, $$, esc, plata, dia, numero, aviso, correr, modal, confirmar, formaVisible } from './ui.js';
 import { textoPromo, textoDias, textoCombo, DIAS_CORTOS } from './promos.js';
 
 const TIPOS = [
@@ -27,7 +27,7 @@ function estado(p, hoy) {
 const vigencia = p => [
   p.desde || p.hasta ? (p.desde && p.hasta ? `${dia(p.desde)} al ${dia(p.hasta)}` : p.desde ? `desde el ${dia(p.desde)}` : `hasta el ${dia(p.hasta)}`) : '',
   textoDias(p.dias) ? `los ${textoDias(p.dias)}` : '',
-  p.formas?.length ? `solo ${p.formas.join(' o ')}` : '',
+  p.formas?.length ? `solo ${p.formas.map(formaVisible).join(' o ')}` : '',
 ].filter(Boolean).join(' · ') || 'Siempre';
 const num = v => Number.isFinite(v) ? v : null;
 const nombresProductos = p => {
@@ -129,7 +129,7 @@ export async function pantallaPromociones(vista, ctx, alSalir) {
       <div><b>Días</b> <span class="muted chico">(ninguno marcado = todos)</span>
         <div class="chips">${[1, 2, 3, 4, 5, 6, 7].map(n => `<button type="button" class="chip ${d.dias.includes(n) ? 'elegido' : ''}" data-dia="${n}">${DIAS_CORTOS[n]}</button>`).join('')}</div></div>
       <div><b>Formas de pago</b> <span class="muted chico">(ninguna marcada = todas)</span>
-        <div class="chips">${formas.map(f => `<button type="button" class="chip ${d.formas.includes(f) ? 'elegido' : ''}" data-forma="${esc(f)}">${esc(f)}</button>`).join('')}</div></div>
+        <div class="chips">${formas.map(f => `<button type="button" class="chip ${d.formas.includes(f) ? 'elegido' : ''}" data-forma="${esc(f)}">${esc(formaVisible(f))}</button>`).join('')}</div></div>
       <label class="check"><input type="checkbox" name="activa" ${d.activa ? 'checked' : ''}> Activa <span class="muted chico">(destildala para pausarla sin borrarla)</span></label>
       <div class="fila fin"><button type="button" class="btn" data-cerrar>Cancelar</button><button class="btn primario">Guardar</button></div></form>`, { ancho: true });
     const f = $('#f-promo', m.el);
