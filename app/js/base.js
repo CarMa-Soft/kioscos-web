@@ -59,12 +59,13 @@ export class ErrorBase extends Error {
 
 // Traduce los errores de la base a mensajes entendibles
 export function traducir(error) {
-  const msg = error?.message || String(error);
   if (error instanceof ErrorBase) return error;
+  // "fiado" se dice "cuenta corriente" (los mensajes vienen así de la base)
+  const msg = (error?.message || String(error)).replace(/límite de fiado/g, 'límite de cuenta corriente').replace('no puede ser fiada', 'no puede ir a cuenta corriente');
   if (error?.name === 'TimeoutError' || error?.name === 'AbortError' || /aborted|timed? ?out/i.test(msg)) return new ErrorBase(DEMORA, 'red');
   if (/Failed to fetch|NetworkError|Load failed/i.test(msg)) return new ErrorBase('Sin conexión a internet', 'red');
   if (error?.hint === 'sesion') return new ErrorBase(msg, 'sesion');
-  if (error?.hint === 'limite') return new ErrorBase(msg, 'limite');   // fiado por encima del límite del cliente
+  if (error?.hint === 'limite') return new ErrorBase(msg, 'limite');   // cuenta corriente por encima del límite del cliente
   if (error?.hint === 'autorizacion') return new ErrorBase(msg, 'autorizacion');   // hace falta el PIN de un dueño
   if (error?.hint === 'promos') return new ErrorBase(msg, 'promos');   // las promociones cambiaron mientras se armaba la venta
   if (error?.code === 'PGRST202') return new ErrorBase('La base no tiene esta función: falta aplicar una actualización de la base', error.code);

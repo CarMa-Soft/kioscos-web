@@ -47,7 +47,7 @@ const DIBUJOS = {
     ${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(i => `<path d="M${163 + i * 3.7} 56v22" stroke="${O}" stroke-width="${[2.4, 1.2, 1.2, 2.4, 1.2, 2.4, 1.2, 1.2, 2.4, 1.2][i]}"/>`).join('')}
     <text x="181" y="86" text-anchor="middle" font-size="7" fill="${O}" font-family="monospace">7790895</text>
     <path d="M150 67h62" stroke="#f04438" stroke-width="2.5" stroke-linecap="round"/><path d="M150 67h62" stroke="#f04438" stroke-width="8" opacity=".2" stroke-linecap="round"/>`),
-  // el cliente y la libreta del fiado
+  // el cliente y la libreta de la cuenta corriente
   fiado: dibujo(`
     <circle cx="86" cy="58" r="16" fill="#fecdca"/><path d="M58 120c2-22 14-34 28-34s26 12 28 34z" fill="${V}"/>
     <path d="M70 58a16 16 0 0 1 32 0c-5-7-12-9-16-9s-11 2-16 9z" fill="${O}"/>
@@ -79,7 +79,7 @@ const PASOS = n => [
   ['ticket', 'Los datos del negocio', 'En <b>Ajustes</b> poné el nombre, la dirección, el teléfono y el CUIT: salen en el ticket. Ahí también probás la impresora.', '#/ajustes'],
   ['productos', 'Tus productos', 'En <b>Productos</b> los cargás de a uno o muchos juntos desde una <b>planilla de Excel</b>. Lo que falte, lo podés crear al vender.', '#/productos'],
   ['vender', 'Abrir la caja y vender', 'Al empezar el día abrís la caja con el efectivo que hay. En <b>Vender</b>, escaneá el código o buscá el producto, elegí cómo paga y tocá <b>Cobrar</b>.', '#/vender'],
-  ['fiado', 'Fiado y clientes', 'Para fiar, elegí el cliente y la forma de pago <b>Fiado</b>. En <b>Clientes</b> ves quién debe y desde cuándo, cobrás y le mandás el estado de cuenta por WhatsApp.', '#/clientes'],
+  ['fiado', 'Cuenta corriente y clientes', 'Para vender a cuenta, elegí el cliente y la forma de pago <b>Cuenta corriente</b>. En <b>Clientes</b> ves quién debe y desde cuándo, cobrás y le mandás el estado de cuenta por WhatsApp.', '#/clientes'],
   ['cerrar', 'Cerrar la caja', 'Al terminar, en <b>Caja → Cerrar turno</b> ponés cuánto efectivo hay: la app te dice si sobra o falta. Lo que quede en la caja se propone al abrir al otro día.', '#/caja'],
   ['ayuda', 'Instalala y consultá la Ayuda', 'Con <b>Instalar la app</b> (abajo en el menú) queda un ícono en el escritorio. Y en <b>Ayuda</b> está cómo hacer cada cosa.', '#/ayuda'],
 ];

@@ -6,7 +6,7 @@
 // más, la diferencia queda en comodato, con depósito o se vende (la forma del cliente o la del envase); si devuelve, baja
 // primero lo prestado y después lo del depósito (se le devuelve la plata). La plata va a la caja del turno.
 import { llamar } from './base.js';
-import { $, $$, esc, plata, fecha, aviso, correr, modal } from './ui.js';
+import { $, $$, esc, plata, fecha, aviso, correr, modal, formaVisible } from './ui.js';
 
 export const MODOS = { comodato: 'Comodato (préstamo)', deposito: 'Depósito (garantía)', venta: 'Venta del envase' };
 const MODO_CORTO = { comodato: 'comodato', deposito: 'depósito', venta: 'venta' };
@@ -128,7 +128,7 @@ export async function envasesDelCliente(cont, cliente, ctx, alCambiar) {
         <thead><tr><th>Fecha</th><th>Envase</th><th class="num">Dejó</th><th class="num">Retiró</th><th>Quedó</th><th class="num">Plata</th></tr></thead><tbody>
         ${e.movimientos.map(x => `<tr><td class="nowrap">${fecha(x.fecha)}<div class="muted chico">${esc(x.usuario)}</div></td><td>${esc(x.tipo)}</td>
           <td class="num">${x.entregados || ''}</td><td class="num">${x.retirados || ''}</td><td>${queQuedo(x)}</td>
-          <td class="num nowrap">${+x.importe ? `${+x.importe > 0 ? '' : '−'}${plata(Math.abs(x.importe))}<div class="muted chico">${esc(x.forma || '')}</div>` : ''}</td></tr>`).join('')}</tbody></table></div></details>` : ''}
+          <td class="num nowrap">${+x.importe ? `${+x.importe > 0 ? '' : '−'}${plata(Math.abs(x.importe))}<div class="muted chico">${esc(formaVisible(x.forma || ''))}</div>` : ''}</td></tr>`).join('')}</tbody></table></div></details>` : ''}
     </div>`;
   $('#env-modo', cont).onchange = ev => correr(async () => {
     await llamar('modo_envase_cliente', { p_cliente_id: cliente.id, p_modo: ev.target.value || null });

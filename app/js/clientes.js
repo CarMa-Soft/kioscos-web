@@ -1,11 +1,11 @@
-// Clientes y su cuenta (fiado): lista con saldo, ficha con lo pendiente (con vencimiento) y lo pagado, cobrar eligiendo a
+// Clientes y su cuenta corriente (lo que antes se llamaba fiado): lista con saldo, ficha con lo pendiente (con vencimiento) y lo pagado, cobrar eligiendo a
 // qué compras va el pago, ajustes (solo dueño). Como la cuenta del proveedor. La lista se ordena por nombre, saldo, límite o
 // antigüedad de la deuda; la ficha saca el estado de cuenta en PDF o lo arma para mandar por WhatsApp.
 import { llamar } from './base.js';
 import { fijar, activarPeriodo, tablaMovimientos, irAMovimientos } from './periodo.js';
 import { pdfMovimientos } from './movimientos_pdf.js';
 import { pdfClientes } from './informes_pdf.js';
-import { $, $$, esc, plata, cant, fechaAnio, dia, hoyDia, textoVence, numero, aviso, correr, modal, confirmar, telefonoWhatsApp, subpantalla, tarjeta, textoPdf } from './ui.js';
+import { $, $$, esc, plata, cant, fechaAnio, dia, hoyDia, textoVence, numero, aviso, correr, modal, confirmar, telefonoWhatsApp, subpantalla, tarjeta, textoPdf, formaVisible } from './ui.js';
 import { verVenta } from './caja.js';
 import { envasesDelCliente } from './envases.js';
 import { repartoDelCliente } from './reparto.js';
@@ -38,7 +38,7 @@ export async function pantallaClientes(vista, ctx) {
   const deben = lista.filter(c => +c.saldo > 0.004);
   vista.innerHTML = `<div class="cabecera"><h2>Clientes</h2><div class="acciones"><button class="btn primario" id="nuevo">＋ Nuevo cliente</button></div></div>
     <div class="c-tarjetas">
-      <div class="c-tarjeta rojo" id="t-deben" title="Ver los que deben"><span class="c-ico">${ICO.plata}</span><div><div class="etq">Te deben (fiado)</div><div class="valor">${plata(deben.reduce((s, c) => s + +c.saldo, 0))}</div></div></div>
+      <div class="c-tarjeta rojo" id="t-deben" title="Ver los que deben"><span class="c-ico">${ICO.plata}</span><div><div class="etq">Te deben (cuenta corriente)</div><div class="valor">${plata(deben.reduce((s, c) => s + +c.saldo, 0))}</div></div></div>
       <div class="c-tarjeta naranja" id="t-cuantos" title="Ver los que deben, del que debe más al que menos"><span class="c-ico">${ICO.alerta}</span><div><div class="etq">Clientes que deben</div><div class="valor">${deben.length}</div></div></div>
       <div class="c-tarjeta verde" id="t-todos" title="Ver todos"><span class="c-ico">${ICO.personas}</span><div><div class="etq">Total de clientes</div><div class="valor">${lista.length}</div></div></div>
     </div>
@@ -131,7 +131,7 @@ export async function pantallaClientes(vista, ctx) {
         <div class="c-tarjeta ${masVieja ? 'naranja' : 'gris'}"><span class="c-ico">${ICO.calendario}</span><div><div class="etq">Debe desde</div>
           <div class="valor">${masVieja ? new Date(masVieja.fecha).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: '2-digit' }) : '—'}</div>
           <div class="c-sub">${masVieja ? `hace ${dias} día${dias === 1 ? '' : 's'} · ${textoVence(vence)}` : 'sin compras pendientes'}</div></div></div>
-        <div class="c-tarjeta azul"><span class="c-ico">${ICO.alerta}</span><div><div class="etq">Límite de fiado</div>
+        <div class="c-tarjeta azul"><span class="c-ico">${ICO.alerta}</span><div><div class="etq">Límite de cuenta corriente</div>
           <div class="valor">${+c.limite ? plata(c.limite) : 'Sin límite'}</div>${+c.limite ? usoLimite(c, true) : ''}<div class="c-sub">plazo para pagar: ${esc(plazo)}</div></div></div>
       </div>
       <section class="cf-envases" id="cf-reparto"></section>
@@ -157,11 +157,11 @@ export async function pantallaClientes(vista, ctx) {
       const pintarMovs = () => {
         const caja = $('#cf-movs', vista);
         caja.innerHTML = tablaMovimientos(movs, periodoMovs, { titulo: ICO.lista, suma: 'Debe', resta: 'Pagó', vacio: 'Sin movimientos.', pdf: true,
-          concepto: x => `${linkVenta(x.venta_id, x.concepto)}${x.forma ? ` <span class="muted">(${esc(x.forma)})</span>` : ''}<div class="muted chico">${esc(x.usuario)}</div>` });
+          concepto: x => `${linkVenta(x.venta_id, x.concepto)}${x.forma ? ` <span class="muted">(${esc(formaVisible(x.forma))})</span>` : ''}<div class="muted chico">${esc(x.usuario)}</div>` });
         activarPeriodo(caja, periodoMovs, pintarMovs);
         $('[data-pdf]', caja)?.addEventListener('click', () => correr(() => pdfMovimientos({ ctx, movs, estado: periodoMovs,
           titulo: 'Movimientos de la cuenta', quien: `Cliente: ${c.nombre}`, suma: 'Debe', resta: 'Pagó', archivo: `Movimientos ${c.nombre}`,
-          texto: x => x.concepto + (x.forma ? ` (${x.forma})` : ''), detalle: { campo: 'venta_id', funcion: 'venta' },
+          texto: x => x.concepto + (x.forma ? ` (${formaVisible(x.forma)})` : ''), detalle: { campo: 'venta_id', funcion: 'venta' },
           textoSaldo: s => +s > 0.004 ? `Saldo al cierre: debe ${plata(s)}` : +s < -0.004 ? `Saldo al cierre: ${plata(-s)} a favor del cliente` : 'Saldo al cierre: la cuenta está al día',
           pie: `Documento no válido como factura. Ante cualquier diferencia, comunicate con nosotros${ctx.config.negocio?.telefono ? ' al ' + ctx.config.negocio.telefono : ''}.` })));
         $$('[data-venta]', caja).forEach(b => b.onclick = () => verVenta(+b.dataset.venta, ctx, otraVez));
@@ -296,12 +296,12 @@ export function formCliente(c, admin, alGuardar, inicial = {}) {
     <label>Dirección<input class="input" name="direccion" maxlength="120" value="${esc(v.direccion || '')}"></label>
     <label>Localidad<input class="input" name="localidad" maxlength="80" value="${esc(v.localidad || '')}"></label>
     <label>Condición frente al IVA<select class="input" name="condicion_iva">${IVA_ORDEN.map(k => `<option value="${k}" ${String(v.condicion_iva ?? 5) === k ? 'selected' : ''}>${IVA[k]}</option>`).join('')}</select></label>
-    ${admin ? `<label title="0 = sin límite">Límite de fiado<input class="input" name="limite" inputmode="decimal" value="${c?.limite ?? 0}"></label>
+    ${admin ? `<label title="0 = sin límite">Límite de cuenta corriente<input class="input" name="limite" inputmode="decimal" value="${c?.limite ?? 0}"></label>
       <label>Cómo paga<select class="input" name="tipo_plazo">
         <option value="dias" ${c?.vence_dia ? '' : 'selected'}>Por días</option><option value="mes" ${c?.vence_dia ? 'selected' : ''}>Por mes (cierra a fin de mes)</option></select></label>
       <label class="plazo-dias">Plazo para pagar (días)<input class="input" name="plazo" inputmode="numeric" value="${c?.plazo ?? ''}" placeholder="30"></label>
       <label class="plazo-mes">Vence el día (del mes siguiente)<input class="input" name="vence_dia" inputmode="numeric" value="${c?.vence_dia ?? 10}" placeholder="Del 1 al 28"></label>
-      <p class="muted chico doble">Límite de fiado: 0 = sin límite.</p>` : ''}
+      <p class="muted chico doble">Límite de cuenta corriente: 0 = sin límite.</p>` : ''}
     <label class="doble">Notas <span class="muted">(internas: no salen en el ticket)</span><textarea class="input" name="notas" maxlength="500" rows="2">${esc(v.notas || '')}</textarea></label>
     <div class="fila fin doble form-pie"><button type="button" class="btn" data-cerrar>Cancelar</button><button class="btn primario">Guardar</button></div></form>`, { ancho: true });
   // por días o por mes: se muestra el campo que corresponde
@@ -394,7 +394,7 @@ async function estadoPdf(c, ctx) {
   doc.save(`Estado de cuenta ${c.nombre} ${hoyDia()}`.replace(/[\\/:*?"<>|]/g, '-') + '.pdf');
 }
 
-// Cuánto del límite de fiado ya usó: una barra (verde, amarilla desde el 70%, roja al pasarlo). Con texto, en la ficha.
+// Cuánto del límite de cuenta corriente ya usó: una barra (verde, amarilla desde el 70%, roja al pasarlo). Con texto, en la ficha.
 function usoLimite(c, conTexto = false) {
   const usado = Math.max(0, +c.saldo), pct = Math.round(usado / +c.limite * 100);
   const color = pct >= 100 ? 'pasado' : pct >= 70 ? 'cerca' : '';

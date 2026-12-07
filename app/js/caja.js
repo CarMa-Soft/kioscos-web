@@ -2,7 +2,7 @@
 import { llamar } from './base.js';
 import * as sc from './sinconexion.js';
 import * as cat from './catalogo.js';
-import { $, $$, esc, plata, cant, hora, fecha, numero, aviso, correr, modal, confirmar, pedirAutorizacion } from './ui.js';
+import { $, $$, esc, plata, cant, hora, fecha, numero, aviso, correr, modal, confirmar, pedirAutorizacion, formaVisible } from './ui.js';
 import { imprimir, ticketVenta, ticketDevolucion, ticketCierre } from './impresion.js';
 import { pdfCierre } from './informes_pdf.js';
 import * as fe from './factura.js';
@@ -62,18 +62,18 @@ export async function pantallaCaja(vista, ctx) {
       ${propio || admin ? '<button class="btn primario" id="cerrar">Cerrar turno</button>' : ''}</div></div>
     <div class="c-tarjetas">
       <div class="c-tarjeta verde"><span class="c-ico">${ICO.billete}</span><div><div class="etq">Efectivo que tiene que haber</div><div class="valor">${plata(t.esperado)}</div></div></div>
-      ${formas.map(([f, v]) => `<div class="c-tarjeta azul"><span class="c-ico">${icoForma(f)}</span><div><div class="etq">${esc(f)}</div><div class="valor">${plata(v)}</div></div></div>`).join('')}
-      ${+e.fiado ? `<div class="c-tarjeta rojo"><span class="c-ico">${ICO.fiado}</span><div><div class="etq">Fiado</div><div class="valor">${plata(e.fiado)}</div><div class="c-sub">no entra a la caja</div></div></div>` : ''}
+      ${formas.map(([f, v]) => `<div class="c-tarjeta azul"><span class="c-ico">${icoForma(f)}</span><div><div class="etq">${esc(formaVisible(f))}</div><div class="valor">${plata(v)}</div></div></div>`).join('')}
+      ${+e.fiado ? `<div class="c-tarjeta rojo"><span class="c-ico">${ICO.fiado}</span><div><div class="etq">Cuenta corriente</div><div class="valor">${plata(e.fiado)}</div><div class="c-sub">no entra a la caja</div></div></div>` : ''}
       <div class="c-tarjeta violeta"><span class="c-ico">${ICO.recibo}</span><div><div class="etq">Ventas</div><div class="valor">${e.ventas.filter(v => !v.anulada).length}</div></div></div></div>
     <div class="c-titulo">${ICO.recibo}<h3>Ventas del turno</h3></div>
     <div class="tabla-caja c-tabla"><table class="tabla">${e.ventas.length ? `<thead><tr><th>#</th><th>Hora</th><th>Productos</th><th>Vendió</th><th class="num">Total</th><th></th></tr></thead><tbody>
-      ${e.ventas.map(v => `<tr class="${v.anulada ? 'anulada' : ''}"><td>${v.numero}</td><td>${hora(v.fecha)}</td><td class="corto">${esc(v.resumen || '')}${v.cliente ? `<div class="muted chico">${esc(v.cliente)}${v.fiado ? ' · fiado' : ''}</div>` : ''}</td><td>${esc(v.usuario)}</td>
+      ${e.ventas.map(v => `<tr class="${v.anulada ? 'anulada' : ''}"><td>${v.numero}</td><td>${hora(v.fecha)}</td><td class="corto">${esc(v.resumen || '')}${v.cliente ? `<div class="muted chico">${esc(v.cliente)}${v.fiado ? ' · cuenta corriente' : ''}</div>` : ''}</td><td>${esc(v.usuario)}</td>
         <td class="num">${+v.devuelto && !v.anulada ? `${plata(v.total - v.devuelto)}<div class="aviso-chico"><s>${plata(v.total)}</s> · devuelto ${plata(v.devuelto)}</div>` : plata(v.total)}${v.anulada ? ' <span class="etiqueta">anulada</span>' : ''}</td><td><button class="link" data-venta="${v.id}">Ver</button></td></tr>`).join('')}</tbody>`
       : '<tbody><tr><td class="muted vacio">Todavía no hay ventas en este turno.</td></tr></tbody>'}</table></div>
     <div class="c-titulo">${ICO.flechas}<h3>Ingresos y egresos</h3></div>
     <div class="tabla-caja c-tabla"><table class="tabla">${e.movimientos.length ? '<thead><tr><th>Hora</th><th>Concepto</th><th>Forma</th><th class="num">Monto</th></tr></thead>' : ''}
       <tbody>${e.movimientos.map(m => `<tr><td>${hora(m.fecha)}</td><td>${esc(m.concepto)}<div class="muted chico">${esc(m.usuario)}</div></td>
-      <td>${esc(m.forma)}</td><td class="num ${m.tipo === 'egreso' ? 'mal' : 'ok'}">${m.tipo === 'egreso' ? '−' : '+'}${plata(m.monto)}</td></tr>`).join('') || '<tr><td class="muted vacio">Sin movimientos.</td></tr>'}</tbody></table></div>`;
+      <td>${esc(formaVisible(m.forma))}</td><td class="num ${m.tipo === 'egreso' ? 'mal' : 'ok'}">${m.tipo === 'egreso' ? '−' : '+'}${plata(m.monto)}</td></tr>`).join('') || '<tr><td class="muted vacio">Sin movimientos.</td></tr>'}</tbody></table></div>`;
 
   $('#anteriores').onclick = () => turnosAnteriores();
   $('#ingreso').onclick = () => movimiento('ingreso');
@@ -202,7 +202,7 @@ export async function pantallaCaja(vista, ctx) {
         ${+b.otros ? `<tr><td>Monedas y otros</td><td class="num">${plata(b.otros)}</td></tr>` : ''}</tbody></table>` : ''}
       ${r.notas ? `<p><b>Notas:</b> ${esc(r.notas)}</p>` : ''}
       <h3>Movimientos</h3><div class="tabla-caja"><table class="tabla"><tbody>${(r.movimientos || []).map(x => `<tr><td>${hora(x.fecha)}</td><td>${esc(x.concepto)}${x.ajuste ? ' <span class="etiqueta">ajuste</span>' : ''}</td>
-        <td>${esc(x.forma)}</td><td class="num ${x.tipo === 'egreso' ? 'mal' : ''}">${x.tipo === 'egreso' ? '−' : ''}${plata(x.monto)}</td></tr>`).join('') || '<tr><td class="muted vacio">Sin movimientos.</td></tr>'}</tbody></table></div>
+        <td>${esc(formaVisible(x.forma))}</td><td class="num ${x.tipo === 'egreso' ? 'mal' : ''}">${x.tipo === 'egreso' ? '−' : ''}${plata(x.monto)}</td></tr>`).join('') || '<tr><td class="muted vacio">Sin movimientos.</td></tr>'}</tbody></table></div>
       <div class="fila fin"><button class="btn" id="pdf-cierre" title="El cierre en una hoja A4, con todos los movimientos y lugar para las firmas">📄 PDF</button><button class="btn" id="imp-cierre">Imprimir cierre</button><button class="btn primario" data-cerrar>Listo</button></div>`, { ancho: true, alCerrar });
     $('#imp-cierre', m.el).onclick = () => imprimir(ticketCierre(r, ctx.config));
     $('#pdf-cierre', m.el).onclick = () => correr(() => pdfCierre(r, ctx));
@@ -238,7 +238,7 @@ export function verVenta(id, ctx, alCambiar = () => ctx.recargar()) {
         ${+v.devuelto ? `<tr><td colspan="2" class="aviso-chico">Devuelto</td><td class="num aviso-chico">−${plata(v.devuelto)}</td></tr>` : ''}</tfoot></table>
       ${+v.descuento_renglones ? `<p class="muted chico">Precios rebajados en los renglones: ${plata(v.descuento_renglones)} menos que la lista.</p>` : ''}
       ${v.autorizo ? `<p class="muted chico">Descuento autorizado por ${esc(v.autorizo)}.</p>` : ''}
-      <p>${v.pagos.map(p => `${esc(p.forma)} ${plata(p.monto)}`).join(' · ')}${v.paga_con ? ` · pagó con ${plata(v.paga_con)}` : ''}</p>
+      <p>${v.pagos.map(p => `${esc(formaVisible(p.forma))} ${plata(p.monto)}`).join(' · ')}${v.paga_con ? ` · pagó con ${plata(v.paga_con)}` : ''}</p>
       ${v.devoluciones.length ? `<h3>Devoluciones</h3><table class="tabla"><tbody>${v.devoluciones.map(d => `<tr><td><b>${esc(d.etiqueta)}</b> · ${fecha(d.fecha)} · ${esc(d.usuario)}${d.autorizo ? ` (autorizó ${esc(d.autorizo)})` : ''}
           <div class="muted chico">${d.items.map(x => `${cant(x.cantidad)} ${esc(x.nombre)}${x.vuelve_stock ? '' : ' (no volvió al stock)'}`).join(', ')}${d.motivo ? ' · ' + esc(d.motivo) : ''}</div></td>
         <td>${d.forma === 'Fiado' ? 'a su cuenta' : esc(d.forma)}</td><td class="num">${plata(d.total)}</td>
@@ -270,7 +270,7 @@ function devolver(v, formasPago, ctx, alCambiar) {
   const m = modal(`Devolver productos de la venta #${v.numero}`, `<form class="form ancho" id="f-dev">
     <p class="muted">Elegí qué devuelve y cuántos. Se le reintegra lo que pagó por eso, con los descuentos y recargos que tuvo la venta.</p>
     <div class="tabla-caja"><table class="tabla" id="dv-tabla"></table></div>
-    <div class="fila"><label class="crece">Cómo se le devuelve la plata<select class="input" name="forma">${formas.map(f => `<option value="${esc(f)}" ${f === formaPago ? 'selected' : ''}>${f === 'Fiado' ? 'A su cuenta (fiado)' : esc(f)}</option>`).join('')}</select></label>
+    <div class="fila"><label class="crece">Cómo se le devuelve la plata<select class="input" name="forma">${formas.map(f => `<option value="${esc(f)}" ${f === formaPago ? 'selected' : ''}>${f === 'Fiado' ? 'A su cuenta corriente' : esc(f)}</option>`).join('')}</select></label>
       <label class="crece">Motivo<input class="input" name="motivo" maxlength="200" placeholder="opcional"></label></div>
     <p class="muted chico" id="dv-nota"></p>
     <div class="fila entre"><span>Se le devuelve</span><span class="total chico-total" id="dv-total">${plata(0)}</span></div>

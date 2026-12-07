@@ -631,7 +631,7 @@ function formRendir(s, ctx, alRendir) {
       <label>Efectivo que entregó el repartidor<input class="input grande" name="contado" inputmode="decimal" value="${esperado}" required></label>
       <p id="rp-dif" class="chico"></p>
       <label>Nota <span class="muted">(opcional)</span><input class="input" name="notas" maxlength="500"></label>
-      <p class="muted chico">Al rendir, cada entrega se registra como venta del cliente (lo que quedó a cuenta, como fiado) y la plata entra a la caja de tu turno.</p>
+      <p class="muted chico">Al rendir, cada entrega se registra como venta del cliente (lo que quedó a cuenta, en su cuenta corriente) y la plata entra a la caja de tu turno.</p>
       <div class="fila fin"><button type="button" class="btn" data-cerrar>Cancelar</button><button class="btn primario">Rendir</button></div></form>`
       : `<p>Entregó <b>${plata(s.efectivo_contado)}</b> en efectivo${Math.abs(+s.efectivo_contado - esperado) > 0.004 ? ` · ${+s.efectivo_contado > esperado ? 'sobraron' : 'faltaron'} <b>${plata(Math.abs(+s.efectivo_contado - esperado))}</b>` : ' · justo'}.
         ${s.notas ? `<br>📝 ${esc(s.notas)}` : ''}</p><div class="fila fin"><button type="button" class="btn" data-cerrar>Cerrar</button></div>`}</div>`, { ancho: true });
@@ -668,7 +668,7 @@ function formRendirJuntas(listas, despues) {
       <label>Efectivo que entregó ${esc(rep)}<input class="input grande" data-contado inputmode="decimal"></label>
       <p class="rp-dif chico"></p></fieldset>`).join('')}
     <label>Nota <span class="muted">(opcional, va en cada hoja)</span><input class="input" name="notas" maxlength="500"></label>
-    <p class="muted chico">Cada entrega se registra como venta del cliente (lo que quedó a cuenta, como fiado) y la plata entra a la caja de tu turno.
+    <p class="muted chico">Cada entrega se registra como venta del cliente (lo que quedó a cuenta, en su cuenta corriente) y la plata entra a la caja de tu turno.
       Para ver la mercadería y los envases de una hoja, rendila sola desde su tarjeta.</p>
     <div class="fila fin"><button type="button" class="btn" data-cerrar>Cancelar</button><button class="btn primario" id="rj-ok">Rendir</button></div></form>`, { ancho: true });
   const f = $('#f-juntas', m.el);

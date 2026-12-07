@@ -252,6 +252,8 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
   `estado_caja()` los devuelve (`formas_pago`, `recargos`, `tope_descuento`).
 
 ## Clientes y fiado (etapa 4a)
+
+**Nombre: "Cuenta corriente"** (desde base 69). En pantalla, tickets, PDF, reportes y ayuda se dice "Cuenta corriente"; la forma de pago guardada sigue siendo **'Fiado'** (ventas, cola sin conexión, recargos, formas que se facturan, promociones, comparaciones en la base) y no se cambia. Todo lo que muestra una forma de pago pasa por `formaVisible(f)` (ui.js). Los mensajes de la base que dicen "fiado" los traduce `traducir()` (base.js); el cobro a un cliente entra a la caja como "Cobro cuenta corriente — <cliente>" (`cobrar_cliente`, migración 20270223120000, que también renombró los cobros anteriores). Los nombres internos (`fiado_pendiente`, `ICO.fiado`, `e.fiado`) quedan como están.
 - **Ficha del cliente** (`formCliente` de clientes.js, en dos columnas como en GScom): nombre o razón social, DNI o CUIT, teléfono
   (WhatsApp), email, dirección, localidad, condición frente al IVA, fiado, plazo y notas. **Es el único lugar de los datos fiscales**
   del cliente, con los **códigos de ARCA** (los de la factura electrónica): `doc_tipo` 96 DNI / 80 CUIT (sale del largo; el CUIT se

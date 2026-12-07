@@ -2,7 +2,7 @@
 // factura_electronica. Se abre desde Ajustes. El certificado se pide y se carga con la función "arca" de Supabase: la clave
 // privada se genera allá y nunca pasa por el navegador.
 import { llamar, funcion } from './base.js';
-import { $, $$, esc, aviso, correr, confirmar, subpantalla } from './ui.js';
+import { $, $$, esc, aviso, correr, confirmar, subpantalla, formaVisible } from './ui.js';
 
 const CONDICIONES = { monotributo: 'Monotributo', responsable_inscripto: 'Responsable inscripto', exento: 'Exento' };
 const MODOS = { ticket: 'Ticket', factura: 'Factura', forma: 'Según la forma de pago' };
@@ -33,7 +33,7 @@ export async function pantallaFacturaConfig(vista, ctx, alVolver) {
           <select class="input" name="internos_modo"><option value="">Elegir…</option>${Object.entries(INTERNOS).map(([v, t]) => `<option value="${v}" ${c.internos_modo === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
         <label>Al cobrar, viene marcado<select class="input" name="modo">${Object.entries(MODOS).map(([v, t]) => `<option value="${v}" ${c.modo === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
         <fieldset id="fe-formas" ${c.modo === 'forma' ? '' : 'hidden'}><legend>Factura con estas formas de pago</legend>
-          ${[...caja.formas_pago, 'Fiado'].map(f => `<label class="check"><input type="checkbox" name="forma" value="${esc(f)}" ${c.formas_factura.includes(f) ? 'checked' : ''}> ${esc(f)}</label>`).join('')}</fieldset>
+          ${[...caja.formas_pago, 'Fiado'].map(f => `<label class="check"><input type="checkbox" name="forma" value="${esc(f)}" ${c.formas_factura.includes(f) ? 'checked' : ''}> ${esc(formaVisible(f))}</label>`).join('')}</fieldset>
         <label class="check"><input type="checkbox" name="activa" ${c.activa ? 'checked' : ''}> Factura electrónica activada</label>
         <div class="fila"><button class="btn primario">Guardar</button></div>
       </form>

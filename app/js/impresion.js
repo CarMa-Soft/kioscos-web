@@ -2,7 +2,7 @@
 // Se arma el ticket en #print-area y se llama a window.print(); app.css esconde todo lo demás al imprimir.
 // Siempre pasa por la ventana de impresión del navegador (se probó imprimir directo con --kiosk-printing y un instalador, y
 // se descartó por engorroso).
-import { $, esc, plata, cant } from './ui.js';
+import { $, esc, plata, cant, formaVisible } from './ui.js';
 
 const fechaHora = iso => iso ? new Date(iso).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : '';
 const nombreForma = (f, v) => f !== 'Fiado' ? f : v.pagos.some(p => p.forma === 'Fiado') ? 'Descontado de su cuenta' : 'A favor en su cuenta';
@@ -33,10 +33,10 @@ export function ticketVenta(v, cfg) {
       ? `<tr><td>&nbsp;Promo ${esc(i.promo_nombre || '')}</td><td class="n">-${plata(i.promo)}</td></tr>` : ''}`).join('')}</table><hr>
     <table>${+v.descuento || +v.recargo ? `<tr><td>Subtotal</td><td class="n">${plata(v.subtotal)}</td></tr>` : ''}
       ${+v.descuento ? `<tr><td>Descuento</td><td class="n">-${plata(v.descuento)}</td></tr>` : ''}
-      ${v.pagos.filter(p => +p.recargo).map(p => `<tr><td>Recargo ${esc(p.forma)} ${+p.pct_recargo}%</td><td class="n">+${plata(p.recargo)}</td></tr>`).join('')}
+      ${v.pagos.filter(p => +p.recargo).map(p => `<tr><td>Recargo ${esc(formaVisible(p.forma))} ${+p.pct_recargo}%</td><td class="n">+${plata(p.recargo)}</td></tr>`).join('')}
       <tr class="grande"><td>TOTAL</td><td class="n">${plata(v.total)}</td></tr>
       ${+v.descuento_promos ? `<tr><td colspan="2" class="c">Ahorraste ${plata(v.descuento_promos)} en promociones</td></tr>` : ''}
-      ${v.pagos.map(p => `<tr><td>${esc(p.forma)}</td><td class="n">${plata(p.monto)}</td></tr>`).join('')}
+      ${v.pagos.map(p => `<tr><td>${esc(formaVisible(p.forma))}</td><td class="n">${plata(p.monto)}</td></tr>`).join('')}
       ${efectivo && +v.paga_con > +efectivo.monto ? `<tr><td>Paga con</td><td class="n">${plata(v.paga_con)}</td></tr><tr><td>Vuelto</td><td class="n">${plata(v.paga_con - efectivo.monto)}</td></tr>` : ''}</table>
     ${v.pendientes?.length ? `<hr><div class="c">PENDIENTE DE ENTREGA</div>${v.pendientes.map(e => `<div>&nbsp;${cant(e.cantidad)} x ${esc(e.nombre)}</div>`).join('')}
       <div>A nombre de: ${esc(v.pendientes[0].a_nombre)}</div>` : ''}
@@ -62,7 +62,7 @@ export function ticketCierre(r, cfg) {
   return ticket(cfg, `${encabezado(cfg)}<hr><div class="c grande">CIERRE DE CAJA</div>
     <div>Turno de ${esc(r.usuario)}</div><div>Abrió: ${fechaHora(r.apertura)}</div><div>Cerró: ${fechaHora(r.cierre)}</div><hr>
     <table><tr><td>Ventas (${r.ventas})</td><td class="n">${plata(r.total_ventas)}</td></tr>
-      ${Object.entries(r.por_forma || {}).map(([f, m]) => `<tr><td>&nbsp;${esc(f)}</td><td class="n">${plata(m)}</td></tr>`).join('')}</table><hr>
+      ${Object.entries(r.por_forma || {}).map(([f, m]) => `<tr><td>&nbsp;${esc(formaVisible(f))}</td><td class="n">${plata(m)}</td></tr>`).join('')}</table><hr>
     <table><tr><td>Efectivo inicial</td><td class="n">${plata(r.inicial)}</td></tr>
       ${movs.filter(m => !/^(Venta|Anulación venta|Devolución) /.test(m.concepto) && !m.ajuste).map(m => `<tr><td>${m.tipo === 'ingreso' ? '+' : '-'} ${esc(m.concepto)}</td><td class="n">${plata(m.monto)}</td></tr>`).join('')}
       <tr><td>Efectivo esperado</td><td class="n">${plata(r.esperado)}</td></tr><tr><td>Efectivo contado</td><td class="n">${plata(r.contado)}</td></tr>

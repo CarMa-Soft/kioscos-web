@@ -188,3 +188,7 @@ export function textoPdf(doc, texto, x, y, ancho = 182) {
   doc.text(ls, x, y);
   return (ls.length - 1) * doc.getLineHeight() / doc.internal.scaleFactor;
 }
+
+// "Fiado" se ve como "Cuenta corriente". La forma de pago guardada sigue siendo 'Fiado' (en las ventas, la cola sin conexión,
+// los recargos, las formas que se facturan y las promociones): todo lo que muestra una forma de pago pasa por acá.
+export const formaVisible = f => f === 'Fiado' ? 'Cuenta corriente' : f;
