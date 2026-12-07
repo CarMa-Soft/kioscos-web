@@ -2,7 +2,7 @@
 // La cuenta (promociones, descuentos, recargos, dos medios de pago) es la misma que hace la base; la que vale es la de la base.
 import { llamar } from './base.js';
 import * as cat from './catalogo.js';
-import { $, $$, esc, plata, cant, numero, aviso, correr, modal, confirmar, pedirAutorizacion, cargaSinGuardar, formaVisible } from './ui.js';
+import { $, $$, esc, plata, cant, numero, aviso, correr, modal, confirmar, pedirAutorizacion, cargaSinGuardar, formaVisible, enBultos, cantidadConBultos } from './ui.js';
 import { botonCamara } from './escaner.js';
 import { formCliente, textoSaldo } from './clientes.js';
 import { imprimir, ticketVenta } from './impresion.js';
@@ -474,7 +474,7 @@ export async function pantallaVender(vista, ctx) {
         <div class="v-nom"><b title="${esc(i.nombre)}">${esc(i.nombre)}</b><small>${i.producto_id && !p ? '<span class="mal">ya no está en el catálogo</span>'
           : i.encargo ? `📋 Encargo #${i.encargo.numero} de ${esc(i.encargo.a_nombre)}${+i.encargo.sena ? ` · seña ${plata(i.encargo.sena)}` : ''}`
           : !i.producto_id ? (i.nuevo ? `Producto nuevo${i.nuevo.cantidad > 1 ? ` · ${i.nuevo.cantidad} x ${plata(i.nuevo.precio)}` : ''} · se crea al subir` : 'Varios · precio libre') : i.por_peso ? (i.etiqueta != null ? 'Etiqueta de balanza' : 'Por kilo') : esc(p?.codigo || '')}</small>${falta
-          ? `<span class="v-sin-stock" title="Se lleva más de lo que hay: al cobrar se puede dejar para entregar después">Stock en sistema: ${cant(Math.max(0, +p.stock))}${p.por_peso ? ' kg' : ''}</span>` : ''}${(pr => pr
+          ? `<span class="v-sin-stock" title="Se lleva más de lo que hay: al cobrar se puede dejar para entregar después">Stock en sistema: ${cant(Math.max(0, +p.stock))}${p.por_peso ? ' kg' : ''}</span>` : ''}${p?.bulto && !i.por_peso ? `<span class="v-bulto"><button class="link" data-bulto="${k}" tabindex="-1" title="Sumar un bulto (${p.bulto} unidades). También: 2b en la cantidad = 2 bultos">+ bulto de ${p.bulto}</button>${enBultos(i.cantidad, p.bulto) ? ` · ${enBultos(i.cantidad, p.bulto)}` : ''}</span>` : ''}${(pr => pr
           ? `<span class="v-promo" title="Promoción aplicada: ${esc(pr.nombre)}"><span>🎁 ${esc(pr.nombre)} −${plata(pr.descuento)}</span><button data-sin-promo="${pr.promocion_id}" title="Quitar la promoción de esta venta" tabindex="-1">×</button></span>` : '')(promoDe(aplicadas, k))}</div>
         ${!i.producto_id ? '<span class="v-der-txt">1</span>' : i.por_peso
           ? `<input class="v-kg" data-cant="${k}" value="${cant(i.cantidad)}" inputmode="decimal" title="Kilos">`
@@ -496,10 +496,15 @@ export async function pantallaVender(vista, ctx) {
       if (i.cantidad <= 0) venta.items.splice(k, 1);
       pintar(); enfocar();
     });
+    $$('[data-bulto]', t).forEach(b => b.onclick = () => {
+      const i = venta.items[+b.dataset.bulto], p = cat.producto(i.producto_id);
+      if (p?.bulto) i.cantidad += +p.bulto;
+      pintar(); enfocar();
+    });
     $$('[data-cant]', t).forEach(inp => {
       inp.onfocus = () => inp.select();
       inp.onchange = () => {
-        const i = venta.items[+inp.dataset.cant], n = numero(inp.value);
+        const i = venta.items[+inp.dataset.cant], n = i.por_peso ? numero(inp.value) : cantidadConBultos(inp.value, cat.producto(i.producto_id)?.bulto);
         if (!(n > 0)) { venta.items.splice(+inp.dataset.cant, 1); return pintar(); }
         i.cantidad = i.por_peso ? r3(n) : Math.round(n);
         i.etiqueta = null;   // cambiaron los kilos: el importe sale de kilos × precio
@@ -539,7 +544,7 @@ export async function pantallaVender(vista, ctx) {
           <div class="v-opc"><span class="v-opc-etq">${ICO.persona} Cliente</span>
             <button class="v-campo" id="elegir-cliente" title="Elegir cliente"><span>${c ? esc(c.nombre) : 'Consumidor final'}</span>${c ? `<small class="${+c.saldo > 0.004 ? 'mal' : ''}">${textoSaldo(c.saldo)}</small>` : ''}${ICO.abajo}</button>
             ${c ? '<button class="v-icono" id="quitar-cliente" title="Volver a consumidor final">×</button>' : '<button class="v-icono" id="nuevo-cliente" title="Nuevo cliente">+</button>'}</div>
-          <div class="v-opc"><span class="v-opc-etq">${ICO.etiqueta} Descuento</span>
+          <div class="v-opc"><span class="v-opc-etq" ${descDelCliente() ? `title="El descuento fijo de ${esc(c.nombre)}"` : ''}>${ICO.etiqueta} Descuento${descDelCliente() ? ' <small class="ok">del cliente</small>' : ''}</span>
             <input class="v-campo" id="desc" inputmode="decimal" placeholder="0" value="${esc(venta.desc)}">
             <span class="v-seg"><button class="${venta.descPct ? '' : 'elegido'}" data-modo="$">$</button><button class="${venta.descPct ? 'elegido' : ''}" data-modo="%">%</button></span></div>
         </div>
@@ -552,8 +557,8 @@ export async function pantallaVender(vista, ctx) {
       </div>`;
     // eventos del panel
     $('#elegir-cliente').onclick = () => elegirCliente();
-    if (c) $('#quitar-cliente').onclick = () => { venta.cliente = null; if (!formas().includes(venta.forma)) venta.forma = 'Efectivo'; if (d && (d.forma1 === 'Fiado' || d.forma2 === 'Fiado')) venta.dos = null; pintar(); enfocar(); };
-    else $('#nuevo-cliente').onclick = () => formCliente(null, false, nuevo => { venta.cliente = nuevo; pintar(); });
+    if (c) $('#quitar-cliente').onclick = () => { ponerCliente(null); if (!formas().includes(venta.forma)) venta.forma = 'Efectivo'; if (d && (d.forma1 === 'Fiado' || d.forma2 === 'Fiado')) venta.dos = null; pintar(); enfocar(); };
+    else $('#nuevo-cliente').onclick = () => formCliente(null, false, nuevo => { ponerCliente(nuevo); pintar(); });
     $$('[data-forma]').forEach(b => b.onclick = () => {
       if (b.dataset.forma === 'Fiado' && !venta.cliente) return elegirCliente(() => { venta.forma = 'Fiado'; });
       venta.forma = b.dataset.forma; pintar(); enfocar();   // pintar: las promociones pueden depender de la forma de pago
@@ -586,6 +591,16 @@ export async function pantallaVender(vista, ctx) {
   }
 
   // ---------- Cliente ----------
+  // Elegir o sacar el cliente. Si tiene descuento fijo (mayoristas), se pone solo como descuento en %; si se cambia de
+  // cliente o se saca, el descuento que había puesto el anterior se va.
+  function ponerCliente(c) {
+    const antes = +venta.cliente?.descuento || 0, ahora = +c?.descuento || 0;
+    venta.cliente = c;
+    if (ahora > 0) { venta.desc = String(ahora).replace('.', ','); venta.descPct = true; }
+    else if (antes > 0 && venta.descPct && numero(venta.desc) === antes) venta.desc = '';
+  }
+  const descDelCliente = () => +venta.cliente?.descuento > 0 && venta.descPct && numero(venta.desc) === +venta.cliente.descuento;
+
   function elegirCliente(despues) {
     correr(async () => {
       const lista = (await llamar('clientes')).filter(c => c.activo);
@@ -593,11 +608,11 @@ export async function pantallaVender(vista, ctx) {
         <div class="resultados" id="lista-cli"></div>
         <div class="fila fin"><button class="btn izq" id="nuevo-cli">＋ Nuevo cliente</button><button class="btn" data-cerrar>Cancelar</button></div>`,
         { alCerrar: () => { if (!tactil.matches) $('#escaner')?.focus(); } });   // en el celular no (ver enfocar)
-      const elegir = c => { venta.cliente = c; despues?.(); m.cerrar(); pintar(); };
+      const elegir = c => { ponerCliente(c); despues?.(); m.cerrar(); pintar(); };
       const pintarLista = () => {
         const f = $('#buscar-cli', m.el).value.trim().toLowerCase();
         const ver = lista.filter(c => !f || c.nombre.toLowerCase().includes(f) || (c.telefono || '').includes(f)).slice(0, 50);
-        $('#lista-cli', m.el).innerHTML = ver.map(c => `<button class="resultado" data-id="${c.id}"><span>${esc(c.nombre)}</span><span class="muted">${esc(c.telefono || '')}</span>
+        $('#lista-cli', m.el).innerHTML = ver.map(c => `<button class="resultado" data-id="${c.id}"><span>${esc(c.nombre)}${+c.descuento ? ` <small class="ok">−${cant(c.descuento)}%</small>` : ''}</span><span class="muted">${esc(c.telefono || '')}</span>
           <b class="${+c.saldo > 0.004 ? 'mal' : ''}">${textoSaldo(c.saldo)}</b></button>`).join('') || '<p class="muted sin">No hay clientes con ese nombre.</p>';
         $$('[data-id]', m.el).forEach(b => b.onclick = () => elegir(lista.find(c => c.id === +b.dataset.id)));
       };

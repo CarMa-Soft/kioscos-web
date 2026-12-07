@@ -255,7 +255,8 @@ export async function pantallaProductos(vista, ctx) {
             <span class="p-ver-movs"><button type="button" class="link chico" id="ver-movs">📋 Movimientos</button>
               <button type="button" class="link chico" id="ajustar-stock">✏️ Ajustar stock</button></span></label>`
         : `<label class="crece">Stock inicial<input class="input" name="stock" inputmode="decimal" value="0"></label>`}
-        <label class="crece">Stock mínimo<input class="input" name="stock_min" inputmode="decimal" value="${v.stock_min ?? 0}"></label></div>
+        <label class="crece">Stock mínimo<input class="input" name="stock_min" inputmode="decimal" value="${v.stock_min ?? 0}"></label>
+        <label class="crece" title="Para vender por bulto (caja, pack): en Vender, + bulto o 2b = 2 bultos">Unidades por bulto<input class="input" name="bulto" inputmode="numeric" value="${v.bulto ?? ''}" placeholder="Opcional, ej.: 12"></label></div>
       ${p?.a_revisar ? '<p class="muted chico p-primera">Es la primera carga del stock: poné lo que contaste. Queda como "Stock inicial" en sus movimientos. Cuando deja de estar a revisar (al guardarlo con el costo), se cambia solo con "Ajustar stock".</p>' : ''}
       <label class="check"><input type="checkbox" name="por_peso" ${v.por_peso ? 'checked' : ''}> Se vende por kilo</label>
       <label id="plu-box" ${v.por_peso && conBalanza ? '' : 'hidden'}>Código de balanza (PLU) <span class="muted">(el que tiene en la balanza, para leer sus etiquetas)</span>
@@ -350,8 +351,10 @@ export async function pantallaProductos(vista, ctx) {
         costo: numero(f.get('costo')) || 0, precio: numero(f.get('precio')), ...(p ? {} : { stock: numero(f.get('stock')) || 0 }),
         stock_min: numero(f.get('stock_min')) || 0, por_peso: f.get('por_peso') === 'on', plu: f.get('por_peso') === 'on' ? f.get('plu') : '',
         favorito: f.get('favorito') === 'on', ...(p ? { activo: f.get('activo') === 'on' } : {}),
-        marca: f.get('marca').trim(), contenido: numero(f.get('contenido')) > 0 ? numero(f.get('contenido')) : null, unidad: f.get('unidad') };
+        marca: f.get('marca').trim(), contenido: numero(f.get('contenido')) > 0 ? numero(f.get('contenido')) : null, unidad: f.get('unidad'),
+        bulto: numero(f.get('bulto')) || 0 };
       if (!(datos.precio >= 0)) return aviso('Revisá el precio');
+      if (datos.bulto && !(Number.isInteger(datos.bulto) && datos.bulto >= 2)) return aviso('Las unidades por bulto tienen que ser un número entero, de 2 en adelante');
       if (p && stockNuevo() != null && !Number.isFinite(stockNuevo())) return aviso('Revisá el stock');
       if (impuestos.problema()) return aviso(impuestos.problema());
       if (datos.costo > datos.precio && !confirm('El costo es mayor que el precio de venta. ¿Guardar igual?')) return;

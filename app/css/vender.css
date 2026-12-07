@@ -71,6 +71,9 @@
 .v-promo span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .v-promo button { flex: none; border: 0; background: none; color: inherit; font: inherit; font-size: 1rem; line-height: 1; cursor: pointer; padding: 0 .3rem; border-radius: 999px; }
 .v-promo button:hover { background: #abefc6; }
+/* mayoristas: + bulto y la cantidad en bultos */
+.v-bulto { display: block; margin-top: .15rem; font-size: .78rem; color: var(--muted, #667085); }
+.v-bulto .link { font-size: inherit; padding: 0; }
 .v-imp s { display: block; color: var(--suave); font-size: .8rem; font-weight: normal; }
 .v-sugerencias { display: grid; gap: .4rem; }
 .v-sugerencias:not(:empty) { margin: .6rem 0; }

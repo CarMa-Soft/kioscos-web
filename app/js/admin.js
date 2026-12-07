@@ -11,7 +11,7 @@ const sb = createClient(SUPABASE_URL, SUPABASE_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: 'vendalia-plataforma' },
 });
 const app = $('#app');
-const RUBROS = { almacen: 'Kiosco / almacén', reparto: 'Venta y reparto' };
+const RUBROS = { almacen: 'Kiosco / almacén', reparto: 'Venta y reparto', mayorista: 'Mayorista' };
 const MODULOS = { balanza: 'Balanza', catalogo_general: 'Catálogo general', encargos: 'Encargos', envases: 'Envases', reparto: 'Reparto',
   factura_electronica: 'Factura electrónica' };
 const fecha = f => f ? new Date(f).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: '2-digit' }) : '—';
