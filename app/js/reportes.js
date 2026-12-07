@@ -1,6 +1,7 @@
 // Reportes (solo dueño), en dos solapas con el mismo período:
 // - Plata: ventas, ganancia, devoluciones, desgloses, promociones, descuentos y recargos, mercadería valorizada y cuenta corriente (reporte, reporte_promos).
 // - Mercadería: unidades y kilos, más vendidos con los días de stock y productos sin movimiento (reporte_mercaderia).
+// - Ingresos y egresos: la plata que entró y salió en el período, por grupo, forma de pago y día, con PDF (reporte_flujo).
 // Todos los números los calcula la base: el empleado no puede pedirlos.
 import { llamar } from './base.js';
 import { $, $$, esc, plata, cant, fecha, correr, tarjeta as tarjetaClic, formaVisible } from './ui.js';
@@ -8,6 +9,7 @@ import { columnas, activarGraficos } from './graficos.js';
 import { verVenta } from './caja.js';
 import { verRemito } from './remitos.js';
 import { verRecuento } from './recuento.js';
+import { pdfFlujo } from './informes_pdf.js';
 
 const dia = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const sumar = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
@@ -65,9 +67,9 @@ const ICO = {
 const tarjeta = (color, ico, etq, valor, sub = '') => `<div class="c-tarjeta ${color}"><span class="c-ico">${ico}</span><div><div class="etq">${etq}</div><div class="valor">${valor}</div>${sub ? `<div class="c-sub">${sub}</div>` : ''}</div></div>`;
 const titulo = (ico, texto) => `<div class="c-titulo">${ico}<h3>${texto}</h3></div>`;
 let rango = { tipo: 'hoy', desde: dia(new Date()), hasta: dia(new Date()) };
-// Tres solapas con el mismo período: Plata (pesos), Mercadería (unidades y kilos) y Diferencias de stock (lo que se perdió o
-// sobró, al costo). Cada PC recuerda la última.
-const SOLAPAS = { plata: '💲 Plata', mercaderia: '📦 Mercadería', diferencias: '⚖️ Diferencias de stock' };
+// Solapas con el mismo período: Plata (pesos), Ingresos y egresos (la plata que entró y salió), Mercadería (unidades y kilos)
+// y Diferencias de stock (lo que se perdió o sobró, al costo). Cada PC recuerda la última.
+const SOLAPAS = { plata: '💲 Plata', flujo: '↕️ Ingresos y egresos', mercaderia: '📦 Mercadería', diferencias: '⚖️ Diferencias de stock' };
 let solapa = SOLAPAS[localStorage.getItem('reportes-solapa')] ? localStorage.getItem('reportes-solapa') : 'plata';
 let ctxR = null;           // el ctx de la app (para abrir los comprobantes)
 let sinDias = 30;          // "Sin movimiento": días sin ventas
@@ -78,7 +80,7 @@ export async function pantallaReportes(vista, ctx) {
   if (rango.tipo !== 'otro') { const [a, b] = RANGOS[rango.tipo](); rango.desde = dia(a); rango.hasta = dia(b); }
   const dias = Math.round((new Date(rango.hasta) - new Date(rango.desde)) / 864e5) + 1;
   const cuerpo = solapa === 'mercaderia' ? await solapaMercaderia(vista, dias)
-    : solapa === 'diferencias' ? await solapaDiferencias(vista) : await solapaPlata(vista, dias);
+    : solapa === 'diferencias' ? await solapaDiferencias(vista) : solapa === 'flujo' ? await solapaFlujo(vista, dias) : await solapaPlata(vista, dias);
   vista.innerHTML = `<div class="cabecera"><h2>Reportes</h2></div>
     <div class="chips r-solapas" role="tablist">${Object.entries(SOLAPAS).map(([k, n]) =>
       `<button class="chip ${solapa === k ? 'elegido' : ''}" role="tab" aria-selected="${solapa === k}" data-solapa="${k}">${n}</button>`).join('')}</div>
@@ -99,6 +101,41 @@ export async function pantallaReportes(vista, ctx) {
     const cambiar = () => { rango.desde = $('#desde', vista).value; rango.hasta = $('#hasta', vista).value; if (rango.desde && rango.hasta) correr(() => pantallaReportes(vista)); };
     $('#desde', vista).onchange = cambiar; $('#hasta', vista).onchange = cambiar;
   }
+}
+
+// ---- Solapa Ingresos y egresos (reporte_flujo): la plata que entró y salió en el período. Saldo = ingresos − egresos del período.
+async function solapaFlujo(vista, dias) {
+  const r = await llamar('reporte_flujo', { p_desde: rango.desde, p_hasta: rango.hasta });
+  const ti = +r.total_ingresos, te = +r.total_egresos, saldo = ti - te;
+  const conSigno = n => (n < 0 ? '-' : '') + plata(Math.abs(n));
+  const grupos = (xs, total) => xs.length ? `<div class="tabla-caja c-tabla"><table class="tabla"><thead><tr><th>Grupo</th><th class="num">Total</th></tr></thead><tbody>
+    ${xs.map(x => `<tr><td>${esc(x.grupo)} <span class="muted chico">(${x.cantidad})</span></td><td class="num">${plata(x.total)}</td></tr>`).join('')}</tbody>
+    <tfoot><tr><td><b>Total</b></td><td class="num"><b>${plata(total)}</b></td></tr></tfoot></table></div>` : '<p class="muted">Nada en este período.</p>';
+  let acum = 0;
+  const VER = 200, movs = r.movimientos;
+  const html = `
+    <div class="c-tarjetas r-tarjetas">
+      ${tarjeta('verde', ICO.entrada, 'Ingresos', plata(ti), `${r.ingresos.reduce((s, x) => s + +x.cantidad, 0)} movimientos`)}
+      ${tarjeta('naranja', ICO.salida, 'Egresos', plata(te), +r.fuera_de_caja ? `incluye ${plata(r.fuera_de_caja)} pagado fuera de la caja` : 'todo con la caja')}
+      ${tarjeta(saldo < -0.004 ? 'rojo' : 'azul', ICO.plata, 'Saldo del período', conSigno(saldo), 'ingresos menos egresos')}
+    </div>
+    <div class="fila r-flujo-pie"><p class="muted chico crece">El saldo es lo que entró menos lo que salió en estas fechas (no lo que hay en la caja o el banco).
+      Las ventas a cuenta corriente cuentan cuando se cobran, las compras a cuenta de un proveedor cuando se pagan, y el retiro del cierre no es un egreso.</p>
+      <button class="btn" id="flujo-pdf" title="Este reporte en una hoja A4">📄 PDF</button></div>
+    <div class="dos-columnas">
+      <div>${titulo(ICO.entrada, 'Ingresos')}${grupos(r.ingresos, ti)}</div>
+      <div>${titulo(ICO.salida, 'Egresos')}${grupos(r.egresos, te)}</div>
+    </div>
+    ${titulo(ICO.tarjeta, 'Por forma de pago')}${tabla(['Forma', 'Ingresos', 'Egresos', 'Saldo'], r.por_forma.map(x => [esc(formaVisible(x.forma)), plata(x.ingresos), plata(x.egresos), conSigno(x.ingresos - x.egresos)]))}
+    ${dias > 1 ? `${titulo(ICO.calendario, 'Por día')}${tabla(['Día', 'Ingresos', 'Egresos', 'Saldo del día', 'Acumulado'],
+      r.por_dia.map(x => { acum += x.ingresos - x.egresos; return [`${new Date(x.dia + 'T12:00').toLocaleDateString('es-AR', { weekday: 'short' })} ${fechaCorta(x.dia)}`,
+        plata(x.ingresos), plata(x.egresos), conSigno(x.ingresos - x.egresos), `<b>${conSigno(acum)}</b>`]; }))}` : ''}
+    ${titulo(ICO.lupa, 'Movimientos')}<p class="muted chico r-ayuda">Todos menos las ventas (esas van sumadas por día y por forma de pago).${movs.length > VER ? ` Se ven los primeros ${VER} de ${r.movimientos_total}: el PDF los trae todos.` : ''}</p>
+    ${movs.length ? `<div class="tabla-caja c-tabla"><table class="tabla"><thead><tr><th>Fecha</th><th>Movimiento</th><th>Forma</th><th class="num">Ingreso</th><th class="num">Egreso</th></tr></thead><tbody>
+      ${movs.slice(0, VER).map(x => `<tr><td class="nowrap">${fecha(x.fecha)}</td><td>${esc(x.concepto)}<div class="muted chico">${esc(x.grupo)}${x.de_caja ? '' : ' · fuera de la caja'}</div></td>
+        <td>${esc(formaVisible(x.forma))}</td><td class="num">${x.tipo === 'ingreso' ? plata(x.monto) : ''}</td><td class="num">${x.tipo === 'egreso' ? plata(x.monto) : ''}</td></tr>`).join('')}</tbody></table></div>`
+      : '<p class="muted">Sin movimientos en este período (aparte de las ventas).</p>'}`;
+  return { html, activar: () => { $('#flujo-pdf', vista).onclick = () => correr(() => pdfFlujo(r, ctxR, rango.tipo === 'otro' ? '' : NOMBRES[rango.tipo])); } };
 }
 
 // ---- Solapa Plata: lo de siempre (reporte y reporte_promos)

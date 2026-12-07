@@ -465,6 +465,12 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
 - **Proveedores a pagar**: 📄 PDF en la ventana Vencimientos (Hoy, Compras y Proveedores; recibe `ctx`): lo que vence hasta el día elegido, agrupado por proveedor (con lo que tiene a cuenta sin aplicar), lo vencido en rojo, una columna en blanco "Pagado / notas" y el total.
 - Los textos que pueden ser largos van con `textoPdf` (ui.js), que pasa al renglón de abajo y devuelve cuánto se alargó.
 
+## Reportes → Ingresos y egresos (reporte_flujo, base 70)
+
+Solapa de Reportes con el mismo período: la plata que entró y salió, por grupo, por forma de pago y por día, más el detalle sin las ventas (esas van sumadas). **Saldo = ingresos − egresos del período** (no es lo que hay en la caja ni en el banco). 📄 PDF en A4 (`pdfFlujo`, informes_pdf.js).
+- Sale de `caja` (los movimientos no se borran; una anulación es otro movimiento al revés) clasificada por columna: `ajuste` (sobrante/faltante), `manual`, `cc_id` (cobros de cuenta corriente), `cc_prov_id`/`compra_id` (pagos a proveedores, compras con la caja; los ingresos son devoluciones y anulaciones), `venta_id` (ventas; los egresos son devoluciones y anulaciones), señas por el concepto; más lo que salió **fuera de la caja**: pagos a proveedores no de caja y no anulados (`cc_prov`), y compras sin proveedor pagadas aparte menos lo devuelto.
+- No entran: ventas a cuenta corriente (cuentan al cobrarse), compras a cuenta de un proveedor (al pagarse) y el retiro del cierre (no es un movimiento de caja). tests/69.
+
 ## Lista de precios (para imprimir y etiquetar)
 - Productos: **precio en la tabla** (`enLinea`): tocar el valor abre un campo; Enter o salir guarda, Esc cancela. Con
   `cambiar_precio(p_id, p_precio)` (dueño; deja el producto sin margen automático; tests/33). Tocar el **stock** abre la ficha de stock (abajo).
