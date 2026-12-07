@@ -81,14 +81,14 @@ export async function pantallaInicio(vista, ctx) {
   tarjeta(q('#t-ganancia'), () => ctx.ir('#/reportes'));
   tarjeta(q('#t-caja'), () => ctx.ir('#/caja'));
   tarjeta(q('#t-fiado'), () => { verDeudores(); ctx.ir('#/clientes'); });
-  tarjeta(q('#t-pagar'), () => vencimientosModal(() => ctx.ir('#/proveedores')));
+  tarjeta(q('#t-pagar'), () => vencimientosModal(() => ctx.ir('#/proveedores'), ctx));
   tarjeta(q('#t-reponer'), () => { verParaReponer(); ctx.ir('#/productos'); });
   const ir = vista.querySelector('#ir-revisar');
   if (ir) ir.onclick = () => { verARevisar(); ctx.ir('#/productos'); };
   const vr = vista.querySelector('#ver-reponer');
   if (vr) vr.onclick = () => { verParaReponer(); ctx.ir('#/productos'); };
   const vv = vista.querySelector('#ver-venc');
-  if (vv) vv.onclick = () => vencimientosModal(() => ctx.ir('#/proveedores'));   // "Pagar" en la ventana lleva a Proveedores
+  if (vv) vv.onclick = () => vencimientosModal(() => ctx.ir('#/proveedores'), ctx);   // "Pagar" en la ventana lleva a Proveedores
 }
 
 

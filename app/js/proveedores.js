@@ -4,6 +4,7 @@ import { $, $$, esc, plata, fecha, fechaAnio, dia, hoyDia, sumarDias, textoVence
 import { fijar, activarPeriodo, tablaMovimientos, irAMovimientos } from './periodo.js';
 import { pdfMovimientos } from './movimientos_pdf.js';
 import { verCompra } from './compras.js';
+import { pdfAPagar } from './informes_pdf.js';
 
 // Lo elegido se mantiene al ir y volver de la sección
 let filtro = '', grupo = 'todos';
@@ -56,9 +57,9 @@ export async function pantallaProveedores(vista, ctx) {
   };
   $('#filtro').oninput = e => { filtro = e.target.value; pintar(); };
   $('#nuevo').onclick = () => formProveedor(null, () => ctx.recargar());
-  $('#vencimientos').onclick = () => vencimientosModal(id => ficha(id, ctx, vista));
+  $('#vencimientos').onclick = () => vencimientosModal(id => ficha(id, ctx, vista), ctx);
   tarjeta($('#t-deben'), () => { grupo = 'deben'; pintar(); });
-  tarjeta($('#t-cuantos'), () => vencimientosModal(id => ficha(id, ctx, vista)));
+  tarjeta($('#t-cuantos'), () => vencimientosModal(id => ficha(id, ctx, vista), ctx));
   tarjeta($('#t-todos'), () => { grupo = 'todos'; filtro = ''; $('#filtro').value = ''; pintar(); });
   pintar();
 }
@@ -266,20 +267,22 @@ function aplicar(p, despues) {
   };
 }
 
-// Qué hay que pagar hasta una fecha, por proveedor
+// Qué hay que pagar hasta una fecha, por proveedor. 📄 PDF: lo mismo en A4, con una columna para anotar lo pagado.
 let vencHasta = null;
 const PLAZOS = [['Hoy', 0], ['7 días', 7], ['15 días', 15], ['30 días', 30]];
-export function vencimientosModal(alPagar) {
+export function vencimientosModal(alPagar, ctx) {
   vencHasta ??= sumarDias(hoyDia(), 7);
   const m = modal('Vencimientos: qué tenés que pagar', `<div class="vto-filtro"><label>Hasta el día <input class="input" type="date" id="v-hasta" value="${vencHasta}"></label>
       <div class="chips">${PLAZOS.map(([l, n]) => `<button class="chip" data-d="${n}">${l}</button>`).join('')}</div></div>
-    <div id="v-lista"><p class="muted">Cargando…</p></div><div class="fila fin"><button class="btn primario" data-cerrar>Cerrar</button></div>`, { ancho: true });
+    <div id="v-lista"><p class="muted">Cargando…</p></div><div class="fila fin"><button class="btn" id="v-pdf" hidden title="Lo que vence hasta ese día, por proveedor, en A4">📄 PDF</button><button class="btn primario" data-cerrar>Cerrar</button></div>`, { ancho: true });
   $('.modal', m.el).classList.add('vto-modal');
   // el chip del plazo elegido queda marcado (si la fecha se eligió a mano, ninguno)
   const marcar = () => $$('[data-d]', m.el).forEach(b => b.classList.toggle('elegido', sumarDias(hoyDia(), +b.dataset.d) === vencHasta));
   const cargar = () => correr(async () => {
     marcar();
     const r = await llamar('vencimientos', { p_hasta: vencHasta });
+    $('#v-pdf', m.el).hidden = !r.proveedores.length;
+    $('#v-pdf', m.el).onclick = () => correr(() => pdfAPagar(r, ctx, nombreDeuda));
     const total = r.proveedores.reduce((x, p) => x + +p.total, 0);
     const vencido = r.proveedores.reduce((x, p) => x + p.deudas.filter(d => d.vencimiento < r.hoy).reduce((a, d) => a + +d.pendiente, 0), 0);
     $('#v-lista', m.el).innerHTML = !r.proveedores.length ? `<p class="muted vacio">No hay nada que pagar hasta el ${dia(r.hasta)}.</p>` : `

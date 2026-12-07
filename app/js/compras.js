@@ -89,7 +89,7 @@ export async function pantallaCompras(vista, ctx) {
   $('#nueva').onclick = () => { borrador ??= vacio(); correr(() => nuevaCompra(vista, ctx)); };
   $('#factura-ia').onclick = () => { enFactura = true; ctx.recargar(); };
   if ($('#ver-pendientes')) $('#ver-pendientes').onclick = () => { soloPendientes = true; buscar = ''; $('#buscar').value = ''; pintar(); };
-  if ($('#ver-venc')) $('#ver-venc').onclick = () => vencimientosModal(() => ctx.ir('#/proveedores'));   // "Pagar" lleva a Proveedores
+  if ($('#ver-venc')) $('#ver-venc').onclick = () => vencimientosModal(() => ctx.ir('#/proveedores'), ctx);   // "Pagar" lleva a Proveedores
   pintar();
 }
 // Día local (AAAA-MM-DD) de una fecha con hora
