@@ -192,3 +192,18 @@ export function textoPdf(doc, texto, x, y, ancho = 182) {
 // "Fiado" se ve como "Cuenta corriente". La forma de pago guardada sigue siendo 'Fiado' (en las ventas, la cola sin conexión,
 // los recargos, las formas que se facturan y las promociones): todo lo que muestra una forma de pago pasa por acá.
 export const formaVisible = f => f === 'Fiado' ? 'Cuenta corriente' : f;
+
+// Una cantidad en bultos (mayoristas: el producto dice cuántas unidades trae el bulto): "2 bultos + 3", "1 bulto";
+// vacío si el producto no tiene bulto o no llega a uno. El stock y las ventas siguen en unidades.
+export function enBultos(n, bulto) {
+  n = +n || 0; bulto = +bulto || 0;
+  if (bulto < 2 || n < bulto) return '';
+  const b = Math.floor(n / bulto), r = Math.round((n - b * bulto) * 1000) / 1000;
+  return `${b} ${b === 1 ? 'bulto' : 'bultos'}${r ? ` + ${cant(r)}` : ''}`;
+}
+// Lo que se escribe en una cantidad: "2b" (o "2 bultos") son 2 bultos y "2b+3" (o "2b 3"), 2 bultos y 3 sueltas, si el
+// producto tiene bulto; si no, el número
+export const cantidadConBultos = (texto, bulto) => {
+  const m = /^\s*(\d+)\s*b[a-z]*\s*\+?\s*(\d+)?\s*$/i.exec(String(texto || ''));
+  return m && +bulto >= 2 ? +m[1] * +bulto + (+m[2] || 0) : numero(texto);
+};

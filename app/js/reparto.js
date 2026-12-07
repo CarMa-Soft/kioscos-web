@@ -5,7 +5,7 @@
 // - En la ficha del cliente (clientes.js): en qué recorrido está y su pedido fijo.
 import { llamar } from './base.js';
 import * as cat from './catalogo.js';
-import { $, $$, esc, cant, plata, numero, aviso, correr, modal, confirmar, subpantalla, tarjeta, telefonoWhatsApp } from './ui.js';
+import { $, $$, esc, cant, plata, numero, aviso, correr, modal, confirmar, subpantalla, tarjeta, telefonoWhatsApp, enBultos, cantidadConBultos } from './ui.js';
 import { cargarParaVender, envasesDeLaVenta, tiposDeEnvase, MODOS } from './envases.js';
 import { formCliente } from './clientes.js';
 
@@ -788,10 +788,14 @@ function formEntrega(pa, ctx, alGuardar) {
   const envases = () => $$('.env-venta', m.el).map(fs => ({ tipo_id: +fs.dataset.tipo, entregados: parseInt($('[name=env-ent]', fs).value || 0, 10),
     retirados: parseInt($('[name=env-ret]', fs).value || 0, 10), modo: $('[name=env-modo]', fs).value })).filter(e => e.entregados || e.retirados);
   const pintarFilas = () => {
-    $('#ent-filas', m.el).innerHTML = filas.length ? `<table class="tabla"><tbody>${filas.map((x, k) => `<tr><td>${esc(x.nombre)}<div class="muted chico">${plata(x.precio)} c/u</div></td>
+    $('#ent-filas', m.el).innerHTML = filas.length ? `<table class="tabla"><tbody>${filas.map((x, k) => `<tr><td>${esc(x.nombre)}<div class="muted chico">${plata(x.precio)} c/u${(b => b ? ` · <button type="button" class="link chico" data-bulto="${k}">+ bulto de ${b}</button>${enBultos(x.cantidad, b) ? ` · ${enBultos(x.cantidad, b)}` : ''}` : '')(cat.producto(x.producto_id)?.bulto)}</div></td>
       <td class="num nowrap"><button type="button" class="btn chico" data-menos="${k}">−</button> <input class="input pf-cant" data-k="${k}" inputmode="decimal" value="${x.cantidad}"> <button type="button" class="btn chico" data-mas="${k}">+</button></td></tr>`).join('')}</tbody></table>`
       : '<p class="muted">No dejó nada. Agregá productos o tocá Cancelar.</p>';
-    $$('.pf-cant[data-k]', m.el).forEach(i => i.oninput = () => { filas[+i.dataset.k].cantidad = numero(i.value); pintarTotal(); });
+    $$('.pf-cant[data-k]', m.el).forEach(i => i.oninput = () => { filas[+i.dataset.k].cantidad = numero(i.value) || 0; pintarTotal(); });
+    // 2b = 2 bultos (al salir del campo, para no cambiar lo que se está escribiendo)
+    $$('.pf-cant[data-k]', m.el).forEach(i => i.onchange = () => { const x = filas[+i.dataset.k], b = cat.producto(x.producto_id)?.bulto;
+      if (b && /b/i.test(i.value)) { x.cantidad = cantidadConBultos(i.value, b) || 0; pintarFilas(); } });
+    $$('[data-bulto]', m.el).forEach(b => b.onclick = () => { const x = filas[+b.dataset.bulto]; x.cantidad += +cat.producto(x.producto_id)?.bulto || 0; pintarFilas(); });
     $$('[data-menos]', m.el).forEach(b => b.onclick = () => { const x = filas[+b.dataset.menos]; x.cantidad = Math.max(0, x.cantidad - 1); pintarFilas(); });
     $$('[data-mas]', m.el).forEach(b => b.onclick = () => { filas[+b.dataset.mas].cantidad += 1; pintarFilas(); });
     pintarTotal(); envPrevio = conEnvases && $('#ent-env', m.el).children.length ? envases() : envPrevio; pintarEnv();
@@ -802,7 +806,8 @@ function formEntrega(pa, ctx, alGuardar) {
     $('#ent-res', m.el).innerHTML = res.map(p => `<button type="button" class="rp-op" data-id="${p.id}"><b>${esc(p.nombre)}</b> <span class="muted chico">${plata(p.precio)}</span></button>`).join('');
     $$('#ent-res .rp-op', m.el).forEach(b => b.onclick = () => {
       const p = cat.producto(+b.dataset.id), ya = filas.find(x => x.producto_id === p.id);
-      if (ya) ya.cantidad += 1; else filas.push({ producto_id: p.id, nombre: p.nombre, cantidad: 1, precio: +p.precio });
+      // con el descuento fijo del cliente (mayoristas), como lo que ya traía la parada
+      if (ya) ya.cantidad += 1; else filas.push({ producto_id: p.id, nombre: p.nombre, cantidad: 1, precio: r2(+p.precio * (1 - (+pa.descuento || 0) / 100)) });
       $('#ent-buscar', m.el).value = ''; $('#ent-res', m.el).innerHTML = ''; pintarFilas();
     });
   };

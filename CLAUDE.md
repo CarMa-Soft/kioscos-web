@@ -761,7 +761,8 @@ Solapa de Reportes con el mismo período: la plata que entró y salió, por grup
   repartidores: sodería, agua, gas, bebidas) y `envases` (retornables: comodato, depósito o venta). Un módulo nuevo se agrega al
   `check` de `negocios.modulos` (migración nueva), a `MODULOS` de ajustes.js y a esta lista.
 - **Rubro** (`negocios.rubro`, el tipo de negocio como plantilla): `almacen` (kiosco, almacén: módulos `balanza`, `catalogo_general`,
-  `encargos`) o `reparto` (sodería, agua, gas, bebidas: `envases`, `reparto`). Al dar de alta un negocio queda `almacen`; para cambiarlo:
+  `encargos`), `reparto` (sodería, agua, gas, bebidas: `envases`, `reparto`) o `mayorista` (distribuidora: `reparto`; base 71, ver
+  "Mayorista"). Al dar de alta un negocio queda `almacen`; para cambiarlo:
   `select public.admin_rubro('<id>', 'reparto');` (pone sus módulos y lo que necesita de entrada: el reparto suma la forma de pago
   "Transferencia"). Después se pueden ajustar con `admin_modulos`. Un rubro nuevo: en el `check` de `rubro`, en `modulos_de_rubro` y en
   `RUBROS` de ajustes.js. `balanza` (Ajustes → Balanza y el código PLU en el producto), `catalogo_general` (sugerencias en Vender y
@@ -805,6 +806,22 @@ Solapa de Reportes con el mismo período: la plata que entró y salió, por grup
   Sin cliente: solo canje o venta del envase. La devolución de un depósito en una venta sale de la caja en efectivo. tests/47.
   **Si se anula o devuelve la venta, los envases no se corrigen solos:** se corrigen desde la ficha del cliente.
 - El reparto sigue en "Reparto" (abajo).
+
+## Mayorista (rubro `mayorista`; plan en 4 etapas, un PR cada una)
+- Plan: **1** descuento por cliente y bultos (hecha, base 71) · **2** levantar el pedido (preventista en el celular, también sin
+  señal, o desde el local; bultos, precio con descuento, nota de pedido en PDF/WhatsApp) · **3** salida de pedidos (tildar pedidos
+  → hoja de ruta, hoja de carga y remito en PDF) · **4** venta en caliente (salida con carga: el stock pasa del depósito al vehículo
+  al salir; vender a cualquiera en la calle; al rendir, lo que vuelve regresa al depósito y se ven los faltantes).
+- **Descuento fijo del cliente** (`clientes.descuento`, 0–99,99 %, null = no tiene; en la ficha, solo el dueño lo cambia:
+  `guardar_cliente` lo toca solo si viene `descuento`, 0 lo saca). Vender lo pone solo como descuento general en % al elegir el
+  cliente (`ponerCliente`; al cambiar o sacar el cliente, se va) y dice "del cliente". `registrar_venta`: el tope del empleado es el
+  mayor entre `tope_descuento` y el del cliente (más que eso sigue pidiendo autorización). Reparto: `precio_cliente(precio,
+  cliente)` en `pedido_fijo_json`, `pedido_para_parada` y `pedido_de_parada`; `salida()` trae `descuento` por parada y lo que se
+  agrega en la entrega sale con ese descuento. Las salidas ya armadas conservan sus precios.
+- **Unidades por bulto** (`productos.unidades_bulto`, entero ≥ 2; `producto_json` lo manda como `bulto`; `guardar_producto` lo cambia
+  solo si viene `bulto`, 0 lo saca). El stock y las ventas siguen en unidades: el bulto es una forma de cargar la cantidad.
+  `enBultos(n, bulto)` ("2 bultos + 3") y `cantidadConBultos(texto, bulto)` ("2b", "2 bultos", "2b+3") en ui.js. Vender: "+ bulto de
+  N" y la cantidad en bultos en el renglón; en la cantidad se puede escribir 2b. Entrega del reparto: lo mismo. tests/70.
 
 ## Reparto (módulo reparto: app/js/reparto.js)
 - **Recorridos** (`recorridos`, sección **Reparto**): nombre (zona), días de visita (`dias` 1 lunes … 7 domingo), repartidor

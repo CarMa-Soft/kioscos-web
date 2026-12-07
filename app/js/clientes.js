@@ -132,7 +132,7 @@ export async function pantallaClientes(vista, ctx) {
           <div class="valor">${masVieja ? new Date(masVieja.fecha).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: '2-digit' }) : '—'}</div>
           <div class="c-sub">${masVieja ? `hace ${dias} día${dias === 1 ? '' : 's'} · ${textoVence(vence)}` : 'sin compras pendientes'}</div></div></div>
         <div class="c-tarjeta azul"><span class="c-ico">${ICO.alerta}</span><div><div class="etq">Límite de cuenta corriente</div>
-          <div class="valor">${+c.limite ? plata(c.limite) : 'Sin límite'}</div>${+c.limite ? usoLimite(c, true) : ''}<div class="c-sub">plazo para pagar: ${esc(plazo)}</div></div></div>
+          <div class="valor">${+c.limite ? plata(c.limite) : 'Sin límite'}</div>${+c.limite ? usoLimite(c, true) : ''}<div class="c-sub">plazo para pagar: ${esc(plazo)}</div>${+c.descuento ? `<div class="c-sub">descuento fijo: <b>${cant(c.descuento)}%</b></div>` : ''}</div></div>
       </div>
       <section class="cf-envases" id="cf-reparto"></section>
       <section class="cf-envases" id="cf-envases"></section>
@@ -301,7 +301,8 @@ export function formCliente(c, admin, alGuardar, inicial = {}) {
         <option value="dias" ${c?.vence_dia ? '' : 'selected'}>Por días</option><option value="mes" ${c?.vence_dia ? 'selected' : ''}>Por mes (cierra a fin de mes)</option></select></label>
       <label class="plazo-dias">Plazo para pagar (días)<input class="input" name="plazo" inputmode="numeric" value="${c?.plazo ?? ''}" placeholder="30"></label>
       <label class="plazo-mes">Vence el día (del mes siguiente)<input class="input" name="vence_dia" inputmode="numeric" value="${c?.vence_dia ?? 10}" placeholder="Del 1 al 28"></label>
-      <p class="muted chico doble">Límite de cuenta corriente: 0 = sin límite.</p>` : ''}
+      <label title="Se aplica solo al venderle (mostrador y reparto)">Descuento fijo (%)<input class="input" name="descuento" inputmode="decimal" value="${c?.descuento != null ? String(+c.descuento).replace('.', ',') : ''}" placeholder="Ej.: 10 (mayoristas)"></label>
+      <p class="muted chico doble">Límite de cuenta corriente: 0 = sin límite. Descuento fijo: se aplica solo cada vez que se le vende.</p>` : ''}
     <label class="doble">Notas <span class="muted">(internas: no salen en el ticket)</span><textarea class="input" name="notas" maxlength="500" rows="2">${esc(v.notas || '')}</textarea></label>
     <div class="fila fin doble form-pie"><button type="button" class="btn" data-cerrar>Cancelar</button><button class="btn primario">Guardar</button></div></form>`, { ancho: true });
   // por días o por mes: se muestra el campo que corresponde
@@ -317,6 +318,8 @@ export function formCliente(c, admin, alGuardar, inicial = {}) {
     if (doc && ![7, 8, 11].includes(doc.length)) return aviso('El DNI tiene 7 u 8 números y el CUIT 11');
     if (admin) {
       datos.limite = numero(f.get('limite')) || 0; if (datos.limite < 0) return aviso('Revisá el límite');
+      datos.descuento = numero(f.get('descuento')) || 0;
+      if (!(datos.descuento >= 0 && datos.descuento < 100)) return aviso('El descuento tiene que ser de 0 a 99%');
       if (f.get('tipo_plazo') === 'mes') {
         const d = numero(f.get('vence_dia'));
         if (!(Number.isInteger(d) && d >= 1 && d <= 28)) return aviso('El día de vencimiento tiene que ser del 1 al 28');

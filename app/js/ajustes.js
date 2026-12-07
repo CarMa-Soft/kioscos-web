@@ -13,7 +13,7 @@ const MODULOS = { reparto: 'Reparto: recorridos, pedidos fijos y rendición de l
   factura_electronica: 'Factura electrónica (ARCA)' };
 // Los que no se listan si el negocio no los tiene
 const SOLO_SI_LO_TIENE = ['factura_electronica'];
-const RUBROS = { almacen: 'Kiosco / almacén', reparto: 'Venta y reparto (sodería, agua, gas, bebidas)' };
+const RUBROS = { almacen: 'Kiosco / almacén', reparto: 'Venta y reparto (sodería, agua, gas, bebidas)', mayorista: 'Mayorista / distribuidora (pedidos y reparto)' };
 
 export async function pantallaAjustes(vista, ctx) {
   const c = await llamar('estado_caja');
