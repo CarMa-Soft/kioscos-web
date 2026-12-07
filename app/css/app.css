@@ -464,6 +464,8 @@ details.pagadas summary h3 { display: inline-block; }
   pointer-events: none; white-space: nowrap; text-align: center; box-shadow: 0 6px 16px rgba(16, 24, 40, .2); z-index: 2; }
 .graf-tip b { display: block; font-size: .95rem; }
 .r-ayuda { margin: -.3rem 0 .4rem; }
+.r-flujo-pie { align-items: flex-start; gap: 1rem; margin: .2rem 0 .6rem; }   /* Ingresos y egresos: la aclaración del saldo y el PDF */
+.r-flujo-pie p { margin: 0; }
 /* Reportes: la comparación con el período anterior */
 .r-cambio { font-weight: 600; }
 .r-cambio.sube { color: #067647; }

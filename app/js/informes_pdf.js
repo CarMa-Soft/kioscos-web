@@ -156,3 +156,66 @@ export async function pdfAPagar(r, ctx, nombreDeuda) {
   pieDeHojas(doc, `${n.nombre} · Proveedores a pagar hasta el ${dia(r.hasta)}`);
   doc.save(archivo(`proveedores a pagar hasta ${r.hasta}`));
 }
+
+// ---------- Ingresos y egresos (Reportes) ----------
+// r: lo que devuelve `reporte_flujo`; periodo: el nombre del período elegido en Reportes ("Este mes", "7 días"; vacío con fechas elegidas).
+export async function pdfFlujo(r, ctx, periodo) {
+  const { jsPDF, autoTable } = await libs();
+  const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+  const { n, y } = encabezado(doc, ctx, 'Ingresos y egresos');
+  const ti = +r.total_ingresos, te = +r.total_egresos, saldo = ti - te;
+  const conSigno = x => (x < -0.004 ? '-' : '') + plata(Math.abs(x));   // guion común: la letra del PDF no trae el signo menos
+  const desde = dia(r.desde), hasta = dia(r.hasta);
+  doc.setFontSize(10);
+  let d = textoPdf(doc, `${desde === hasta ? 'El ' + desde : `Del ${desde} al ${hasta}`}${periodo ? ` (${periodo.toLowerCase()})` : ''} · emitido el ${dia(hoyDia())}`, 14, y);
+  doc.setFontSize(12); doc.setFont('helvetica', 'bold');
+  doc.text(`Ingresos ${plata(ti)}   ·   Egresos ${plata(te)}   ·   Saldo ${conSigno(saldo)}`, 14, y + 7 + d);
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(90);
+  d += textoPdf(doc, 'Saldo = lo que entró menos lo que salió en el período (no lo que hay en la caja o el banco). Las ventas a cuenta corriente cuentan cuando se cobran, las compras a cuenta de un proveedor cuando se pagan, y el retiro del cierre no es un egreso.'
+    + (+r.fuera_de_caja ? ` Los egresos incluyen ${plata(r.fuera_de_caja)} pagados fuera de la caja.` : ''), 14, y + 12.5 + d);
+  doc.setTextColor(20);
+  const y0 = y + 12.5 + d + 6;
+  const grupos = (xs, total, titulo, izq) => autoTable(doc, {
+    startY: y0, head: [[titulo, '']], body: xs.length ? xs.map(x => [`${x.grupo} (${x.cantidad})`, plata(x.total)]) : [['Nada en este período', '']],
+    foot: [['Total', plata(total)]], margin: { left: izq }, tableWidth: 89,
+    styles: { fontSize: 9.5, cellPadding: 1.4 }, headStyles: { fillColor: OSCURO }, footStyles: { fillColor: CLARO, textColor: 20 },
+    columnStyles: { 1: { halign: 'right', cellWidth: 30 } }, didParseCell: x => { if (x.section === 'foot' && x.column.index === 1) x.cell.styles.halign = 'right'; },
+  });
+  grupos(r.ingresos, ti, 'Ingresos', 14); let fin = doc.lastAutoTable.finalY;
+  grupos(r.egresos, te, 'Egresos', 107); fin = Math.max(fin, doc.lastAutoTable.finalY);
+  const derecha = x => { if (x.section !== 'body' && x.column.index >= 1) x.cell.styles.halign = 'right'; };
+  autoTable(doc, {
+    startY: fin + 7, head: [['Forma de pago', 'Ingresos', 'Egresos', 'Saldo']],
+    body: r.por_forma.map(x => [formaVisible(x.forma), plata(x.ingresos), plata(x.egresos), conSigno(x.ingresos - x.egresos)]),
+    styles: { fontSize: 9.5, cellPadding: 1.4 }, headStyles: { fillColor: OSCURO },
+    columnStyles: { 1: { halign: 'right', cellWidth: 32 }, 2: { halign: 'right', cellWidth: 32 }, 3: { halign: 'right', cellWidth: 32 } }, didParseCell: derecha,
+    margin: { left: 14, right: 14, bottom: 16 },
+  });
+  if (r.desde !== r.hasta && r.por_dia.length) {
+    let acum = 0;
+    autoTable(doc, {
+      startY: doc.lastAutoTable.finalY + 7, head: [['Día', 'Ingresos', 'Egresos', 'Saldo del día', 'Acumulado']],
+      body: r.por_dia.map(x => { acum += x.ingresos - x.egresos; return [`${new Date(x.dia + 'T12:00').toLocaleDateString('es-AR', { weekday: 'short' })} ${dia(x.dia)}`,
+        plata(x.ingresos), plata(x.egresos), conSigno(x.ingresos - x.egresos), { content: conSigno(acum), styles: { fontStyle: 'bold' } }]; }),
+      styles: { fontSize: 9, cellPadding: 1.2 }, headStyles: { fillColor: OSCURO },
+      columnStyles: { 1: { halign: 'right', cellWidth: 30 }, 2: { halign: 'right', cellWidth: 30 }, 3: { halign: 'right', cellWidth: 30 }, 4: { halign: 'right', cellWidth: 32 } },
+      didParseCell: derecha, showHead: 'everyPage', margin: { left: 14, right: 14, bottom: 16 },
+    });
+  }
+  autoTable(doc, {
+    startY: doc.lastAutoTable.finalY + 7, head: [['Fecha', 'Movimiento (sin las ventas, que van sumadas arriba)', 'Forma', 'Ingreso', 'Egreso']],
+    body: r.movimientos.length ? r.movimientos.map(x => [new Date(x.fecha).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }),
+      `${x.concepto}\n${x.grupo}${x.de_caja ? '' : ' · fuera de la caja'}`, formaVisible(x.forma),
+      x.tipo === 'ingreso' ? plata(x.monto) : '', x.tipo === 'egreso' ? plata(x.monto) : '']) : [[{ content: 'Sin movimientos aparte de las ventas.', colSpan: 5 }]],
+    styles: { fontSize: 8.5, cellPadding: 1.2, valign: 'top' }, headStyles: { fillColor: OSCURO },
+    columnStyles: { 0: { cellWidth: 24 }, 2: { cellWidth: 30 }, 3: { halign: 'right', cellWidth: 25 }, 4: { halign: 'right', cellWidth: 25 } },
+    didParseCell: x => { if (x.section === 'head' && x.column.index >= 3) x.cell.styles.halign = 'right'; },
+    showHead: 'everyPage', margin: { left: 14, right: 14, bottom: 16 },
+  });
+  if (+r.movimientos_total > r.movimientos.length) {
+    doc.setFontSize(8.5); doc.setTextColor(110);
+    textoPdf(doc, `Se muestran los primeros ${r.movimientos.length} movimientos de ${r.movimientos_total}: elegí un período más corto para verlos todos.`, 14, doc.lastAutoTable.finalY + 6);
+  }
+  pieDeHojas(doc, `${n.nombre} · Ingresos y egresos ${desde === hasta ? 'del ' + desde : `del ${desde} al ${hasta}`}`);
+  doc.save(archivo(`ingresos y egresos ${r.desde}${r.hasta !== r.desde ? ' al ' + r.hasta : ''}`));
+}
