@@ -201,6 +201,10 @@ export function enBultos(n, bulto) {
   const b = Math.floor(n / bulto), r = Math.round((n - b * bulto) * 1000) / 1000;
   return `${b} ${b === 1 ? 'bulto' : 'bultos'}${r ? ` + ${cant(r)}` : ''}`;
 }
+// El botón de bulto de un renglón: si todavía no llega a un bulto, lo completa (1 → 12: el producto entra con 1 unidad);
+// si ya hay uno o más, suma otro
+export const textoBotonBulto = (n, bulto) => +n < +bulto ? `→ 1 bulto (${bulto})` : `+ bulto de ${bulto}`;
+export const sumarBulto = (n, bulto) => +n < +bulto ? +bulto : +n + +bulto;
 // Lo que se escribe en una cantidad: "2b" (o "2 bultos") son 2 bultos y "2b+3" (o "2b 3"), 2 bultos y 3 sueltas, si el
 // producto tiene bulto; si no, el número
 export const cantidadConBultos = (texto, bulto) => {

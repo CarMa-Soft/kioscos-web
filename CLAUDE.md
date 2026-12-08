@@ -820,8 +820,10 @@ Solapa de Reportes con el mismo período: la plata que entró y salió, por grup
   agrega en la entrega sale con ese descuento. Las salidas ya armadas conservan sus precios.
 - **Unidades por bulto** (`productos.unidades_bulto`, entero ≥ 2; `producto_json` lo manda como `bulto`; `guardar_producto` lo cambia
   solo si viene `bulto`, 0 lo saca). El stock y las ventas siguen en unidades: el bulto es una forma de cargar la cantidad.
-  `enBultos(n, bulto)` ("2 bultos + 3") y `cantidadConBultos(texto, bulto)` ("2b", "2 bultos", "2b+3") en ui.js. Vender: "+ bulto de
-  N" y la cantidad en bultos en el renglón; en la cantidad se puede escribir 2b. Entrega del reparto: lo mismo. tests/70.
+  `enBultos(n, bulto)` ("2 bultos + 3") y `cantidadConBultos(texto, bulto)` ("2b", "2 bultos", "2b+3") en ui.js. Vender: en el buscador `b*` (1 bulto) o `2b*` antes del código
+  (`separarCantidad`; sin bulto cargado, avisa y van como unidades); en el renglón, el botón completa a 1 bulto si no llega ("→ 1 bulto (12)":
+  el producto entra con 1 unidad) y si no suma otro ("+ bulto de 12"; `textoBotonBulto`/`sumarBulto`), y la cantidad en bultos; en
+  la cantidad se puede escribir 2b. Entrega del reparto: el mismo botón y 2b. tests/70.
 
 ## Reparto (módulo reparto: app/js/reparto.js)
 - **Recorridos** (`recorridos`, sección **Reparto**): nombre (zona), días de visita (`dias` 1 lunes … 7 domingo), repartidor
