@@ -808,8 +808,7 @@ Solapa de Reportes con el mismo período: la plata que entró y salió, por grup
 - El reparto sigue en "Reparto" (abajo).
 
 ## Mayorista (rubro `mayorista`; plan en 4 etapas, un PR cada una)
-- Plan: **1** descuento por cliente y bultos (hecha, base 71) · **2** levantar el pedido (hecha, base 72) · **3** salida de pedidos (tildar pedidos
-  → hoja de ruta, hoja de carga y remito en PDF) · **4** venta en caliente (salida con carga: el stock pasa del depósito al vehículo
+- Plan: **1** descuento por cliente y bultos (hecha, base 71) · **2** levantar el pedido (hecha, base 72) · **3** salida de pedidos (hecha, base 73) · **4** venta en caliente (salida con carga: el stock pasa del depósito al vehículo
   al salir; vender a cualquiera en la calle; al rendir, lo que vuelve regresa al depósito y se ven los faltantes).
 - **Descuento fijo del cliente** (`clientes.descuento`, 0–99,99 %, null = no tiene; en la ficha, solo el dueño lo cambia:
   `guardar_cliente` lo toca solo si viene `descuento`, 0 lo saca). Vender lo pone solo como descuento general en % al elegir el
@@ -840,6 +839,16 @@ Solapa de Reportes con el mismo período: la plata que entró y salió, por grup
   - **Sin señal** (pedido nuevo): queda en el celular (`kioscos.reparto.pedidos.<negocio>`, con su clave) y `subirCola` lo sube al volver
     (avisa el N.º); `pintarCola` lo muestra. Para eso se guardan en el celular la lista de clientes (`elegirCliente`) y los recorridos.
     Reparto sin señal tiene "+ Pedido".
+- **Salir con los pedidos** (etapa 3, base 73, tests/72):
+  - Reparto → "🚚 Salir con pedidos" (en la sección de pedidos, si hay pendientes sin recorrido; `formSalirConPedidos`): vienen tildados
+    los de hoy, los atrasados y los "cuanto antes" (los de otro día, sin tildar), ordenados por localidad y dirección; se acomodan con
+    ↑ ↓ y muestra la carga sumada y el total. Sale con `crear_envio` (solo `pedidos`), que deja las paradas en el orden en que vienen.
+  - En la hoja de ruta (abierta o rendida): **📄 Hoja de carga** (`pdfHojaDeCarga`: lo que se sube al vehículo, sumado, en bultos y
+    unidades con columna para tildar, y qué lleva cada cliente con su importe; firmas Cargó / Controló) y **📄 Remitos** (`pdfRemitos`:
+    uno por cliente en su hoja, sin los "no estaba"/"no quiso"; cliente con CUIT/DNI, condición de IVA, dirección; renglones al precio
+    de la parada; N.º de pedido; "Recibí conforme" y firmas; "no válido como factura"). Cada parada tiene su "📄 Remito".
+  - El bulto y el código salen del catálogo (`paraPdf` en reparto.js). `salida()` trae por parada `localidad`, `doc_tipo`, `documento`,
+    `condicion_iva` y el `numero` de sus pedidos.
 
 ## Reparto (módulo reparto: app/js/reparto.js)
 - **Recorridos** (`recorridos`, sección **Reparto**): nombre (zona), días de visita (`dias` 1 lunes … 7 domingo), repartidor

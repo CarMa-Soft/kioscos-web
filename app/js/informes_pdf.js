@@ -256,3 +256,90 @@ export async function pdfNotaPedido(p, ctx) {
   pieDeHojas(doc, `${n.nombre} · Nota de pedido N.º ${p.numero} · no válido como factura`);
   doc.save(archivo(`pedido ${p.numero} ${p.cliente}`));
 }
+
+// ---------- Hoja de carga (Reparto → la hoja de ruta → 📄 Hoja de carga) ----------
+// Lo que hay que subir al vehículo, sumado de todas las paradas (en bultos y unidades, para tildar al cargar), y abajo qué
+// lleva cada cliente. s: la salida, con carga y paradas; cada renglón con bulto y codigo (los pone reparto.js del catálogo).
+const cantidadPdf = x => { const b = enBultos(x.cantidad, x.bulto); return b ? `${cant(x.cantidad)}\n${b}` : cant(x.cantidad); };
+const nombrePdf = x => x.nombre + (x.codigo ? `\n${x.codigo}` : '');
+const lineasPdf = (doc, y, abajo) => { doc.setDrawColor(150); doc.line(14, y, 84, y); doc.line(126, y, 196, y);
+  doc.setFontSize(9); doc.setTextColor(90); doc.text(abajo[0], 14, y + 5); doc.text(abajo[1], 126, y + 5); doc.setTextColor(0); };
+const GRILLA = { theme: 'grid', styles: { fontSize: 10, cellPadding: 1.8, valign: 'top', lineColor: [190, 190, 190], lineWidth: 0.2 },
+  headStyles: { fillColor: OSCURO, textColor: 255 }, footStyles: { fillColor: CLARO, textColor: 20, fontSize: 11 }, showHead: 'everyPage' };
+
+export async function pdfHojaDeCarga(s, ctx) {
+  const { jsPDF, autoTable } = await libs();
+  const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+  const titulo = s.recorrido || 'Envío';
+  const { n, y } = encabezado(doc, ctx, `Hoja de carga · ${titulo}`);
+  const paradas = s.paradas.filter(p => p.items.length);
+  doc.setFontSize(11);
+  const d = textoPdf(doc, `${dia(s.fecha)}${s.repartidor ? ` · reparte ${s.repartidor}` : ''} · ${paradas.length} cliente${paradas.length === 1 ? '' : 's'}`, 14, y);
+  autoTable(doc, { ...GRILLA, startY: y + 5 + d, head: [['OK', 'Cantidad', 'Producto']],
+    body: s.carga.map(x => ['', cantidadPdf(x), nombrePdf(x)]),
+    columnStyles: { 0: { cellWidth: 12 }, 1: { cellWidth: 34, halign: 'right' } },
+    didParseCell: x => { if (x.section === 'head' && x.column.index === 1) x.cell.styles.halign = 'right'; },
+    margin: { left: 14, right: 14, bottom: 16 } });
+  let fin = doc.lastAutoTable.finalY + 10;
+  if (fin > 250) { doc.addPage(); fin = 20; }
+  doc.setFontSize(13); doc.text('Qué lleva cada cliente', 14, fin);
+  const total = paradas.reduce((a, p) => a + p.items.reduce((b, x) => b + x.cantidad * x.precio, 0), 0);
+  autoTable(doc, { ...GRILLA, startY: fin + 3, head: [['#', 'Cliente', 'Lleva', 'Importe']],
+    body: paradas.map((p, k) => [k + 1, [p.cliente, [p.direccion, p.localidad].filter(Boolean).join(', ')].filter(Boolean).join('\n'),
+      p.items.map(x => { const b = enBultos(x.cantidad, x.bulto); return `${b ? `${b} (${cant(x.cantidad)})` : cant(x.cantidad)} ${x.nombre}`; }).join('\n'),
+      plata(p.items.reduce((b, x) => b + x.cantidad * x.precio, 0))]),
+    foot: [[{ content: 'TOTAL', colSpan: 3 }, { content: plata(total), styles: { halign: 'right' } }]],
+    styles: { ...GRILLA.styles, fontSize: 9 },
+    columnStyles: { 0: { cellWidth: 8 }, 1: { cellWidth: 62 }, 3: { cellWidth: 28, halign: 'right' } },
+    didParseCell: x => { if (x.section === 'head' && x.column.index === 3) x.cell.styles.halign = 'right'; },
+    margin: { left: 14, right: 14, bottom: 16 } });
+  fin = doc.lastAutoTable.finalY + 7;
+  if (fin > 262) { doc.addPage(); fin = 20; }
+  lineasPdf(doc, fin + 16, ['Cargó', 'Controló']);
+  pieDeHojas(doc, `${n.nombre} · Hoja de carga · ${titulo} · ${dia(s.fecha)}`);
+  doc.save(archivo(`hoja de carga ${s.fecha} ${titulo}`));
+}
+
+// ---------- Remitos (la hoja de ruta → 📄 Remitos, o 📄 en una parada) ----------
+// Uno por cliente, cada uno en su hoja: lo que se le entrega, con el precio del pedido, y lugar para que firme "recibí
+// conforme". paradas: las de la salida (con items, bulto y codigo, y los N.º de pedido); iva: el texto de su condición.
+export async function pdfRemitos(s, paradas, ctx) {
+  const { jsPDF, autoTable } = await libs();
+  const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+  const nombre = ctx.negocio.nombre;
+  const hojas = [];   // [primera, última] hoja de cada remito, para numerarlas aparte
+  paradas.forEach((p, k) => {
+    if (k) doc.addPage();
+    const desde = doc.internal.getNumberOfPages();
+    const nums = (p.pedidos || []).map(x => x.numero).filter(Boolean);
+    const { y } = encabezado(doc, ctx, 'Remito');
+    doc.setFontSize(10); doc.setTextColor(90);
+    doc.text([dia(s.fecha), nums.length ? `Pedido${nums.length > 1 ? 's' : ''} N.º ${nums.join(', ')}` : ''].filter(Boolean), 196, y - 7, { align: 'right' });
+    doc.setTextColor(0); doc.setFontSize(11);
+    let d = textoPdf(doc, `Cliente: ${p.cliente}`, 14, y);
+    doc.setFontSize(10);
+    const datos = [p.documento && `${+p.doc_tipo === 80 ? 'CUIT' : 'DNI'} ${p.documento}`, p.iva, [p.direccion, p.localidad].filter(Boolean).join(', '), p.telefono && 'tel. ' + p.telefono].filter(Boolean);
+    if (datos.length) d += textoPdf(doc, datos.join(' · '), 14, y + 6 + d) + 6;
+    const total = p.items.reduce((a, x) => a + x.cantidad * x.precio, 0);
+    autoTable(doc, { ...GRILLA, startY: y + 5 + d, head: [['Cantidad', 'Producto', 'Precio c/u', 'Importe']],
+      body: p.items.map(x => [cantidadPdf(x), nombrePdf(x), plata(x.precio), plata(x.cantidad * x.precio)]),
+      foot: [[{ content: 'TOTAL', colSpan: 3 }, { content: plata(total), styles: { halign: 'right' } }]],
+      columnStyles: { 0: { cellWidth: 28, halign: 'right' }, 2: { cellWidth: 30, halign: 'right' }, 3: { cellWidth: 32, halign: 'right' } },
+      didParseCell: x => { if (x.section === 'head' && x.column.index !== 1) x.cell.styles.halign = 'right'; },
+      margin: { left: 14, right: 14, bottom: 16 } });
+    let fin = doc.lastAutoTable.finalY + 7;
+    doc.setFontSize(10);
+    if (+p.descuento) fin += textoPdf(doc, `Precios con el ${cant(p.descuento)}% de descuento del cliente.`, 14, fin) + 6;
+    const notas = [...(p.pedidos || []).map(x => x.nota), p.nota].filter(Boolean);
+    if (notas.length) fin += textoPdf(doc, `Nota: ${notas.join(' · ')}`, 14, fin) + 6;
+    if (fin > 255) { doc.addPage(); fin = 20; }
+    doc.text('Recibí conforme la mercadería detallada.', 14, fin + 2);
+    lineasPdf(doc, fin + 22, ['Firma y aclaración del cliente', 'Entregó']);
+    hojas.push([desde, doc.internal.getNumberOfPages()]);
+  });
+  for (const [a, b] of hojas) for (let i = a; i <= b; i++) {
+    doc.setPage(i); doc.setFontSize(8.5); doc.setTextColor(120);
+    doc.text(`${nombre} · Remito · no válido como factura${b > a ? ` · hoja ${i - a + 1} de ${b - a + 1}` : ''}`, 14, 290);
+  }
+  doc.save(archivo(paradas.length === 1 ? `remito ${paradas[0].cliente}` : `remitos ${s.fecha} ${s.recorrido || 'envío'}`));
+}
