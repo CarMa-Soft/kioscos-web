@@ -832,6 +832,13 @@ Solapa de Reportes con el mismo período: la plata que entró y salió, por grup
   - "El primero que salga" (sin recorrido) **puede tener fecha** (se sacó `pedidos_reparto_primero`): lo toma la salida de recorrido de
     ese día (`pedidos_a_salida`: `fecha is null or fecha = s.fecha`) o un envío que lo elija. Sin recorridos, el formulario propone eso.
   - `comprometido()` suma lo pedido sin entregar (pendiente o en la hoja de ruta, hasta rendir): Pedidos a proveedores lo tiene en cuenta.
+  - Pantalla (`formPedidoReparto`): precio c/u (con el descuento del cliente; al cambiar de cliente se recalcula lo nuevo), bultos,
+    importe por renglón y total. Al guardar, `pedidoAnotado`: 📄 nota de pedido (`pdfNotaPedido` en informes_pdf.js, A4: cliente,
+    entrega, renglones con bultos, total, descuento, nota y firmas; "no válido como factura") y 💬 WhatsApp (`whatsappPedido`). Las
+    tarjetas de "Pedidos para repartir" muestran N.º, total, quién lo tomó, 📄 y 💬.
+  - **Sin señal** (pedido nuevo): queda en el celular (`kioscos.reparto.pedidos.<negocio>`, con su clave) y `subirCola` lo sube al volver
+    (avisa el N.º); `pintarCola` lo muestra. Para eso se guardan en el celular la lista de clientes (`elegirCliente`) y los recorridos.
+    Reparto sin señal tiene "+ Pedido".
 - **Salir con los pedidos** (etapa 3, base 73, tests/72):
   - Reparto → "🚚 Salir con pedidos" (en la sección de pedidos, si hay pendientes sin recorrido; `formSalirConPedidos`): vienen tildados
     los de hoy, los atrasados y los "cuanto antes" (los de otro día, sin tildar), ordenados por localidad y dirección; se acomodan con
@@ -842,13 +849,6 @@ Solapa de Reportes con el mismo período: la plata que entró y salió, por grup
     de la parada; N.º de pedido; "Recibí conforme" y firmas; "no válido como factura"). Cada parada tiene su "📄 Remito".
   - El bulto y el código salen del catálogo (`paraPdf` en reparto.js). `salida()` trae por parada `localidad`, `doc_tipo`, `documento`,
     `condicion_iva` y el `numero` de sus pedidos.
-  - Pantalla (`formPedidoReparto`): precio c/u (con el descuento del cliente; al cambiar de cliente se recalcula lo nuevo), bultos,
-    importe por renglón y total. Al guardar, `pedidoAnotado`: 📄 nota de pedido (`pdfNotaPedido` en informes_pdf.js, A4: cliente,
-    entrega, renglones con bultos, total, descuento, nota y firmas; "no válido como factura") y 💬 WhatsApp (`whatsappPedido`). Las
-    tarjetas de "Pedidos para repartir" muestran N.º, total, quién lo tomó, 📄 y 💬.
-  - **Sin señal** (pedido nuevo): queda en el celular (`kioscos.reparto.pedidos.<negocio>`, con su clave) y `subirCola` lo sube al volver
-    (avisa el N.º); `pintarCola` lo muestra. Para eso se guardan en el celular la lista de clientes (`elegirCliente`) y los recorridos.
-    Reparto sin señal tiene "+ Pedido".
 
 ## Reparto (módulo reparto: app/js/reparto.js)
 - **Recorridos** (`recorridos`, sección **Reparto**): nombre (zona), días de visita (`dias` 1 lunes … 7 domingo), repartidor
