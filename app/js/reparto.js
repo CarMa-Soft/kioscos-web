@@ -612,7 +612,7 @@ function formSalirConPedidos(pend, ctx, alCrear) {
     const sel = orden.filter(p => marcados.has(p.id));
     $('#sp-lista', m.el).innerHTML = `<table class="tabla"><tbody>${orden.map((p, k) => `<tr>
         <td><input type="checkbox" data-ped="${p.id}" ${marcados.has(p.id) ? 'checked' : ''} aria-label="Sale el pedido de ${esc(p.cliente)}"></td>
-        <td><b>${esc(p.cliente)}</b> <span class="muted chico">N.º ${p.numero}${p.fecha ? ` · para el ${fechaCorta(p.fecha)}` : ''}</span>
+        <td><b>${esc(p.cliente)}</b> <span class="muted chico">N.º ${p.numero}${p.fecha ? ` · para ${p.fecha === hoy ? 'hoy' : p.fecha < hoy ? `el ${fechaCorta(p.fecha)} (atrasado)` : `el ${fechaCorta(p.fecha)}`}` : ''}</span>
           <div class="muted chico">${esc([p.direccion, p.localidad].filter(Boolean).join(', ') || 'sin dirección')}</div>
           <div class="chico">${esc(textoPedido(p.items))}</div></td>
         <td class="num nowrap">${plata(p.total)}<div><button type="button" class="btn chico" data-subir="${k}" ${k ? '' : 'disabled'} title="Antes">↑</button><button type="button" class="btn chico" data-bajar="${k}" ${k < orden.length - 1 ? '' : 'disabled'} title="Después">↓</button></div></td></tr>`).join('')}</tbody></table>`;

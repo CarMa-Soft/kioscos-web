@@ -275,9 +275,9 @@ export async function pdfHojaDeCarga(s, ctx) {
   const paradas = s.paradas.filter(p => p.items.length);
   doc.setFontSize(11);
   const d = textoPdf(doc, `${dia(s.fecha)}${s.repartidor ? ` · reparte ${s.repartidor}` : ''} · ${paradas.length} cliente${paradas.length === 1 ? '' : 's'}`, 14, y);
-  autoTable(doc, { ...GRILLA, startY: y + 5 + d, head: [['✓', 'Cantidad', 'Producto']],
+  autoTable(doc, { ...GRILLA, startY: y + 5 + d, head: [['OK', 'Cantidad', 'Producto']],
     body: s.carga.map(x => ['', cantidadPdf(x), nombrePdf(x)]),
-    columnStyles: { 0: { cellWidth: 10 }, 1: { cellWidth: 34, halign: 'right' } },
+    columnStyles: { 0: { cellWidth: 12 }, 1: { cellWidth: 34, halign: 'right' } },
     didParseCell: x => { if (x.section === 'head' && x.column.index === 1) x.cell.styles.halign = 'right'; },
     margin: { left: 14, right: 14, bottom: 16 } });
   let fin = doc.lastAutoTable.finalY + 10;
