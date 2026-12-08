@@ -16,9 +16,7 @@ select set_config('prueba.er_p1', public.guardar_pedido_reparto(jsonb_build_obje
   'items', jsonb_build_array(jsonb_build_object('producto_id', current_setting('prueba.er_gar'), 'cantidad', 1)))) ->> 'id', false);
 select pruebas.ok((select p ->> 'recorrido' = 'el primero que salga' and (p ->> 'primero')::boolean from jsonb_array_elements(public.pedidos_reparto()) p
   where p ->> 'id' = current_setting('prueba.er_p1')), 'queda sin recorrido: "el primero que salga"');
-select pruebas.falla(format($$select public.guardar_pedido_reparto(jsonb_build_object('cliente_id', %s, 'primero', true, 'fecha', current_date,
-  'items', jsonb_build_array(jsonb_build_object('producto_id', %s, 'cantidad', 1))))$$, current_setting('prueba.er_c2'), current_setting('prueba.er_gar')),
-  'no se elige fecha', 'con fecha no');
+-- (desde base 72, "el primero que salga" también puede tener fecha: un pedido para un día sin recorrido; ver tests/71)
 select set_config('prueba.er_p2', public.guardar_pedido_reparto(jsonb_build_object('cliente_id', current_setting('prueba.er_c3'), 'primero', true,
   'items', jsonb_build_array(jsonb_build_object('producto_id', current_setting('prueba.er_gar'), 'cantidad', 2)))) ->> 'id', false);
 

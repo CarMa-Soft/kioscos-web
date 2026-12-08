@@ -808,8 +808,7 @@ Solapa de Reportes con el mismo período: la plata que entró y salió, por grup
 - El reparto sigue en "Reparto" (abajo).
 
 ## Mayorista (rubro `mayorista`; plan en 4 etapas, un PR cada una)
-- Plan: **1** descuento por cliente y bultos (hecha, base 71) · **2** levantar el pedido (preventista en el celular, también sin
-  señal, o desde el local; bultos, precio con descuento, nota de pedido en PDF/WhatsApp) · **3** salida de pedidos (tildar pedidos
+- Plan: **1** descuento por cliente y bultos (hecha, base 71) · **2** levantar el pedido (hecha, base 72) · **3** salida de pedidos (tildar pedidos
   → hoja de ruta, hoja de carga y remito en PDF) · **4** venta en caliente (salida con carga: el stock pasa del depósito al vehículo
   al salir; vender a cualquiera en la calle; al rendir, lo que vuelve regresa al depósito y se ven los faltantes).
 - **Descuento fijo del cliente** (`clientes.descuento`, 0–99,99 %, null = no tiene; en la ficha, solo el dueño lo cambia:
@@ -824,6 +823,23 @@ Solapa de Reportes con el mismo período: la plata que entró y salió, por grup
   (`separarCantidad`; sin bulto cargado, avisa y van como unidades); en el renglón, el botón completa a 1 bulto si no llega ("→ 1 bulto (12)":
   el producto entra con 1 unidad) y si no suma otro ("+ bulto de 12"; `textoBotonBulto`/`sumarBulto`), y la cantidad en bultos; en
   la cantidad se puede escribir 2b. Entrega del reparto: el mismo botón y 2b. tests/70.
+- **El pedido** (etapa 2, base 72, tests/71): es el de Reparto ("+ Pedido", `pedidos_reparto`), para todo negocio con reparto.
+  - `numero` (N.º por negocio; lo pone el trigger `pedidos_reparto_numero`, también en los de `crear_envio` y `sumar_pedido_a_salida`).
+  - `clave` (uuid del celular): `guardar_pedido_reparto` con una clave que ya está devuelve ese pedido (`repetido`), no anota otro.
+  - **Precio fijo:** cada renglón guarda `precio` (el de hoy con `precio_cliente`); al cambiar el pedido, lo que ya estaba conserva el
+    suyo y el mismo producto dos veces se suma. `pedido_de_parada` usa ese precio (lo sin precio: pedido fijo, pedidos viejos, envíos
+    → el de hoy con el descuento). `pedidos_reparto_json` trae `numero`, `telefono`, `localidad`, `descuento`, renglones con `precio`,
+    `bulto` y `codigo`, y `total`.
+  - "El primero que salga" (sin recorrido) **puede tener fecha** (se sacó `pedidos_reparto_primero`): lo toma la salida de recorrido de
+    ese día (`pedidos_a_salida`: `fecha is null or fecha = s.fecha`) o un envío que lo elija. Sin recorridos, el formulario propone eso.
+  - `comprometido()` suma lo pedido sin entregar (pendiente o en la hoja de ruta, hasta rendir): Pedidos a proveedores lo tiene en cuenta.
+  - Pantalla (`formPedidoReparto`): precio c/u (con el descuento del cliente; al cambiar de cliente se recalcula lo nuevo), bultos,
+    importe por renglón y total. Al guardar, `pedidoAnotado`: 📄 nota de pedido (`pdfNotaPedido` en informes_pdf.js, A4: cliente,
+    entrega, renglones con bultos, total, descuento, nota y firmas; "no válido como factura") y 💬 WhatsApp (`whatsappPedido`). Las
+    tarjetas de "Pedidos para repartir" muestran N.º, total, quién lo tomó, 📄 y 💬.
+  - **Sin señal** (pedido nuevo): queda en el celular (`kioscos.reparto.pedidos.<negocio>`, con su clave) y `subirCola` lo sube al volver
+    (avisa el N.º); `pintarCola` lo muestra. Para eso se guardan en el celular la lista de clientes (`elegirCliente`) y los recorridos.
+    Reparto sin señal tiene "+ Pedido".
 
 ## Reparto (módulo reparto: app/js/reparto.js)
 - **Recorridos** (`recorridos`, sección **Reparto**): nombre (zona), días de visita (`dias` 1 lunes … 7 domingo), repartidor
