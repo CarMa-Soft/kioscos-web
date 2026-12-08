@@ -8,7 +8,7 @@ import * as cat from './catalogo.js';
 import { $, $$, esc, cant, plata, numero, aviso, correr, modal, confirmar, subpantalla, tarjeta, telefonoWhatsApp, enBultos, cantidadConBultos, textoBotonBulto, sumarBulto } from './ui.js';
 import { cargarParaVender, envasesDeLaVenta, tiposDeEnvase, MODOS } from './envases.js';
 import { formCliente, IVA } from './clientes.js';
-import { pdfNotaPedido, pdfHojaDeCarga, pdfRemitos } from './informes_pdf.js';
+import { pdfNotaPedido, pdfHojaDeCarga, pdfRemitos, sePuedeCompartir, precargarPdf } from './informes_pdf.js';
 
 const DIAS = ['', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 const DIA_CORTO = ['', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'];
@@ -43,6 +43,8 @@ export async function pantallaReparto(vista, ctx) {
   const calle = sal.salidas.filter(s => s.estado === 'abierta' && !listas.includes(s));          // el repartidor está repartiendo
   const otras = sal.salidas.filter(s => s.estado !== 'abierta');                                   // rendidas (las últimas)
   const sueltos = pedidos.filter(p => p.estado === 'pendiente' && p.primero);                      // sin recorrido: salen con "Salir con pedidos"
+  const compartible = sePuedeCompartir();                                                            // el celular deja mandar el PDF
+  if (compartible && pedidos.length) precargarPdf();
   const tarjetaSalida = s => {
     const listo = listas.includes(s);
     return `<div class="rp-tarjeta rp-salida ${s.estado}" data-salida="${s.id}">
@@ -65,7 +67,7 @@ export async function pantallaReparto(vista, ctx) {
         <div class="muted chico">N.º ${p.numero} · ${p.primero ? `🚀 ${p.fecha ? fechaCorta(p.fecha) : 'cuanto antes'}` : `${p.fecha ? fechaCorta(p.fecha) : 'próximo reparto'} · ${esc(p.recorrido)}`}${p.por ? ` · tomó ${esc(p.por)}` : ''}</div>
         <div class="rp-det">📦 ${esc(textoPedido(p.items))}</div><div class="chico">Total <b>${plata(p.total)}</b></div>${p.nota ? `<div class="muted chico">📝 ${esc(p.nota)}</div>` : ''}
         <div class="fila">${marcado(p) ? '' : `<button class="btn chico" data-ed-pedido="${p.id}">Cambiar</button><button class="btn chico peligro" data-cancelar-pedido="${p.id}">Cancelar</button>`}
-          <button class="btn chico" data-pdf-pedido="${p.id}" title="Nota de pedido en PDF">📄</button>${p.telefono ? `<button class="btn chico" data-wa-pedido="${p.id}" title="Mandarle el pedido por WhatsApp">💬</button>` : ''}</div></div>`).join('')}</div>`,
+          <button class="btn chico" data-pdf-pedido="${p.id}" title="Nota de pedido en PDF">📄</button>${compartible ? `<button class="btn chico" data-compartir-pedido="${p.id}" title="Mandarle la nota de pedido en PDF (WhatsApp, mail…)">📤</button>` : ''}${p.telefono ? `<button class="btn chico" data-wa-pedido="${p.id}" title="Mandarle el pedido por WhatsApp">💬</button>` : ''}</div></div>`).join('')}</div>`,
       sueltos.length ? '<button class="btn primario chico" id="rp-salir-pedidos" title="Elegir los pedidos que salen ahora, en el orden de la vuelta: se arma la hoja de ruta, la hoja de carga y los remitos">🚚 Salir con pedidos</button>' : '') : ''}
     ${calle.length ? seccion('calle', '🛵', 'En la calle ahora', calle.length, 'Repartidores que están repartiendo: se les puede sumar un pedido.',
       `<div class="rp-lista">${calle.map(tarjetaSalida).join('')}</div>`) : ''}
@@ -91,6 +93,7 @@ export async function pantallaReparto(vista, ctx) {
   $$('[data-ed-pedido]', vista).forEach(b => b.onclick = () => formPedidoReparto(pedidos.find(p => p.id === +b.dataset.edPedido), ctx, ctx.recargar));
   $$('[data-cancelar-pedido]', vista).forEach(b => b.onclick = () => cancelarPedido(pedidos.find(p => p.id === +b.dataset.cancelarPedido), ctx.recargar));
   $$('[data-pdf-pedido]', vista).forEach(b => b.onclick = () => correr(() => pdfNotaPedido(pedidos.find(p => p.id === +b.dataset.pdfPedido), ctx)));
+  $$('[data-compartir-pedido]', vista).forEach(b => b.onclick = () => correr(() => pdfNotaPedido(pedidos.find(p => p.id === +b.dataset.compartirPedido), ctx, true)));
   $$('[data-wa-pedido]', vista).forEach(b => b.onclick = () => whatsappPedido(pedidos.find(p => p.id === +b.dataset.waPedido), ctx));
   $$('.rp-tarjeta[data-id]', vista).forEach(el => tarjeta(el, () => abrir(+el.dataset.id)));
   $$('.rp-salida', vista).forEach(el => tarjeta(el, () => hoja(+el.dataset.salida)));
@@ -431,11 +434,14 @@ async function formPedidoReparto(ped, ctx, despues, fijo = null, enSalida = null
 
 // Recién anotado: la nota de pedido (PDF) y mandarla por WhatsApp al cliente
 function pedidoAnotado(p, ctx, cambio) {
+  const compartible = sePuedeCompartir();
+  if (compartible) precargarPdf();
   const m = modal(`Pedido N.º ${p.numero} ${cambio ? 'cambiado' : 'anotado'}`, `<p><b>${esc(p.cliente)}</b> · ${esc(textoPedido(p.items))}</p>
     <p>Total: <b>${plata(p.total)}</b> · ${esc(textoEntrega(p))}</p>
-    <div class="fila fin"><button class="btn" id="pa-pdf">📄 Nota de pedido</button>
+    <div class="fila fin"><button class="btn" id="pa-pdf">📄 Nota de pedido</button>${compartible ? '<button class="btn" id="pa-compartir" title="El menú de compartir del celular, con la nota de pedido en PDF: elegí WhatsApp y el cliente">📤 Compartir</button>' : ''}
       ${p.telefono ? '<button class="btn" id="pa-wa">💬 Mandar por WhatsApp</button>' : ''}<button class="btn primario" data-cerrar>Listo</button></div>`);
   $('#pa-pdf', m.el).onclick = () => correr(() => pdfNotaPedido(p, ctx));
+  if (compartible) $('#pa-compartir', m.el).onclick = () => correr(() => pdfNotaPedido(p, ctx, true));
   if (p.telefono) $('#pa-wa', m.el).onclick = () => whatsappPedido(p, ctx);
 }
 
