@@ -318,7 +318,7 @@ begin
   -- con carga: lo que volvió en el vehículo (contado). La carga vuelve entera al stock y las ventas la descuentan; lo que no
   -- volvió y no se vendió queda como faltante.
   if s.carga is not null then
-    if jsonb_typeof(p -> 'vuelve') <> 'array' then
+    if coalesce(jsonb_typeof(p -> 'vuelve'), '') <> 'array' then
       raise exception 'Contá lo que volvió en el vehículo (las hojas de ruta con carga se rinden de a una)' using errcode = '22023';
     end if;
     select coalesce(jsonb_agg(jsonb_build_object('producto_id', pid, 'cantidad', cant)), '[]'::jsonb) into v_vuelve
