@@ -7,8 +7,8 @@ import { llamar } from './base.js';
 import * as cat from './catalogo.js';
 import { $, $$, esc, cant, plata, numero, aviso, correr, modal, confirmar, subpantalla, tarjeta, telefonoWhatsApp, enBultos, cantidadConBultos, textoBotonBulto, sumarBulto } from './ui.js';
 import { cargarParaVender, envasesDeLaVenta, tiposDeEnvase, MODOS } from './envases.js';
-import { formCliente } from './clientes.js';
-import { pdfNotaPedido } from './informes_pdf.js';
+import { formCliente, IVA } from './clientes.js';
+import { pdfNotaPedido, pdfHojaDeCarga, pdfRemitos } from './informes_pdf.js';
 
 const DIAS = ['', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 const DIA_CORTO = ['', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'];
@@ -42,6 +42,7 @@ export async function pantallaReparto(vista, ctx) {
   const listas = sal.salidas.filter(s => s.estado === 'abierta' && s.paradas && !s.pendientes);   // todo marcado: falta rendir
   const calle = sal.salidas.filter(s => s.estado === 'abierta' && !listas.includes(s));          // el repartidor está repartiendo
   const otras = sal.salidas.filter(s => s.estado !== 'abierta');                                   // rendidas (las últimas)
+  const sueltos = pedidos.filter(p => p.estado === 'pendiente' && p.primero);                      // sin recorrido: salen con "Salir con pedidos"
   const tarjetaSalida = s => {
     const listo = listas.includes(s);
     return `<div class="rp-tarjeta rp-salida ${s.estado}" data-salida="${s.id}">
@@ -64,7 +65,8 @@ export async function pantallaReparto(vista, ctx) {
         <div class="muted chico">N.º ${p.numero} · ${p.primero ? `🚀 ${p.fecha ? fechaCorta(p.fecha) : 'cuanto antes'}` : `${p.fecha ? fechaCorta(p.fecha) : 'próximo reparto'} · ${esc(p.recorrido)}`}${p.por ? ` · tomó ${esc(p.por)}` : ''}</div>
         <div class="rp-det">📦 ${esc(textoPedido(p.items))}</div><div class="chico">Total <b>${plata(p.total)}</b></div>${p.nota ? `<div class="muted chico">📝 ${esc(p.nota)}</div>` : ''}
         <div class="fila">${marcado(p) ? '' : `<button class="btn chico" data-ed-pedido="${p.id}">Cambiar</button><button class="btn chico peligro" data-cancelar-pedido="${p.id}">Cancelar</button>`}
-          <button class="btn chico" data-pdf-pedido="${p.id}" title="Nota de pedido en PDF">📄</button>${p.telefono ? `<button class="btn chico" data-wa-pedido="${p.id}" title="Mandarle el pedido por WhatsApp">💬</button>` : ''}</div></div>`).join('')}</div>`) : ''}
+          <button class="btn chico" data-pdf-pedido="${p.id}" title="Nota de pedido en PDF">📄</button>${p.telefono ? `<button class="btn chico" data-wa-pedido="${p.id}" title="Mandarle el pedido por WhatsApp">💬</button>` : ''}</div></div>`).join('')}</div>`,
+      sueltos.length ? '<button class="btn primario chico" id="rp-salir-pedidos" title="Elegir los pedidos que salen ahora, en el orden de la vuelta: se arma la hoja de ruta, la hoja de carga y los remitos">🚚 Salir con pedidos</button>' : '') : ''}
     ${calle.length ? seccion('calle', '🛵', 'En la calle ahora', calle.length, 'Repartidores que están repartiendo: se les puede sumar un pedido.',
       `<div class="rp-lista">${calle.map(tarjetaSalida).join('')}</div>`) : ''}
     ${listas.length ? seccion('rendir', '💵', 'Para rendir', listas.length, 'Ya marcaron todas las paradas: falta contar la plata y pasar las ventas a la caja.',
@@ -85,6 +87,7 @@ export async function pantallaReparto(vista, ctx) {
   if ($('#rp-ver-rendidas')) $('#rp-ver-rendidas').onclick = () => verRendidas();
   $('#rp-nuevo-pedido').onclick = () => formPedidoReparto(null, ctx, ctx.recargar);
   $('#rp-envio').onclick = () => formEnvio(ctx, s => { guardarSalida(s); hoja(s.id); });
+  if ($('#rp-salir-pedidos')) $('#rp-salir-pedidos').onclick = () => formSalirConPedidos(sueltos, ctx, s => { guardarSalida(s); hoja(s.id); });
   $$('[data-ed-pedido]', vista).forEach(b => b.onclick = () => formPedidoReparto(pedidos.find(p => p.id === +b.dataset.edPedido), ctx, ctx.recargar));
   $$('[data-cancelar-pedido]', vista).forEach(b => b.onclick = () => cancelarPedido(pedidos.find(p => p.id === +b.dataset.cancelarPedido), ctx.recargar));
   $$('[data-pdf-pedido]', vista).forEach(b => b.onclick = () => correr(() => pdfNotaPedido(pedidos.find(p => p.id === +b.dataset.pdfPedido), ctx)));
@@ -584,6 +587,57 @@ function pintarCola(el) {
   if (que) $('#rp-subir', el).onclick = () => subirCola();
 }
 
+// Para los PDF de la hoja de ruta: cada renglón con su bulto y código (del catálogo) y la condición frente al IVA del cliente
+const conDatos = items => (items || []).map(x => { const p = cat.producto(x.producto_id); return { ...x, bulto: x.bulto ?? p?.bulto, codigo: x.codigo ?? p?.codigo }; });
+const paraPdf = s => ({ ...s, carga: conDatos(s.carga),
+  paradas: s.paradas.map(p => ({ ...p, items: conDatos(p.items), iva: p.condicion_iva && +p.condicion_iva !== 5 ? IVA[p.condicion_iva] : '' })) });
+
+// Salir a repartir lo pedido sin recorrido (mayorista). Se tildan los pedidos que salen (de entrada, los de hoy, los
+// atrasados y los "cuanto antes"; los de otro día, sin tildar), se acomodan en el orden de la vuelta (de entrada, por
+// localidad y dirección) y se sale: una hoja de ruta con una parada por cliente en ese orden (crear_envio), con su hoja de
+// carga y sus remitos.
+function formSalirConPedidos(pend, ctx, alCrear) {
+  const hoy = new Date().toLocaleDateString('sv');
+  const clave = p => [p.localidad || '~', p.direccion || '~', p.cliente].map(x => x.toLowerCase());
+  const orden = [...pend].sort((a, b) => { const x = clave(a), y = clave(b);
+    for (let i = 0; i < 3; i++) { const c = x[i].localeCompare(y[i], 'es'); if (c) return c; } return a.numero - b.numero; });
+  const marcados = new Set(orden.filter(p => !p.fecha || p.fecha <= hoy).map(p => p.id));
+  const m = modal('🚚 Salir con pedidos', `<form class="form" id="f-sal-p">
+      <label>Repartidor<select class="input" name="repartidor">${(ctx.usuarios || []).map(u => `<option value="${u.id}" ${u.id === ctx.yo.id ? 'selected' : ''}>${esc(u.nombre)}</option>`).join('')}</select></label>
+      <p class="muted chico">Tildá lo que sale ahora y acomodalo en el orden de la vuelta con ↑ ↓: así queda la hoja de ruta.</p>
+      <div id="sp-lista" class="tabla-caja"></div>
+      <p id="sp-carga" class="chico"></p>
+      <div class="fila fin"><button type="button" class="btn" data-cerrar>Cancelar</button><button class="btn primario" id="sp-salir">Salir</button></div></form>`, { ancho: true });
+  const pintar = () => {
+    const sel = orden.filter(p => marcados.has(p.id));
+    $('#sp-lista', m.el).innerHTML = `<table class="tabla"><tbody>${orden.map((p, k) => `<tr>
+        <td><input type="checkbox" data-ped="${p.id}" ${marcados.has(p.id) ? 'checked' : ''} aria-label="Sale el pedido de ${esc(p.cliente)}"></td>
+        <td><b>${esc(p.cliente)}</b> <span class="muted chico">N.º ${p.numero}${p.fecha ? ` · para el ${fechaCorta(p.fecha)}` : ''}</span>
+          <div class="muted chico">${esc([p.direccion, p.localidad].filter(Boolean).join(', ') || 'sin dirección')}</div>
+          <div class="chico">${esc(textoPedido(p.items))}</div></td>
+        <td class="num nowrap">${plata(p.total)}<div><button type="button" class="btn chico" data-subir="${k}" ${k ? '' : 'disabled'} title="Antes">↑</button><button type="button" class="btn chico" data-bajar="${k}" ${k < orden.length - 1 ? '' : 'disabled'} title="Después">↓</button></div></td></tr>`).join('')}</tbody></table>`;
+    const carga = new Map();
+    for (const p of sel) for (const x of p.items) { const y = carga.get(x.producto_id); if (y) y.cantidad += +x.cantidad; else carga.set(x.producto_id, { ...x, cantidad: +x.cantidad }); }
+    const n = new Set(sel.map(p => p.cliente_id)).size;
+    $('#sp-carga', m.el).innerHTML = sel.length ? `<b>Carga:</b> ${esc(textoPedido([...carga.values()].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))))}<br>
+      ${n} cliente${n === 1 ? '' : 's'} · total ${plata(sel.reduce((a, p) => a + +p.total, 0))}` : '<span class="muted">Tildá al menos un pedido.</span>';
+    $('#sp-salir', m.el).textContent = sel.length ? `Salir con ${n} cliente${n === 1 ? '' : 's'}` : 'Salir';
+    $$('[data-ped]', m.el).forEach(i => i.onchange = () => { if (i.checked) marcados.add(+i.dataset.ped); else marcados.delete(+i.dataset.ped); pintar(); });
+    $$('[data-subir]', m.el).forEach(b => b.onclick = () => { const k = +b.dataset.subir; [orden[k - 1], orden[k]] = [orden[k], orden[k - 1]]; pintar(); });
+    $$('[data-bajar]', m.el).forEach(b => b.onclick = () => { const k = +b.dataset.bajar; [orden[k + 1], orden[k]] = [orden[k], orden[k + 1]]; pintar(); });
+  };
+  $('#f-sal-p', m.el).onsubmit = ev => {
+    ev.preventDefault();
+    const ids = orden.filter(p => marcados.has(p.id)).map(p => p.id);
+    if (!ids.length) return aviso('Tildá al menos un pedido');
+    correr(async () => {
+      const s = await llamar('crear_envio', { p: { repartidor_id: +$('#f-sal-p', m.el).repartidor.value, pedidos: ids } });
+      m.cerrar(); aviso('Listo: ya está la hoja de ruta. Arriba están la hoja de carga y los remitos', 'ok'); alCrear(s);
+    });
+  };
+  pintar();
+}
+
 const ESTADO = { pendiente: ['⏳', 'Pendiente'], entregado: ['✅', 'Entregado'], no_estaba: ['🚪', 'No estaba'], no_quiso: ['✋', 'No quiso'] };
 
 async function hojaDeRuta(vista, ctx, id, volver) {
@@ -602,14 +656,16 @@ async function hojaDeRuta(vista, ctx, id, volver) {
   const nuevas = new Set();   // paradas con un pedido que llegó mientras reparte (se resaltan)
   const pintar = () => {
     const t = tot(), abierta = s.estado === 'abierta';
+    const botonesPdf = s.paradas.some(p => p.items.length) ? `<button class="btn" id="rp-carga-pdf" title="Lo que hay que subir al vehículo, sumado, en bultos y unidades, y qué lleva cada cliente (PDF)">📄 Hoja de carga</button>
+          <button class="btn" id="rp-remitos" title="Un remito por cliente, para que firme al recibir (PDF)">📄 Remitos</button>` : '';
     vista.innerHTML = `<div class="cabecera"><div><button class="link cf-volver" id="volver">← Reparto</button>
         <h2>${s.recorrido ? esc(s.recorrido) : '🚚 Envío'} <span class="muted chico">${fechaCorta(s.fecha)}</span></h2>
         <p class="muted">${esc(s.repartidor || '')} · ${t.hechas} de ${s.paradas.length} paradas · cobrado ${plata(t.efectivo)} en efectivo${t.transferencia ? ` y ${plata(t.transferencia)} por transferencia` : ''}
           ${abierta ? '' : ' · <b>rendida</b>'}</p></div>
-        ${abierta ? `<div class="acciones"><a class="btn" id="rp-ruta" target="_blank" rel="noopener" ${rutaGoogle(s) ? `href="${rutaGoogle(s)}"` : 'hidden'} title="Abre Google Maps con las paradas que faltan, en orden (hasta 10)">🗺️ Ruta</a>
+        ${abierta ? `<div class="acciones">${botonesPdf}<a class="btn" id="rp-ruta" target="_blank" rel="noopener" ${rutaGoogle(s) ? `href="${rutaGoogle(s)}"` : 'hidden'} title="Abre Google Maps con las paradas que faltan, en orden (hasta 10)">🗺️ Ruta</a>
           ${'Notification' in window && Notification.permission === 'default' ? '<button class="btn" id="rp-notif" title="Que el celular avise si desde el local te suman un pedido">🔔 Avisarme</button>' : ''}
           ${ctx.yo.rol === 'admin' ? `<button class="btn primario" id="rp-rendir">Rendir</button>${s.paradas.some(p => p.estado === 'entregado') ? '' : '<button class="btn peligro" id="rp-anular">Anular salida</button>'}` : ''}</div>`
-          : '<div class="acciones"><button class="btn" id="rp-ver-rendicion">Ver la rendición</button></div>'}</div>
+          : `<div class="acciones">${botonesPdf}<button class="btn" id="rp-ver-rendicion">Ver la rendición</button></div>`}</div>
       <div id="rp-cola"></div>
       ${s.carga.length ? `<details class="rp-carga"><summary>Carga: ${esc(textoPedido(s.carga))}</summary></details>` : ''}
       <ol class="rp-paradas">${s.paradas.map(p => { const [ico, txt] = ESTADO[p.estado]; return `<li class="rp-parada ${p.estado}${nuevas.has(p.id) && p.estado === 'pendiente' ? ' nueva' : ''}" data-id="${p.id}">
@@ -619,7 +675,7 @@ async function hojaDeRuta(vista, ctx, id, volver) {
           ${abierta ? ` · <button class="link" data-ubicar="${p.id}" title="Estando en la puerta: guarda la ubicación del celular como la del cliente">📌 ${p.lat != null ? 'Cambiar ubicación' : 'Guardar ubicación'}</button>` : ''}
           ${p.telefono ? ` · <a href="tel:${esc(p.telefono)}">📞 ${esc(p.telefono)}</a> · <a href="https://wa.me/${telefonoWhatsApp(p.telefono)}" target="_blank" rel="noopener">WhatsApp</a>` : ''}
           ${p.notas_cliente ? ' · ' + esc(p.notas_cliente) : ''}</div>
-        <div class="chico">${p.items.length ? `🧾 ${esc(textoPedido(p.items))}${p.estado === 'entregado' ? ` · ${plata(importe(p.items))}` : ''}` : '<span class="muted">sin pedido</span>'}
+        <div class="chico">${p.items.length ? `🧾 ${esc(textoPedido(p.items))}${p.estado === 'entregado' ? ` · ${plata(importe(p.items))}` : ''} · <button class="link" data-remito="${p.id}" title="El remito de este cliente (PDF)">📄 Remito</button>` : '<span class="muted">sin pedido</span>'}
           ${+p.saldo > 0.004 ? ` · <span class="mal">debe ${plata(p.saldo)}</span>` : ''}</div>
         ${(p.pedidos || []).map(x => `<div class="chico rp-pedido-nota">📦 Pedido: ${esc(textoPedido(x.items))}${x.nota ? ` · <b>${esc(x.nota)}</b>` : ''}</div>`).join('')}
         ${p.estado === 'entregado' ? `<div class="chico ok">Cobró ${plata(p.efectivo)}${+p.transferencia ? ` + ${plata(p.transferencia)} transf.` : ''}${aCuenta(p) > 0.004 ? ` · a cuenta ${plata(aCuenta(p))}` : ''}</div>` : ''}
@@ -632,6 +688,10 @@ async function hojaDeRuta(vista, ctx, id, volver) {
         <span class="muted chico">Si en el camino alguien pide algo y no estaba en la lista.</span></div>` : ''}`;
     pintarCola($('#rp-cola'));
     $('#volver').onclick = volver;
+    if ($('#rp-carga-pdf')) $('#rp-carga-pdf').onclick = () => correr(() => pdfHojaDeCarga(paraPdf(s), ctx));
+    if ($('#rp-remitos')) $('#rp-remitos').onclick = () => correr(() => { const x = paraPdf(s);
+      return pdfRemitos(x, x.paradas.filter(p => p.items.length && !['no_estaba', 'no_quiso'].includes(p.estado)), ctx); });
+    $$('[data-remito]', vista).forEach(b => b.onclick = () => correr(() => { const x = paraPdf(s); return pdfRemitos(x, x.paradas.filter(p => p.id === +b.dataset.remito), ctx); }));
     if (!abierta) { $('#rp-ver-rendicion').onclick = () => formRendir(s, ctx, null); return; }
     if ($('#rp-notif')) $('#rp-notif').onclick = () => Notification.requestPermission().then(p => { aviso(p === 'granted' ? 'Listo: te avisa si te suman un pedido' : 'Sin permiso: igual se ve en pantalla', p === 'granted' ? 'ok' : 'info'); pintar(); }).catch(() => {});
     if ($('#rp-rendir')) $('#rp-rendir').onclick = () => {
