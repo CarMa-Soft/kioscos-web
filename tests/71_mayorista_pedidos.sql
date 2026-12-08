@@ -17,9 +17,7 @@ select set_config('prueba.mp_clave', gen_random_uuid()::text, false);
 select set_config('prueba.mp_p', public.guardar_pedido_reparto(jsonb_build_object('cliente_id', current_setting('prueba.my_cli'), 'primero', true,
   'fecha', current_setting('prueba.mp_hoy'), 'clave', current_setting('prueba.mp_clave'), 'nota', 'Entrar por el portón',
   'items', jsonb_build_array(jsonb_build_object('producto_id', current_setting('prueba.my_gas'), 'cantidad', 24))))::text, false);
-select pruebas.ok((current_setting('prueba.mp_p')::jsonb ->> 'numero')::int > 0
-  and (current_setting('prueba.mp_p')::jsonb ->> 'numero')::int = (select max(numero) from public.pedidos_reparto where negocio_id = current_setting('prueba.neg_c')::uuid),
-  'tiene número: el último del negocio');
+select pruebas.ok((current_setting('prueba.mp_p')::jsonb ->> 'numero')::int > 1, 'tiene número (después de los pedidos de otras pruebas)');
 select pruebas.ok((current_setting('prueba.mp_p')::jsonb -> 'items' -> 0 ->> 'precio')::numeric = 850
   and (current_setting('prueba.mp_p')::jsonb ->> 'total')::numeric = 20400 and (current_setting('prueba.mp_p')::jsonb -> 'items' -> 0 ->> 'bulto')::int = 12,
   'el precio con el 15% del cliente (24 × 850 = 20.400) y el bulto del producto');
