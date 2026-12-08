@@ -836,6 +836,9 @@ Solapa de Reportes con el mismo período: la plata que entró y salió, por grup
     importe por renglón y total. Al guardar, `pedidoAnotado`: 📄 nota de pedido (`pdfNotaPedido` en informes_pdf.js, A4: cliente,
     entrega, renglones con bultos, total, descuento, nota y firmas; "no válido como factura") y 💬 WhatsApp (`whatsappPedido`). Las
     tarjetas de "Pedidos para repartir" muestran N.º, total, quién lo tomó, 📄 y 💬.
+    **📤 Compartir** (en el aviso y en la tarjeta, solo si el navegador deja compartir archivos: `sePuedeCompartir`): abre el menú
+    de compartir del celular con el PDF adjunto (`pdfNotaPedido(p, ctx, true)` → `entregar`; si no se puede, lo guarda). Las
+    librerías se bajan antes (`precargarPdf`) porque el navegador abre el menú solo enseguida del toque.
   - **Sin señal** (pedido nuevo): queda en el celular (`kioscos.reparto.pedidos.<negocio>`, con su clave) y `subirCola` lo sube al volver
     (avisa el N.º); `pintarCola` lo muestra. Para eso se guardan en el celular la lista de clientes (`elegirCliente`) y los recorridos.
     Reparto sin señal tiene "+ Pedido".

@@ -24,6 +24,24 @@ function pieDeHojas(doc, texto) {
 }
 const archivo = s => s.replace(/[\\/:*?"<>|]/g, '-') + '.pdf';
 
+// Compartir un PDF desde el celular (WhatsApp, mail…): el menú de compartir del teléfono, con el archivo adjunto.
+// sePuedeCompartir: si este navegador deja compartir archivos. precargarPdf: baja las librerías antes de tocar el botón (el
+// navegador solo abre el menú de compartir si es enseguida del toque).
+export const sePuedeCompartir = () => { try { return !!navigator.canShare?.({ files: [new File([''], 'x.pdf', { type: 'application/pdf' })] }); } catch { return false; } };
+export const precargarPdf = () => { libs().catch(() => {}); };
+// Guarda el PDF o, con compartir, abre el menú de compartir; si no se puede (o el navegador no lo deja), lo guarda
+async function entregar(doc, nombre, compartir) {
+  const f = archivo(nombre);
+  if (compartir) {
+    const file = new File([doc.output('blob')], f, { type: 'application/pdf' });
+    if (navigator.canShare?.({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: nombre }); return; }
+      catch (e) { if (e.name === 'AbortError') return; }   // cerró el menú sin elegir: nada
+    }
+  }
+  doc.save(f);
+}
+
 // ---------- Cierre de caja ----------
 // r: lo que devuelve `turno` / `cerrar_turno` (el mismo dato que el resumen y el ticket)
 export async function pdfCierre(r, ctx) {
@@ -223,7 +241,7 @@ export async function pdfFlujo(r, ctx, periodo) {
 // ---------- Nota de pedido (Reparto: el pedido que levanta el preventista o se anota en el local) ----------
 // p: un pedido de `pedidos_reparto` (número, cliente, renglones con precio y bulto, total, entrega, nota). Para el cliente o para
 // armarlo en el depósito; no es una factura.
-export async function pdfNotaPedido(p, ctx) {
+export async function pdfNotaPedido(p, ctx, compartir = false) {
   const { jsPDF, autoTable } = await libs();
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   const { n, y } = encabezado(doc, ctx, `Nota de pedido N.º ${p.numero}`);
@@ -254,7 +272,7 @@ export async function pdfNotaPedido(p, ctx) {
   doc.setDrawColor(150); doc.line(14, fin + 18, 84, fin + 18); doc.line(126, fin + 18, 196, fin + 18);
   doc.setFontSize(9); doc.setTextColor(90); doc.text('Firma del cliente', 14, fin + 23); doc.text('Entregó', 126, fin + 23); doc.setTextColor(0);
   pieDeHojas(doc, `${n.nombre} · Nota de pedido N.º ${p.numero} · no válido como factura`);
-  doc.save(archivo(`pedido ${p.numero} ${p.cliente}`));
+  return entregar(doc, `pedido ${p.numero} ${p.cliente}`, compartir);
 }
 
 // ---------- Hoja de carga (Reparto → la hoja de ruta → 📄 Hoja de carga) ----------
