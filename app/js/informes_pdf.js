@@ -253,20 +253,9 @@ export async function pdfNotaPedido(p, ctx, compartir = false) {
   const entrega = p.fecha ? dia(p.fecha) : p.primero ? 'cuanto antes' : 'el próximo reparto';
   d += textoPdf(doc, `Pedido del ${fecha(p.creado)}${p.por ? ` · lo tomó ${p.por}` : ''} · entrega: ${entrega}${p.primero ? '' : ` (${p.recorrido})`}`, 14, y + (lugar || p.telefono ? 12 : 6) + d);
   const y0 = y + (lugar || p.telefono ? 18 : 12) + d;
-  const cantidad = x => { const b = enBultos(x.cantidad, x.bulto); return b ? `${cant(x.cantidad)}\n${b}` : cant(x.cantidad); };
-  autoTable(doc, {
-    startY: y0, head: [['Cantidad', 'Producto', 'Precio c/u', 'Importe']],
-    body: p.items.map(x => [cantidad(x), x.nombre + (x.codigo ? `\n${x.codigo}` : ''), plata(x.precio), plata(x.cantidad * x.precio)]),
-    foot: [[{ content: 'TOTAL', colSpan: 3 }, { content: plata(p.total), styles: { halign: 'right' } }]],
-    theme: 'grid', styles: { fontSize: 10, cellPadding: 1.8, valign: 'top', lineColor: [190, 190, 190], lineWidth: 0.2 },
-    headStyles: { fillColor: OSCURO, textColor: 255 }, footStyles: { fillColor: CLARO, textColor: 20, fontSize: 11 },
-    columnStyles: { 0: { cellWidth: 28, halign: 'right' }, 2: { cellWidth: 30, halign: 'right' }, 3: { cellWidth: 32, halign: 'right' } },
-    didParseCell: x => { if (x.section === 'head' && x.column.index !== 1) x.cell.styles.halign = 'right'; },
-    showHead: 'everyPage', margin: { left: 14, right: 14, bottom: 16 },
-  });
-  let fin = doc.lastAutoTable.finalY + 7;
+  let fin = tablaConPrecios(doc, autoTable, p.items, y0) + 7;
   doc.setFontSize(10);
-  if (+p.descuento) fin += textoPdf(doc, `Precios con el ${cant(p.descuento)}% de descuento del cliente.`, 14, fin) + 6;
+  fin += textoDescuentos(doc, p, fin);
   if (p.nota) fin += textoPdf(doc, `Nota: ${p.nota}`, 14, fin) + 6;
   if (fin > 260) { doc.addPage(); fin = 30; }
   doc.setDrawColor(150); doc.line(14, fin + 18, 84, fin + 18); doc.line(126, fin + 18, 196, fin + 18);
@@ -282,6 +271,30 @@ const cantidadPdf = x => { const b = enBultos(x.cantidad, x.bulto); return b ? `
 const nombrePdf = x => x.nombre + (x.codigo ? `\n${x.codigo}` : '');
 const lineasPdf = (doc, y, abajo) => { doc.setDrawColor(150); doc.line(14, y, 84, y); doc.line(126, y, 196, y);
   doc.setFontSize(9); doc.setTextColor(90); doc.text(abajo[0], 14, y + 5); doc.text(abajo[1], 126, y + 5); doc.setTextColor(0); };
+// La tabla de renglones con precio (nota de pedido y remito). Lo sin cargo dice "SIN CARGO". Si hubo descuentos o
+// bonificaciones, cada renglón muestra su precio de lista y al pie va el subtotal a precio de lista y lo descontado.
+// Devuelve dónde termina la tabla.
+function tablaConPrecios(doc, autoTable, items, startY) {
+  const lista = x => +x.lista > 0 ? Math.max(+x.lista, +x.precio) : +x.precio;
+  const total = items.reduce((a, x) => a + x.cantidad * x.precio, 0), aLista = items.reduce((a, x) => a + x.cantidad * lista(x), 0);
+  const fila = (t, v, normal) => [{ content: t, colSpan: 3, styles: normal ? { fontStyle: 'normal', fontSize: 10 } : {} },
+    { content: v, styles: { halign: 'right', ...(normal ? { fontStyle: 'normal', fontSize: 10 } : {}) } }];
+  autoTable(doc, { ...GRILLA, startY, head: [['Cantidad', 'Producto', 'Precio c/u', 'Importe']],
+    body: items.map(x => [cantidadPdf(x), nombrePdf(x) + (x.sin_cargo ? '\nSIN CARGO' : ''),
+      x.sin_cargo ? 'sin cargo' : plata(x.precio) + (lista(x) > +x.precio + 0.004 ? `\nlista ${plata(lista(x))}` : ''), plata(x.cantidad * x.precio)]),
+    foot: [...(aLista - total > 0.004 ? [fila('Subtotal a precio de lista', plata(aLista), true), fila('Descuentos y bonificaciones', '- ' + plata(aLista - total), true)] : []),
+      fila('TOTAL', plata(total))],
+    columnStyles: { 0: { cellWidth: 28, halign: 'right' }, 2: { cellWidth: 30, halign: 'right' }, 3: { cellWidth: 32, halign: 'right' } },
+    didParseCell: x => { if (x.section === 'head' && x.column.index !== 1) x.cell.styles.halign = 'right'; },
+    margin: { left: 14, right: 14, bottom: 16 } });
+  return doc.lastAutoTable.finalY;
+}
+// Debajo de la tabla: el descuento fijo del cliente y la bonificación del pedido. Devuelve cuánto bajó.
+function textoDescuentos(doc, p, y) {
+  const t = [+p.descuento && `Descuento del cliente: ${cant(p.descuento)}%.`, +p.bonif && `Bonificación del pedido: ${cant(p.bonif)}%.`,
+    p.items.some(x => x.sin_cargo) && `Unidades sin cargo: ${p.items.filter(x => x.sin_cargo).map(x => `${cant(x.cantidad)} ${x.nombre}`).join(', ')}.`].filter(Boolean);
+  return t.length ? textoPdf(doc, t.join(' '), 14, y) + 6 : 0;
+}
 const GRILLA = { theme: 'grid', styles: { fontSize: 10, cellPadding: 1.8, valign: 'top', lineColor: [190, 190, 190], lineWidth: 0.2 },
   headStyles: { fillColor: OSCURO, textColor: 255 }, footStyles: { fillColor: CLARO, textColor: 20, fontSize: 11 }, showHead: 'everyPage' };
 
@@ -338,16 +351,9 @@ export async function pdfRemitos(s, paradas, ctx) {
     doc.setFontSize(10);
     const datos = [p.documento && `${+p.doc_tipo === 80 ? 'CUIT' : 'DNI'} ${p.documento}`, p.iva, [p.direccion, p.localidad].filter(Boolean).join(', '), p.telefono && 'tel. ' + p.telefono].filter(Boolean);
     if (datos.length) d += textoPdf(doc, datos.join(' · '), 14, y + 6 + d) + 6;
-    const total = p.items.reduce((a, x) => a + x.cantidad * x.precio, 0);
-    autoTable(doc, { ...GRILLA, startY: y + 5 + d, head: [['Cantidad', 'Producto', 'Precio c/u', 'Importe']],
-      body: p.items.map(x => [cantidadPdf(x), nombrePdf(x), plata(x.precio), plata(x.cantidad * x.precio)]),
-      foot: [[{ content: 'TOTAL', colSpan: 3 }, { content: plata(total), styles: { halign: 'right' } }]],
-      columnStyles: { 0: { cellWidth: 28, halign: 'right' }, 2: { cellWidth: 30, halign: 'right' }, 3: { cellWidth: 32, halign: 'right' } },
-      didParseCell: x => { if (x.section === 'head' && x.column.index !== 1) x.cell.styles.halign = 'right'; },
-      margin: { left: 14, right: 14, bottom: 16 } });
-    let fin = doc.lastAutoTable.finalY + 7;
+    let fin = tablaConPrecios(doc, autoTable, p.items, y + 5 + d) + 7;
     doc.setFontSize(10);
-    if (+p.descuento) fin += textoPdf(doc, `Precios con el ${cant(p.descuento)}% de descuento del cliente.`, 14, fin) + 6;
+    fin += textoDescuentos(doc, p, fin);
     const notas = [...(p.pedidos || []).map(x => x.nota), p.nota].filter(Boolean);
     if (notas.length) fin += textoPdf(doc, `Nota: ${notas.join(' · ')}`, 14, fin) + 6;
     if (fin > 255) { doc.addPage(); fin = 20; }

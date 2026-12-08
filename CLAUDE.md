@@ -842,6 +842,18 @@ Solapa de Reportes con el mismo período: la plata que entró y salió, por grup
   - **Sin señal** (pedido nuevo): queda en el celular (`kioscos.reparto.pedidos.<negocio>`, con su clave) y `subirCola` lo sube al volver
     (avisa el N.º); `pintarCola` lo muestra. Para eso se guardan en el celular la lista de clientes (`elegirCliente`) y los recorridos.
     Reparto sin señal tiene "+ Pedido".
+- **Bonificaciones en el pedido** (base 74, tests/73), además del descuento fijo del cliente:
+  - Por renglón ("🏷️ Bonificar"): un % sobre el precio del cliente, un precio pactado c/u o unidades sin cargo ("12 + 1": un renglón aparte
+    del mismo producto con `sin_cargo: true` y precio 0). Del pedido entero: `pedidos_reparto.bonif` (%), que la app ya aplica en el precio
+    de cada renglón (manda `base`, el precio antes de esa bonificación). Todo se resuelve en el `precio` final del renglón: la hoja de
+    ruta, la entrega, la rendición y la venta no cambian. Cada renglón guarda `lista` (precio de lista al tomarlo).
+  - Si el cliente tiene descuento fijo, el formulario avisa que la bonificación es además de ese descuento.
+  - **Tope del empleado**: lo bonificado sobre el precio del cliente, por producto y contando lo sin cargo, no pasa `tope_descuento` (el
+    de Vender); lo controla `guardar_pedido_reparto` (y la app antes de mandar). Lo que ya estaba en el pedido no se vuelve a controlar:
+    la referencia de un producto que ya estaba es lo que se cobraba por unidad.
+  - `pedido_de_parada` separa lo sin cargo y lleva `lista`; `marcar_parada` conserva `lista` y `sin_cargo`; `formEntrega` también.
+  - Nota de pedido y remito (`tablaConPrecios`, `textoDescuentos`): "lista $X" bajo el precio, SIN CARGO, y al pie "Subtotal a precio
+    de lista" y "Descuentos y bonificaciones" (sin el signo "−": la fuente del PDF no lo tiene).
 - **Salir con los pedidos** (etapa 3, base 73, tests/72):
   - Reparto → "🚚 Salir con pedidos" (en la sección de pedidos, si hay pendientes sin recorrido; `formSalirConPedidos`): vienen tildados
     los de hoy, los atrasados y los "cuanto antes" (los de otro día, sin tildar), ordenados por localidad y dirección; se acomodan con
