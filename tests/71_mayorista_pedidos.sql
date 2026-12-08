@@ -7,10 +7,10 @@ reset role;
 select set_config('prueba.mp_mods', (select modulos::text from public.negocios where id = current_setting('prueba.neg_c')::uuid), false);
 select public.admin_modulos(current_setting('prueba.neg_c')::uuid,
   (select array_agg(distinct m) from unnest(current_setting('prueba.mp_mods')::text[] || array['reparto']) m));
+select set_config('prueba.mp_comp', public.comprometido(current_setting('prueba.my_gas')::bigint)::text, false);   -- comprometido() es interna
 set local role authenticated;
 select pruebas.como('d0000000-0000-4000-8000-0000000000c3', current_setting('prueba.t_carla'));
 select set_config('prueba.mp_hoy', ((now() at time zone 'America/Argentina/Buenos_Aires')::date)::text, false);
-select set_config('prueba.mp_comp', public.comprometido(current_setting('prueba.my_gas')::bigint)::text, false);
 
 \echo == Anotar el pedido
 select set_config('prueba.mp_clave', gen_random_uuid()::text, false);
@@ -30,8 +30,11 @@ select pruebas.ok((public.guardar_pedido_reparto(jsonb_build_object('cliente_id'
   ->> 'id') = current_setting('prueba.mp_p')::jsonb ->> 'id', 'mandado otra vez con la misma clave: no se anota dos veces');
 select pruebas.falla(format($$select public.guardar_pedido_reparto('{"cliente_id": %s, "primero": true, "fecha": "2020-01-01", "items": [{"producto_id": %s, "cantidad": 1}]}')$$,
   current_setting('prueba.my_cli'), current_setting('prueba.my_gas')), 'La fecha ya pasó', 'una fecha pasada no');
+reset role;
 select pruebas.ok(public.comprometido(current_setting('prueba.my_gas')::bigint) = current_setting('prueba.mp_comp')::numeric + 24,
   'lo pedido queda comprometido (Pedidos a proveedores lo tiene en cuenta)');
+set local role authenticated;
+select pruebas.como('d0000000-0000-4000-8000-0000000000c3', current_setting('prueba.t_carla'));
 
 \echo == El precio queda fijo
 select public.guardar_producto(jsonb_build_object('id', current_setting('prueba.my_gas'), 'nombre', 'Gaseosa mayorista', 'precio', 1200));
