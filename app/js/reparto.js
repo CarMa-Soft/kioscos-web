@@ -15,7 +15,7 @@ const DIA_CORTO = ['', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'];
 const hoyDia = () => ((new Date().getDay() + 6) % 7) + 1;   // 1 lunes … 7 domingo
 export const textoDias = d => !d?.length ? 'sin días' : d.length === 7 ? 'todos los días' : d.map(x => DIA_CORTO[x]).join(', ');
 export const textoPedido = p => p?.length ? p.map(x => { const b = enBultos(x.cantidad, x.bulto ?? cat.producto(x.producto_id)?.bulto);
-  return `${b ? `${b} (${cant(x.cantidad)})` : cant(x.cantidad)} ${x.nombre}`; }).join(', ') : '';
+  return `${b ? `${b} (${cant(x.cantidad)})` : cant(x.cantidad)} ${x.nombre}${x.sin_cargo ? ' sin cargo' : ''}`; }).join(', ') : '';
 
 // ---------- La sección Reparto ----------
 
@@ -325,9 +325,22 @@ async function formPedidoReparto(ped, ctx, despues, fijo = null, enSalida = null
   let cliente = fijo?.cliente || (ped ? { id: ped.cliente_id, nombre: ped.cliente, descuento: ped.descuento } : null);
   let suyos = fijo?.recorridos || null;
   const clave = ped ? null : crypto.randomUUID();   // el mismo pedido mandado dos veces (sin señal) no se anota dos veces
-  // fijo: el precio que ya tenía en el pedido (no cambia); lo nuevo, al de hoy con el descuento del cliente
-  let filas = (ped?.items || []).map(x => ({ producto_id: x.producto_id, nombre: x.nombre, cantidad: +x.cantidad, precio: +x.precio, fijo: true }));
+  // Cada renglón: ref (sin bonificar: el precio del cliente; en lo que ya estaba, el que tenía), base (con la bonificación del
+  // renglón: un % o un precio pactado, en bon) y el precio final = base menos la bonificación del pedido (bonif). Lo sin cargo
+  // es un renglón aparte del mismo producto, a 0. fijo: lo que ya tenía el pedido conserva su precio.
   const precioHoy = p => r2(+p.precio * (1 - (+cliente?.descuento || 0) / 100));
+  let bonif = +ped?.bonif || 0;
+  let filas = (ped?.items || []).map(x => { const base = +(x.base ?? x.precio);
+    return { producto_id: x.producto_id, nombre: x.nombre, cantidad: +x.cantidad, sin_cargo: !!x.sin_cargo, lista: x.lista ?? null, fijo: true,
+      base, ref: x.lista != null ? Math.max(base, r2(+x.lista * (1 - (+ped.descuento || 0) / 100))) : base, bon: null }; });
+  const precio = x => x.sin_cargo ? 0 : r2(x.base * (1 - bonif / 100));
+  const admin = ctx.yo.rol === 'admin', tope = +(ctx.config?.tope_descuento ?? 10);
+  // lo que bonifica por encima del precio del cliente, por producto (contando lo sin cargo): para el tope del empleado
+  const bonificado = id => { const xs = filas.filter(x => x.producto_id === id && +x.cantidad > 0), ref = xs.find(x => !x.sin_cargo)?.ref ?? xs[0]?.ref ?? 0;
+    const unid = xs.reduce((a, x) => a + +x.cantidad, 0), cobra = xs.reduce((a, x) => a + x.cantidad * precio(x), 0);
+    return unid && ref ? Math.max(0, r2((1 - cobra / (unid * ref)) * 100)) : 0; };
+  const hayBonif = () => bonif > 0 || filas.some(x => x.sin_cargo || x.bon);
+  let editando = null;   // el renglón con "Bonificar" abierto
   const m = modal(ped ? `Cambiar el pedido N.º ${ped.numero}` : 'Nuevo pedido', `<form class="form" id="f-pr">
       <div class="fila"><b class="crece" id="pr-cliente"></b>
         ${fijo || ped ? '' : '<button type="button" class="btn chico" id="pr-elegir">Elegir cliente</button>'}</div>
@@ -338,9 +351,19 @@ async function formPedidoReparto(ped, ctx, despues, fijo = null, enSalida = null
       <div id="pr-filas"></div>
       <label>Agregar producto<input class="input" id="pr-buscar" placeholder="Buscá por nombre o código" autocomplete="off"></label>
       <div class="rp-elegir" id="pr-res"></div>
+      <label class="pr-bonif-pedido">Bonificación de todo el pedido (%) <span class="muted">(opcional, además de lo de cada renglón)</span><input class="input" name="bonif" inputmode="decimal" value="${bonif || ''}" placeholder="Ej.: 5"></label>
+      <p class="aviso" id="pr-aviso-bon" hidden></p>
       <label>Nota <span class="muted">(opcional)</span><input class="input" name="nota" maxlength="300" value="${esc(ped?.nota || '')}" placeholder="Dejar en portería"></label>
       <div class="fila fin"><button type="button" class="btn" data-cerrar>Cancelar</button><button class="btn primario">Guardar</button></div></form>`, { ancho: true });
   const f = $('#f-pr', m.el), q = n => $(`[name=${n}]`, f);
+  // el aviso: el cliente ya tiene su descuento fijo, y el tope del empleado
+  const pintarAvisoBon = () => {
+    const el = $('#pr-aviso-bon', m.el), hay = hayBonif();
+    el.hidden = !hay || (!+cliente?.descuento && admin);
+    el.innerHTML = [+cliente?.descuento ? `⚠️ <b>${esc(cliente.nombre)}</b> ya tiene <b>${cant(cliente.descuento)}% de descuento</b> fijo: la bonificación es además de ese descuento.` : '',
+      admin ? '' : `Podés bonificar hasta el <b>${cant(tope)}%</b> sobre el precio del cliente; más que eso, lo tiene que dar el dueño.`].filter(Boolean).join(' ');
+  };
+  q('bonif').oninput = () => { const v = numero(q('bonif').value) || 0; bonif = v > 0 && v < 100 ? v : 0; pintarFilas(); };
   const pintarCliente = () => {
     $('#pr-cliente', m.el).innerHTML = cliente ? `${esc(cliente.nombre)}${+cliente.descuento ? ` <span class="ok chico">−${cant(cliente.descuento)}%</span>` : ''}` : '<span class="muted">Sin cliente</span>';
   };
@@ -360,31 +383,68 @@ async function formPedidoReparto(ped, ctx, despues, fijo = null, enSalida = null
       : primero ? (q('cuando').value === 'fecha' ? 'Lo lleva la salida de ese día (de cualquier recorrido) o un envío que lo elija.' : 'Lo lleva la próxima salida que se arme (de cualquier recorrido), o un envío rápido si lo elegís.')
       : r ? `${r.nombre} sale: ${textoDias(r.dias)}.` : '';
   };
-  const total = () => r2(filas.reduce((a, x) => a + (+x.cantidad || 0) * x.precio, 0));
-  const pintarTotal = () => { const t = $('#pr-total', m.el); if (t) t.textContent = plata(total()); };
+  const total = () => r2(filas.reduce((a, x) => a + (+x.cantidad || 0) * precio(x), 0));
+  const sinBonif = () => r2(filas.reduce((a, x) => a + (+x.cantidad || 0) * (x.sin_cargo ? (filas.find(y => y.producto_id === x.producto_id && !y.sin_cargo)?.ref ?? x.ref ?? 0) : x.ref), 0));
+  const pintarTotal = () => { const t = $('#pr-total', m.el); if (t) t.textContent = plata(total());
+    const b = $('#pr-bonificado', m.el); if (b) { const d = r2(sinBonif() - total()); b.textContent = d > 0.004 ? `Bonificado: ${plata(d)}` : ''; }
+    pintarAvisoBon(); };
+  // Bonificar un renglón: un % sobre el precio del cliente, un precio pactado o unidades sin cargo (un renglón aparte, a 0)
+  const editorBon = k => { const x = filas[k], gratis = filas.find(y => y.producto_id === x.producto_id && y.sin_cargo);
+    return `<tr class="pr-bon"><td colspan="2"><div class="fila">
+      <label class="crece">Bonificación<select class="input" data-bon-tipo>
+        <option value="">Sin bonificación</option><option value="pct" ${x.bon?.tipo === 'pct' ? 'selected' : ''}>% de descuento</option>
+        <option value="precio" ${x.bon?.tipo === 'precio' ? 'selected' : ''}>Precio pactado (c/u)</option></select></label>
+      <label class="crece" data-bon-v-l ${x.bon ? '' : 'hidden'}>${x.bon?.tipo === 'precio' ? 'Precio' : '%'}<input class="input" data-bon-v inputmode="decimal" value="${x.bon?.v ?? ''}"></label>
+      <label class="crece">Unidades sin cargo<input class="input" data-bon-gratis inputmode="decimal" value="${gratis ? gratis.cantidad : ''}" placeholder="Ej.: 1 (12 + 1)"></label></div>
+      <p class="muted chico">Precio del cliente: ${plata(x.ref)} c/u${+cliente?.descuento ? ` (ya con su ${cant(cliente.descuento)}%)` : ''}.</p>
+      <div class="fila fin"><button type="button" class="btn chico" data-bon-cerrar>Cancelar</button><button type="button" class="btn primario chico" data-bon-ok>Aplicar</button></div></td></tr>`; };
   const pintarFilas = () => {
-    $('#pr-filas', m.el).innerHTML = filas.length ? `<table class="tabla pr-tabla"><tbody>${filas.map((x, k) => { const b = cat.producto(x.producto_id)?.bulto;
-      return `<tr><td>${esc(x.nombre)}<div class="muted chico">${plata(x.precio)} c/u${b ? ` · <button type="button" class="link chico" data-bulto="${k}">${textoBotonBulto(x.cantidad, b)}</button>` : ''}<span data-en-bultos="${k}">${enBultos(x.cantidad, b) ? ` · ${enBultos(x.cantidad, b)}` : ''}</span></div></td>
+    $('#pr-filas', m.el).innerHTML = filas.length ? `<table class="tabla pr-tabla"><tbody>${filas.map((x, k) => { const b = cat.producto(x.producto_id)?.bulto, pu = precio(x);
+      const menos = !x.sin_cargo && x.ref > 0 && pu < x.ref - 0.004 ? r2((1 - pu / x.ref) * 100) : 0;
+      return `<tr class="${x.sin_cargo ? 'pr-gratis' : ''}"><td>${esc(x.nombre)}${x.sin_cargo ? ' <span class="ok chico">🎁 sin cargo</span>' : ''}
+        <div class="muted chico">${x.sin_cargo ? '' : `${plata(pu)} c/u${menos ? ` <span class="ok">(−${cant(menos)}%)</span>` : ''} · <button type="button" class="link chico" data-bonificar="${k}">🏷️ Bonificar</button>`}${b ? `${x.sin_cargo ? '' : ' · '}<button type="button" class="link chico" data-bulto="${k}">${textoBotonBulto(x.cantidad, b)}</button>` : ''}<span data-en-bultos="${k}">${enBultos(x.cantidad, b) ? ` · ${enBultos(x.cantidad, b)}` : ''}</span></div></td>
         <td class="num nowrap"><input class="input pf-cant" data-k="${k}" inputmode="decimal" value="${x.cantidad}"> <button type="button" class="btn chico peligro" data-quitar="${k}" title="Sacar">✕</button>
-          <div class="chico" data-imp="${k}">${plata(x.cantidad * x.precio)}</div></td></tr>`; }).join('')}</tbody>
-        <tfoot><tr><td><b>Total</b>${+cliente?.descuento ? ` <span class="muted chico">(con el ${cant(cliente.descuento)}% del cliente)</span>` : ''}</td><td class="num"><b id="pr-total"></b></td></tr></tfoot></table>`
+          <div class="chico" data-imp="${k}">${plata(x.cantidad * pu)}</div></td></tr>${editando === k ? editorBon(k) : ''}`; }).join('')}</tbody>
+        <tfoot><tr><td><b>Total</b>${+cliente?.descuento ? ` <span class="muted chico">(con el ${cant(cliente.descuento)}% del cliente${bonif ? ` y ${cant(bonif)}% del pedido` : ''})</span>` : bonif ? ` <span class="muted chico">(con el ${cant(bonif)}% del pedido)</span>` : ''}
+          <div class="ok chico" id="pr-bonificado"></div></td><td class="num"><b id="pr-total"></b></td></tr></tfoot></table>`
       : '<p class="muted">Agregá lo que pidió.</p>';
     $$('.pf-cant[data-k]', m.el).forEach(i => {
       i.oninput = () => { const k = +i.dataset.k, x = filas[k], b = cat.producto(x.producto_id)?.bulto; x.cantidad = numero(i.value) || 0;
-        $(`[data-imp="${k}"]`, m.el).textContent = plata(x.cantidad * x.precio);
+        $(`[data-imp="${k}"]`, m.el).textContent = plata(x.cantidad * precio(x));
         $(`[data-en-bultos="${k}"]`, m.el).textContent = enBultos(x.cantidad, b) ? ` · ${enBultos(x.cantidad, b)}` : ''; pintarTotal(); };
       // 2b = 2 bultos, 2b+3 (al salir del campo, para no cambiar lo que se está escribiendo)
       i.onchange = () => { const x = filas[+i.dataset.k], b = cat.producto(x.producto_id)?.bulto; if (b && /b/i.test(i.value)) { x.cantidad = cantidadConBultos(i.value, b) || 0; pintarFilas(); } };
     });
     $$('[data-bulto]', m.el).forEach(b => b.onclick = () => { const x = filas[+b.dataset.bulto], bu = +cat.producto(x.producto_id)?.bulto; if (bu) x.cantidad = sumarBulto(x.cantidad, bu); pintarFilas(); });
-    $$('[data-quitar]', m.el).forEach(b => b.onclick = () => { filas.splice(+b.dataset.quitar, 1); pintarFilas(); });
+    $$('[data-quitar]', m.el).forEach(b => b.onclick = () => { filas.splice(+b.dataset.quitar, 1); editando = null; pintarFilas(); });
+    $$('[data-bonificar]', m.el).forEach(b => b.onclick = () => { editando = editando === +b.dataset.bonificar ? null : +b.dataset.bonificar; pintarFilas(); });
+    const ed = $('.pr-bon', m.el);
+    if (ed) {
+      const x = filas[editando], tipo = $('[data-bon-tipo]', ed), v = $('[data-bon-v]', ed);
+      tipo.onchange = () => { $('[data-bon-v-l]', ed).hidden = !tipo.value; $('[data-bon-v-l]', ed).firstChild.textContent = tipo.value === 'precio' ? 'Precio' : '%'; v.value = ''; v.focus(); };
+      $('[data-bon-cerrar]', ed).onclick = () => { editando = null; pintarFilas(); };
+      $('[data-bon-ok]', ed).onclick = () => {
+        const n = numero(v.value), g = numero($('[data-bon-gratis]', ed).value) || 0;
+        if (tipo.value === 'pct' && !(n > 0 && n < 100)) return aviso('Poné el % de descuento (entre 0 y 100)');
+        if (tipo.value === 'precio' && !(n >= 0)) return aviso('Poné el precio pactado');
+        if (g < 0) return aviso('Las unidades sin cargo no pueden ser negativas');
+        x.bon = tipo.value ? { tipo: tipo.value, v: n } : null;
+        x.base = tipo.value === 'pct' ? r2(x.ref * (1 - n / 100)) : tipo.value === 'precio' ? r2(n) : x.ref;
+        const k = filas.findIndex(y => y.producto_id === x.producto_id && y.sin_cargo);
+        if (g > 0 && k >= 0) filas[k].cantidad = g;
+        else if (g > 0) filas.splice(editando + 1, 0, { producto_id: x.producto_id, nombre: x.nombre, cantidad: g, sin_cargo: true, lista: x.lista, ref: x.ref, base: 0, bon: null });
+        else if (k >= 0) filas.splice(k, 1);
+        editando = null; pintarFilas();
+      };
+    }
     pintarTotal();
   };
   q('recorrido').onchange = pintarDias;
   q('cuando').onchange = () => { $('.pr-fecha', m.el).hidden = q('cuando').value !== 'fecha'; pintarDias(); };
   if ($('#pr-elegir', m.el)) $('#pr-elegir', m.el).onclick = () => elegirCliente([], async c => {
     cliente = c; pintarCliente();
-    filas.forEach(x => { if (!x.fijo) x.precio = precioHoy(cat.producto(x.producto_id) || x); });   // con el descuento de este cliente
+    filas.forEach(x => { if (x.fijo) return; x.ref = precioHoy(cat.producto(x.producto_id) || x);   // con el descuento de este cliente
+      x.base = x.bon?.tipo === 'pct' ? r2(x.ref * (1 - x.bon.v / 100)) : x.bon?.tipo === 'precio' ? x.bon.v : x.ref; });
     pintarFilas();
     try { suyos = (await llamar('reparto_cliente', { p_cliente_id: c.id })).recorridos; } catch { suyos = []; }
     pintarRec();
@@ -395,8 +455,8 @@ async function formPedidoReparto(ped, ctx, despues, fijo = null, enSalida = null
     $('#pr-res', m.el).innerHTML = res.map(p => `<button type="button" class="rp-op" data-id="${p.id}"><b>${esc(p.nombre)}</b>
       <span class="muted chico">${plata(precioHoy(p))}${+p.bulto >= 2 ? ` · bulto de ${p.bulto}` : ''} · stock ${cant(p.stock)}</span></button>`).join('');
     $$('#pr-res .rp-op', m.el).forEach(b => b.onclick = () => {
-      const p = cat.producto(+b.dataset.id), ya = filas.find(x => x.producto_id === p.id);
-      if (ya) ya.cantidad += 1; else filas.push({ producto_id: p.id, nombre: p.nombre, cantidad: 1, precio: precioHoy(p) });
+      const p = cat.producto(+b.dataset.id), ya = filas.find(x => x.producto_id === p.id && !x.sin_cargo);
+      if (ya) ya.cantidad += 1; else filas.push({ producto_id: p.id, nombre: p.nombre, cantidad: 1, ref: precioHoy(p), base: precioHoy(p), lista: +p.precio, bon: null });
       $('#pr-buscar', m.el).value = ''; $('#pr-res', m.el).innerHTML = ''; pintarFilas();
     });
   };
@@ -407,16 +467,21 @@ async function formPedidoReparto(ped, ctx, despues, fijo = null, enSalida = null
     if (q('cuando').value === 'fecha' && !q('fecha').value) return aviso('Elegí la fecha');
     const items = filas.filter(x => +x.cantidad > 0);
     if (!items.length) return aviso('Agregá lo que pidió');
-    const renglones = items.map(x => ({ producto_id: x.producto_id, cantidad: x.cantidad }));
+    if (!admin) for (const id of new Set(items.map(x => x.producto_id))) {
+      const pct = bonificado(id);
+      if (pct > tope + 0.05) return aviso(`La bonificación de "${items.find(x => x.producto_id === id).nombre}" es del ${cant(pct)}% y tu tope es ${cant(tope)}%: la tiene que dar el dueño`);
+    }
+    const renglones = items.map(x => x.sin_cargo ? { producto_id: x.producto_id, cantidad: x.cantidad, sin_cargo: true }
+      : { producto_id: x.producto_id, cantidad: x.cantidad, precio: precio(x), ...(bonif ? { base: x.base } : {}) });
     correr(async () => {
       if (q('recorrido').value.startsWith('s')) {
         const s = calle.find(x => 's' + x.id === q('recorrido').value);
-        await llamar('sumar_pedido_a_salida', { p_salida_id: s.id, p: { cliente_id: cliente.id, items: renglones, nota: q('nota').value } });
+        await llamar('sumar_pedido_a_salida', { p_salida_id: s.id, p: { cliente_id: cliente.id, items: renglones, nota: q('nota').value, bonif: bonif || null } });
         m.cerrar(); aviso(`Pedido sumado a la hoja de ruta: ${nombreSalida(s)}`, 'ok'); return despues();
       }
       const primero = q('recorrido').value === 'primero';
       const datos = { id: ped?.id, clave, cliente_id: cliente.id, recorrido_id: primero ? null : +q('recorrido').value, primero,
-        fecha: q('cuando').value === 'fecha' ? q('fecha').value : null, items: renglones, nota: q('nota').value };
+        fecha: q('cuando').value === 'fecha' ? q('fecha').value : null, items: renglones, nota: q('nota').value, bonif: bonif || null };
       let r;
       try { r = await llamar('guardar_pedido_reparto', { p: datos }); }
       catch (e) {
@@ -450,9 +515,9 @@ const textoEntrega = p => `Entrega: ${p.fecha ? fechaCorta(p.fecha) : p.primero 
 
 // El pedido por WhatsApp al cliente: renglones, total, entrega y nota
 function whatsappPedido(p, ctx) {
-  const renglon = x => `• ${enBultos(x.cantidad, x.bulto) ? `${enBultos(x.cantidad, x.bulto)} (${cant(x.cantidad)} u.)` : cant(x.cantidad)} ${x.nombre} — ${plata(x.cantidad * x.precio)}`;
+  const renglon = x => `• ${enBultos(x.cantidad, x.bulto) ? `${enBultos(x.cantidad, x.bulto)} (${cant(x.cantidad)} u.)` : cant(x.cantidad)} ${x.nombre} — ${x.sin_cargo ? 'sin cargo' : plata(x.cantidad * x.precio)}`;
   const texto = [`*Pedido N.º ${p.numero}* — ${ctx.negocio.nombre}`, `Cliente: ${p.cliente}`, '', ...p.items.map(renglon), '',
-    `*Total: ${plata(p.total)}*${+p.descuento ? ` (con el ${cant(p.descuento)}% de descuento)` : ''}`, textoEntrega(p), p.nota ? `Nota: ${p.nota}` : ''].filter((x, i, a) => x !== '' || a[i - 1] !== '').join('\n').trim();
+    `*Total: ${plata(p.total)}*${+p.descuento || +p.bonif ? ` (con ${[+p.descuento && `el ${cant(p.descuento)}% de descuento`, +p.bonif && `${cant(p.bonif)}% de bonificación`].filter(Boolean).join(' y ')})` : ''}`, textoEntrega(p), p.nota ? `Nota: ${p.nota}` : ''].filter((x, i, a) => x !== '' || a[i - 1] !== '').join('\n').trim();
   window.open(`https://wa.me/${telefonoWhatsApp(p.telefono)}?text=${encodeURIComponent(texto)}`, '_blank', 'noopener');
 }
 
@@ -896,7 +961,7 @@ function aplicar(pa, d) {
 
 // Entregado: lo que dejó (arranca con el pedido), los envases (si el negocio los usa) y lo que cobró; el resto queda a cuenta
 function formEntrega(pa, ctx, alGuardar) {
-  let filas = (pa.items.length ? pa.items : pa.pedido).map(x => ({ producto_id: x.producto_id, nombre: x.nombre, cantidad: +x.cantidad, precio: +x.precio }));
+  let filas = (pa.items.length ? pa.items : pa.pedido).map(x => ({ producto_id: x.producto_id, nombre: x.nombre, cantidad: +x.cantidad, precio: +x.precio, lista: x.lista, sin_cargo: !!x.sin_cargo }));
   const conEnvases = (ctx.negocio.modulos || []).includes('envases') && tiposDeEnvase().length;
   let envPrevio = pa.envases || [];
   const m = modal(`Entrega a ${pa.cliente}`, `<form class="form" id="f-ent">
@@ -944,7 +1009,7 @@ function formEntrega(pa, ctx, alGuardar) {
   const envases = () => $$('.env-venta', m.el).map(fs => ({ tipo_id: +fs.dataset.tipo, entregados: parseInt($('[name=env-ent]', fs).value || 0, 10),
     retirados: parseInt($('[name=env-ret]', fs).value || 0, 10), modo: $('[name=env-modo]', fs).value })).filter(e => e.entregados || e.retirados);
   const pintarFilas = () => {
-    $('#ent-filas', m.el).innerHTML = filas.length ? `<table class="tabla"><tbody>${filas.map((x, k) => `<tr><td>${esc(x.nombre)}<div class="muted chico">${plata(x.precio)} c/u${(b => b ? ` · <button type="button" class="link chico" data-bulto="${k}">${textoBotonBulto(x.cantidad, b)}</button>${enBultos(x.cantidad, b) ? ` · ${enBultos(x.cantidad, b)}` : ''}` : '')(cat.producto(x.producto_id)?.bulto)}</div></td>
+    $('#ent-filas', m.el).innerHTML = filas.length ? `<table class="tabla"><tbody>${filas.map((x, k) => `<tr><td>${esc(x.nombre)}${x.sin_cargo ? ' <span class="ok chico">🎁 sin cargo</span>' : ''}<div class="muted chico">${x.sin_cargo ? '' : plata(x.precio) + ' c/u'}${(b => b ? ` · <button type="button" class="link chico" data-bulto="${k}">${textoBotonBulto(x.cantidad, b)}</button>${enBultos(x.cantidad, b) ? ` · ${enBultos(x.cantidad, b)}` : ''}` : '')(cat.producto(x.producto_id)?.bulto)}</div></td>
       <td class="num nowrap"><button type="button" class="btn chico" data-menos="${k}">−</button> <input class="input pf-cant" data-k="${k}" inputmode="decimal" value="${x.cantidad}"> <button type="button" class="btn chico" data-mas="${k}">+</button></td></tr>`).join('')}</tbody></table>`
       : '<p class="muted">No dejó nada. Agregá productos o tocá Cancelar.</p>';
     $$('.pf-cant[data-k]', m.el).forEach(i => i.oninput = () => { filas[+i.dataset.k].cantidad = numero(i.value) || 0; pintarTotal(); });
@@ -961,9 +1026,9 @@ function formEntrega(pa, ctx, alGuardar) {
     const res = t ? (cat.porCodigoDeBarras(t) ? [cat.porCodigoDeBarras(t)] : cat.buscar(t, 6)) : [];
     $('#ent-res', m.el).innerHTML = res.map(p => `<button type="button" class="rp-op" data-id="${p.id}"><b>${esc(p.nombre)}</b> <span class="muted chico">${plata(p.precio)}</span></button>`).join('');
     $$('#ent-res .rp-op', m.el).forEach(b => b.onclick = () => {
-      const p = cat.producto(+b.dataset.id), ya = filas.find(x => x.producto_id === p.id);
+      const p = cat.producto(+b.dataset.id), ya = filas.find(x => x.producto_id === p.id && !x.sin_cargo);
       // con el descuento fijo del cliente (mayoristas), como lo que ya traía la parada
-      if (ya) ya.cantidad += 1; else filas.push({ producto_id: p.id, nombre: p.nombre, cantidad: 1, precio: r2(+p.precio * (1 - (+pa.descuento || 0) / 100)) });
+      if (ya) ya.cantidad += 1; else filas.push({ producto_id: p.id, nombre: p.nombre, cantidad: 1, precio: r2(+p.precio * (1 - (+pa.descuento || 0) / 100)), lista: +p.precio });
       $('#ent-buscar', m.el).value = ''; $('#ent-res', m.el).innerHTML = ''; pintarFilas();
     });
   };
@@ -974,7 +1039,8 @@ function formEntrega(pa, ctx, alGuardar) {
     const items = filas.filter(x => +x.cantidad > 0);
     if (!items.length) return aviso('No dejó nada: marcá "No quiso" o agregá productos');
     m.cerrar();
-    alGuardar({ estado: 'entregado', items: items.map(x => ({ producto_id: x.producto_id, nombre: x.nombre, cantidad: +x.cantidad, precio: x.precio })),
+    alGuardar({ estado: 'entregado', items: items.map(x => ({ producto_id: x.producto_id, nombre: x.nombre, cantidad: +x.cantidad, precio: x.sin_cargo ? 0 : x.precio,
+      ...(x.lista != null ? { lista: x.lista } : {}), ...(x.sin_cargo ? { sin_cargo: true } : {}) })),
       envases: conEnvases ? envases() : [], efectivo: numero(q('efectivo').value) || 0, transferencia: numero(q('transferencia').value) || 0, nota: q('nota').value.trim() });
   };
   pintarFilas();
