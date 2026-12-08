@@ -16,7 +16,7 @@ select set_config('prueba.mp_hoy', ((now() at time zone 'America/Argentina/Bueno
 select set_config('prueba.mp_clave', gen_random_uuid()::text, false);
 select set_config('prueba.mp_p', public.guardar_pedido_reparto(jsonb_build_object('cliente_id', current_setting('prueba.my_cli'), 'primero', true,
   'fecha', current_setting('prueba.mp_hoy'), 'clave', current_setting('prueba.mp_clave'), 'nota', 'Entrar por el portón',
-  'items', jsonb_build_array(jsonb_build_object('producto_id', current_setting('prueba.my_gas'), 'cantidad', 24)))), false);
+  'items', jsonb_build_array(jsonb_build_object('producto_id', current_setting('prueba.my_gas'), 'cantidad', 24))))::text, false);
 select pruebas.ok((current_setting('prueba.mp_p')::jsonb ->> 'numero')::int > 0
   and (current_setting('prueba.mp_p')::jsonb ->> 'numero')::int = (select max(numero) from public.pedidos_reparto where negocio_id = current_setting('prueba.neg_c')::uuid),
   'tiene número: el último del negocio');
@@ -43,7 +43,7 @@ select set_config('prueba.mp_p2', public.guardar_pedido_reparto(jsonb_build_obje
   'fecha', current_setting('prueba.mp_hoy'), 'items', jsonb_build_array(
     jsonb_build_object('producto_id', current_setting('prueba.my_gas'), 'cantidad', 12),
     jsonb_build_object('producto_id', current_setting('prueba.my_gas'), 'cantidad', 2),
-    jsonb_build_object('producto_id', current_setting('prueba.mp_yerba'), 'cantidad', 3)))), false);
+    jsonb_build_object('producto_id', current_setting('prueba.mp_yerba'), 'cantidad', 3))))::text, false);
 select pruebas.ok((select (x ->> 'precio')::numeric = 850 and (x ->> 'cantidad')::numeric = 14 from jsonb_array_elements(current_setting('prueba.mp_p2')::jsonb -> 'items') x
   where (x ->> 'producto_id')::bigint = current_setting('prueba.my_gas')::bigint), 'al cambiarlo, lo que ya estaba sigue a 850 (y el mismo producto dos veces se suma)');
 select pruebas.ok((select (x ->> 'precio')::numeric = 1700 from jsonb_array_elements(current_setting('prueba.mp_p2')::jsonb -> 'items') x
