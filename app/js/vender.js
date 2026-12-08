@@ -2,7 +2,7 @@
 // La cuenta (promociones, descuentos, recargos, dos medios de pago) es la misma que hace la base; la que vale es la de la base.
 import { llamar } from './base.js';
 import * as cat from './catalogo.js';
-import { $, $$, esc, plata, cant, numero, aviso, correr, modal, confirmar, pedirAutorizacion, cargaSinGuardar, formaVisible, enBultos, cantidadConBultos } from './ui.js';
+import { $, $$, esc, plata, cant, numero, aviso, correr, modal, confirmar, pedirAutorizacion, cargaSinGuardar, formaVisible, enBultos, cantidadConBultos, textoBotonBulto, sumarBulto } from './ui.js';
 import { botonCamara } from './escaner.js';
 import { formCliente, textoSaldo } from './clientes.js';
 import { imprimir, ticketVenta } from './impresion.js';
@@ -133,7 +133,7 @@ export async function pantallaVender(vista, ctx) {
             <span class="v-lector" id="lector"><i></i><span></span></span></label>
           <div id="resultados" class="resultados flotan" hidden></div>
         </div>
-        <p class="v-tip">Tip: escribí <kbd>3*</kbd> antes del código para cargar 3 unidades · <kbd>↓</kbd> y <kbd>Enter</kbd> elige de la lista; <kbd>Enter</kbd> solo, lo que no está cargado · clic en el precio para cambiarlo</p>
+        <p class="v-tip">Tip: escribí <kbd>3*</kbd> antes del código para cargar 3 unidades${cat.productos().some(p => +p.bulto >= 2) ? ' (<kbd>2b*</kbd>: 2 bultos)' : ''} · <kbd>↓</kbd> y <kbd>Enter</kbd> elige de la lista; <kbd>Enter</kbd> solo, lo que no está cargado · clic en el precio para cambiarlo</p>
         <div id="accesos"></div>
         <div class="v-barra">
           <button class="v-btn" id="encargo" ${conModulo('encargos') ? '' : 'hidden'} title="Un cliente encarga algo sin pagarlo (o con seña)">📋 Encargo</button>
@@ -172,7 +172,18 @@ export async function pantallaVender(vista, ctx) {
     if (!(p.precio > 0)) return { error: `${p.nombre} no tiene precio cargado` };
     return { p, cantidad: r3(imp / p.precio), importe: r2(imp) };
   }
-  const separarCantidad = texto => { const m = texto.match(/^(\d+(?:[.,]\d+)?)\s*\*\s*(.+)$/); return m ? [numero(m[1]), m[2].trim()] : [1, texto]; };
+  const separarCantidad = texto => {
+    const b = texto.match(/^(\d*)\s*b\s*\*\s*(.+)$/i);   // b* = 1 bulto, 2b* = 2 bultos
+    if (b) return [+b[1] || 1, b[2].trim(), true];
+    const m = texto.match(/^(\d+(?:[.,]\d+)?)\s*\*\s*(.+)$/); return m ? [numero(m[1]), m[2].trim()] : [1, texto];
+  };
+  // en bultos: las unidades del bulto del producto (si no tiene bulto cargado, se avisa y van como unidades)
+  const unidades = (p, n, enBultos) => {
+    if (!enBultos || p.por_peso) return n;
+    if (+p.bulto >= 2) return n * +p.bulto;
+    aviso(`"${p.nombre}" no tiene cargadas las unidades por bulto (en Productos): se agregó como ${n === 1 ? 'una unidad' : n + ' unidades'}`, 'info');
+    return n;
+  };
   // Buscar por nombre: primero los productos del negocio; debajo, los del catálogo general que no tiene (pedidos a la base
   // con una pausa, desde 3 letras). Elegir uno del catálogo general abre el alta rápida con su código, nombre y precio de referencia.
   let esperaGeneral = null, pedidoGeneral = 0;
@@ -204,7 +215,7 @@ export async function pantallaVender(vista, ctx) {
     if (e.key === 'Escape') { escaner.value = ''; res.hidden = true; return; }
     if (e.key !== 'Enter') return;
     e.preventDefault();
-    const [n, texto] = separarCantidad(escaner.value.trim());
+    const [n, texto, enB] = separarCantidad(escaner.value.trim());
     if (!texto) return;
     const bal = leerBalanza(texto);
     if (bal?.error) { escaner.select(); sonidoError(); return aviso(bal.error); }
@@ -216,7 +227,7 @@ export async function pantallaVender(vista, ctx) {
     // un código, o el que se eligió con las flechas; Enter sin elegir nada es "no está cargado"
     const p = cat.porCodigoDeBarras(texto) || (!res.hidden && marcado >= 0 && sugeridos[marcado]) || null;
     if (p?._general) return delGeneral(p._general, n > 0 ? n : 1);
-    if (p) return agregar(p, n > 0 ? n : 1);
+    if (p) return agregar(p, unidades(p, n > 0 ? n : 1, enB));
     // no está: se ofrece crearlo con lo mínimo (queda "a revisar" en Productos) o venderlo como Varios. Arriba van los
     // parecidos, por si era uno de esos (así un Enter de costumbre no duplica el producto). Un código que no está, suena.
     const esCodigo = /^\d{6,}$/.test(texto);
@@ -238,8 +249,8 @@ export async function pantallaVender(vista, ctx) {
     $$('[data-alta]', res).forEach(b => b.onmousedown = e => { e.preventDefault(); escaner.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
     $$('[data-k]', res).forEach(b => b.onmousedown = e => {
       e.preventDefault();
-      const p = sugeridos[+b.dataset.k], n = separarCantidad(escaner.value.trim())[0] || 1;
-      if (p._general) delGeneral(p._general, n); else agregar(p, n);
+      const [n0, , enB] = separarCantidad(escaner.value.trim()), p = sugeridos[+b.dataset.k], n = n0 || 1;
+      if (p._general) delGeneral(p._general, n); else agregar(p, unidades(p, n, enB));
     });
   }
   // Uno del catálogo general que el negocio no tiene: el alta rápida con su código (completa nombre, marca y contenido)
@@ -474,7 +485,7 @@ export async function pantallaVender(vista, ctx) {
         <div class="v-nom"><b title="${esc(i.nombre)}">${esc(i.nombre)}</b><small>${i.producto_id && !p ? '<span class="mal">ya no está en el catálogo</span>'
           : i.encargo ? `📋 Encargo #${i.encargo.numero} de ${esc(i.encargo.a_nombre)}${+i.encargo.sena ? ` · seña ${plata(i.encargo.sena)}` : ''}`
           : !i.producto_id ? (i.nuevo ? `Producto nuevo${i.nuevo.cantidad > 1 ? ` · ${i.nuevo.cantidad} x ${plata(i.nuevo.precio)}` : ''} · se crea al subir` : 'Varios · precio libre') : i.por_peso ? (i.etiqueta != null ? 'Etiqueta de balanza' : 'Por kilo') : esc(p?.codigo || '')}</small>${falta
-          ? `<span class="v-sin-stock" title="Se lleva más de lo que hay: al cobrar se puede dejar para entregar después">Stock en sistema: ${cant(Math.max(0, +p.stock))}${p.por_peso ? ' kg' : ''}</span>` : ''}${p?.bulto && !i.por_peso ? `<span class="v-bulto"><button class="link" data-bulto="${k}" tabindex="-1" title="Sumar un bulto (${p.bulto} unidades). También: 2b en la cantidad = 2 bultos">+ bulto de ${p.bulto}</button>${enBultos(i.cantidad, p.bulto) ? ` · ${enBultos(i.cantidad, p.bulto)}` : ''}</span>` : ''}${(pr => pr
+          ? `<span class="v-sin-stock" title="Se lleva más de lo que hay: al cobrar se puede dejar para entregar después">Stock en sistema: ${cant(Math.max(0, +p.stock))}${p.por_peso ? ' kg' : ''}</span>` : ''}${p?.bulto && !i.por_peso ? `<span class="v-bulto"><button class="link" data-bulto="${k}" tabindex="-1" title="Bulto de ${p.bulto} unidades. También: b* o 2b* antes del código, o 2b en la cantidad">${textoBotonBulto(i.cantidad, p.bulto)}</button>${enBultos(i.cantidad, p.bulto) ? ` · ${enBultos(i.cantidad, p.bulto)}` : ''}</span>` : ''}${(pr => pr
           ? `<span class="v-promo" title="Promoción aplicada: ${esc(pr.nombre)}"><span>🎁 ${esc(pr.nombre)} −${plata(pr.descuento)}</span><button data-sin-promo="${pr.promocion_id}" title="Quitar la promoción de esta venta" tabindex="-1">×</button></span>` : '')(promoDe(aplicadas, k))}</div>
         ${!i.producto_id ? '<span class="v-der-txt">1</span>' : i.por_peso
           ? `<input class="v-kg" data-cant="${k}" value="${cant(i.cantidad)}" inputmode="decimal" title="Kilos">`
@@ -498,7 +509,7 @@ export async function pantallaVender(vista, ctx) {
     });
     $$('[data-bulto]', t).forEach(b => b.onclick = () => {
       const i = venta.items[+b.dataset.bulto], p = cat.producto(i.producto_id);
-      if (p?.bulto) i.cantidad += +p.bulto;
+      if (p?.bulto) i.cantidad = sumarBulto(i.cantidad, p.bulto);
       pintar(); enfocar();
     });
     $$('[data-cant]', t).forEach(inp => {
