@@ -4,7 +4,7 @@
 //   del turno y lugar para las firmas, para archivar o para que el dueño controle el cierre de un empleado.
 // - La lista de Clientes como se ve (📄 PDF en los filtros: Todos o Deben, la búsqueda y el orden): con "Deben", una columna
 //   en blanco para anotar lo cobrado, para salir a cobrar con la hoja.
-import { plata, dia, hoyDia, fecha, hora, textoVence, textoPdf, formaVisible } from './ui.js';
+import { plata, cant, dia, hoyDia, fecha, hora, textoVence, textoPdf, formaVisible, enBultos } from './ui.js';
 
 const libs = () => Promise.all([import('https://cdn.jsdelivr.net/npm/jspdf@4.2.1/+esm'), import('https://cdn.jsdelivr.net/npm/jspdf-autotable@5.0.9/+esm')])
   .then(([{ jsPDF }, { autoTable }]) => ({ jsPDF, autoTable }));
@@ -218,4 +218,41 @@ export async function pdfFlujo(r, ctx, periodo) {
   }
   pieDeHojas(doc, `${n.nombre} · Ingresos y egresos ${desde === hasta ? 'del ' + desde : `del ${desde} al ${hasta}`}`);
   doc.save(archivo(`ingresos y egresos ${r.desde}${r.hasta !== r.desde ? ' al ' + r.hasta : ''}`));
+}
+
+// ---------- Nota de pedido (Reparto: el pedido que levanta el preventista o se anota en el local) ----------
+// p: un pedido de `pedidos_reparto` (número, cliente, renglones con precio y bulto, total, entrega, nota). Para el cliente o para
+// armarlo en el depósito; no es una factura.
+export async function pdfNotaPedido(p, ctx) {
+  const { jsPDF, autoTable } = await libs();
+  const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+  const { n, y } = encabezado(doc, ctx, `Nota de pedido N.º ${p.numero}`);
+  doc.setFontSize(11);
+  let d = textoPdf(doc, `Cliente: ${p.cliente}`, 14, y);
+  doc.setFontSize(10);
+  const lugar = [p.direccion, p.localidad].filter(Boolean).join(', ');
+  if (lugar || p.telefono) d += textoPdf(doc, [lugar, p.telefono && 'tel. ' + p.telefono].filter(Boolean).join(' · '), 14, y + 6 + d);
+  const entrega = p.fecha ? dia(p.fecha) : p.primero ? 'cuanto antes' : 'el próximo reparto';
+  d += textoPdf(doc, `Pedido del ${fecha(p.creado)}${p.por ? ` · lo tomó ${p.por}` : ''} · entrega: ${entrega}${p.primero ? '' : ` (${p.recorrido})`}`, 14, y + (lugar || p.telefono ? 12 : 6) + d);
+  const y0 = y + (lugar || p.telefono ? 18 : 12) + d;
+  const cantidad = x => { const b = enBultos(x.cantidad, x.bulto); return b ? `${cant(x.cantidad)}\n${b}` : cant(x.cantidad); };
+  autoTable(doc, {
+    startY: y0, head: [['Cantidad', 'Producto', 'Precio c/u', 'Importe']],
+    body: p.items.map(x => [cantidad(x), x.nombre + (x.codigo ? `\n${x.codigo}` : ''), plata(x.precio), plata(x.cantidad * x.precio)]),
+    foot: [[{ content: 'TOTAL', colSpan: 3 }, { content: plata(p.total), styles: { halign: 'right' } }]],
+    theme: 'grid', styles: { fontSize: 10, cellPadding: 1.8, valign: 'top', lineColor: [190, 190, 190], lineWidth: 0.2 },
+    headStyles: { fillColor: OSCURO, textColor: 255 }, footStyles: { fillColor: CLARO, textColor: 20, fontSize: 11 },
+    columnStyles: { 0: { cellWidth: 28, halign: 'right' }, 2: { cellWidth: 30, halign: 'right' }, 3: { cellWidth: 32, halign: 'right' } },
+    didParseCell: x => { if (x.section === 'head' && x.column.index !== 1) x.cell.styles.halign = 'right'; },
+    showHead: 'everyPage', margin: { left: 14, right: 14, bottom: 16 },
+  });
+  let fin = doc.lastAutoTable.finalY + 7;
+  doc.setFontSize(10);
+  if (+p.descuento) fin += textoPdf(doc, `Precios con el ${cant(p.descuento)}% de descuento del cliente.`, 14, fin) + 6;
+  if (p.nota) fin += textoPdf(doc, `Nota: ${p.nota}`, 14, fin) + 6;
+  if (fin > 260) { doc.addPage(); fin = 30; }
+  doc.setDrawColor(150); doc.line(14, fin + 18, 84, fin + 18); doc.line(126, fin + 18, 196, fin + 18);
+  doc.setFontSize(9); doc.setTextColor(90); doc.text('Firma del cliente', 14, fin + 23); doc.text('Entregó', 126, fin + 23); doc.setTextColor(0);
+  pieDeHojas(doc, `${n.nombre} · Nota de pedido N.º ${p.numero} · no válido como factura`);
+  doc.save(archivo(`pedido ${p.numero} ${p.cliente}`));
 }

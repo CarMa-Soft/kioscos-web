@@ -8,12 +8,14 @@ import * as cat from './catalogo.js';
 import { $, $$, esc, cant, plata, numero, aviso, correr, modal, confirmar, subpantalla, tarjeta, telefonoWhatsApp, enBultos, cantidadConBultos, textoBotonBulto, sumarBulto } from './ui.js';
 import { cargarParaVender, envasesDeLaVenta, tiposDeEnvase, MODOS } from './envases.js';
 import { formCliente } from './clientes.js';
+import { pdfNotaPedido } from './informes_pdf.js';
 
 const DIAS = ['', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 const DIA_CORTO = ['', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'];
 const hoyDia = () => ((new Date().getDay() + 6) % 7) + 1;   // 1 lunes … 7 domingo
 export const textoDias = d => !d?.length ? 'sin días' : d.length === 7 ? 'todos los días' : d.map(x => DIA_CORTO[x]).join(', ');
-export const textoPedido = p => p?.length ? p.map(x => `${cant(x.cantidad)} ${x.nombre}`).join(', ') : '';
+export const textoPedido = p => p?.length ? p.map(x => { const b = enBultos(x.cantidad, x.bulto ?? cat.producto(x.producto_id)?.bulto);
+  return `${b ? `${b} (${cant(x.cantidad)})` : cant(x.cantidad)} ${x.nombre}`; }).join(', ') : '';
 
 // ---------- La sección Reparto ----------
 
@@ -52,16 +54,17 @@ export async function pantallaReparto(vista, ctx) {
   vista.innerHTML = `<div class="cabecera"><div><h2>Reparto</h2>
       <p class="muted">Hoy es ${DIAS[hoy].toLowerCase()}: ${deHoy.length ? `toca${deHoy.length === 1 ? '' : 'n'} <b>${deHoy.map(r => esc(r.nombre)).join(', ')}</b>` : 'no toca ningún recorrido'}.
         Para salir a repartir, tocá <b>Salir</b>: se arma la hoja de ruta con los clientes en orden y lo que se lleva a cada uno.</p></div>
-      <div class="acciones"><button class="btn primario" id="rp-nuevo-pedido" title="Un pedido de una vez: entra solo en la hoja de ruta del día">+ Pedido</button>
+      <div class="acciones"><button class="btn primario" id="rp-nuevo-pedido" title="Anotar un pedido de un cliente: entra solo en la hoja de ruta (también sin señal)">+ Pedido</button>
         <button class="btn" id="rp-envio" title="Salir ya a llevar algo (una garrafa): una hoja de ruta sin recorrido">🚚 Envío rápido</button>
         </div></div>
     <div id="rp-cola"></div>
     ${pedidos.length ? seccion('pedidos', '📦', 'Pedidos para repartir', pedidos.length, 'Lo que hay que llevar: entra solo en la hoja de ruta cuando sale el repartidor.',
       `<div class="rp-lista">${pedidos.map(p => `<div class="rp-tarjeta rp-pedido-t">
         <div class="rp-cab"><span class="rp-nombre">${esc(p.cliente)}</span>${estadoPedido(p)}</div>
-        <div class="muted chico">${p.primero ? '🚀 el primero que salga' : `${p.fecha ? fechaCorta(p.fecha) : 'próximo reparto'} · ${esc(p.recorrido)}`}</div>
-        <div class="rp-det">📦 ${esc(textoPedido(p.items))}</div>${p.nota ? `<div class="muted chico">📝 ${esc(p.nota)}</div>` : ''}
-        ${marcado(p) ? '' : `<div class="fila"><button class="btn chico" data-ed-pedido="${p.id}">Cambiar</button><button class="btn chico peligro" data-cancelar-pedido="${p.id}">Cancelar</button></div>`}</div>`).join('')}</div>`) : ''}
+        <div class="muted chico">N.º ${p.numero} · ${p.primero ? `🚀 ${p.fecha ? fechaCorta(p.fecha) : 'cuanto antes'}` : `${p.fecha ? fechaCorta(p.fecha) : 'próximo reparto'} · ${esc(p.recorrido)}`}${p.por ? ` · tomó ${esc(p.por)}` : ''}</div>
+        <div class="rp-det">📦 ${esc(textoPedido(p.items))}</div><div class="chico">Total <b>${plata(p.total)}</b></div>${p.nota ? `<div class="muted chico">📝 ${esc(p.nota)}</div>` : ''}
+        <div class="fila">${marcado(p) ? '' : `<button class="btn chico" data-ed-pedido="${p.id}">Cambiar</button><button class="btn chico peligro" data-cancelar-pedido="${p.id}">Cancelar</button>`}
+          <button class="btn chico" data-pdf-pedido="${p.id}" title="Nota de pedido en PDF">📄</button>${p.telefono ? `<button class="btn chico" data-wa-pedido="${p.id}" title="Mandarle el pedido por WhatsApp">💬</button>` : ''}</div></div>`).join('')}</div>`) : ''}
     ${calle.length ? seccion('calle', '🛵', 'En la calle ahora', calle.length, 'Repartidores que están repartiendo: se les puede sumar un pedido.',
       `<div class="rp-lista">${calle.map(tarjetaSalida).join('')}</div>`) : ''}
     ${listas.length ? seccion('rendir', '💵', 'Para rendir', listas.length, 'Ya marcaron todas las paradas: falta contar la plata y pasar las ventas a la caja.',
@@ -84,6 +87,8 @@ export async function pantallaReparto(vista, ctx) {
   $('#rp-envio').onclick = () => formEnvio(ctx, s => { guardarSalida(s); hoja(s.id); });
   $$('[data-ed-pedido]', vista).forEach(b => b.onclick = () => formPedidoReparto(pedidos.find(p => p.id === +b.dataset.edPedido), ctx, ctx.recargar));
   $$('[data-cancelar-pedido]', vista).forEach(b => b.onclick = () => cancelarPedido(pedidos.find(p => p.id === +b.dataset.cancelarPedido), ctx.recargar));
+  $$('[data-pdf-pedido]', vista).forEach(b => b.onclick = () => correr(() => pdfNotaPedido(pedidos.find(p => p.id === +b.dataset.pdfPedido), ctx)));
+  $$('[data-wa-pedido]', vista).forEach(b => b.onclick = () => whatsappPedido(pedidos.find(p => p.id === +b.dataset.waPedido), ctx));
   $$('.rp-tarjeta[data-id]', vista).forEach(el => tarjeta(el, () => abrir(+el.dataset.id)));
   $$('.rp-salida', vista).forEach(el => tarjeta(el, () => hoja(+el.dataset.salida)));
   $$('[data-ir-salida]', vista).forEach(b => b.onclick = () => hoja(+b.dataset.irSalida));
@@ -99,10 +104,12 @@ export async function pantallaReparto(vista, ctx) {
 
   function sinSenal() {
     const guardadas = salidasGuardadas();
-    vista.innerHTML = `<h2>Reparto</h2><p class="aviso">Sin señal. ${guardadas.length ? 'Podés seguir con las hojas de ruta abiertas en este celular:' : 'No hay hojas de ruta abiertas en este celular.'}</p>
+    vista.innerHTML = `<div class="cabecera"><h2>Reparto</h2><div class="acciones"><button class="btn primario" id="rp-nuevo-pedido">+ Pedido</button></div></div>
+      <p class="aviso">Sin señal. ${guardadas.length ? 'Podés seguir con las hojas de ruta abiertas en este celular:' : 'No hay hojas de ruta abiertas en este celular.'} Los pedidos que anotes quedan en el celular y se suben solos cuando vuelve.</p>
       <div id="rp-cola"></div><div class="rp-lista">${guardadas.map(s => `<div class="rp-tarjeta rp-salida" data-salida="${s.id}"><div class="rp-nombre">${esc(s.recorrido || 'Envío')}</div>
         <div class="muted">${fechaCorta(s.fecha)}</div></div>`).join('')}</div>`;
     pintarCola($('#rp-cola'));
+    $('#rp-nuevo-pedido').onclick = () => formPedidoReparto(null, ctx, () => pintarCola($('#rp-cola')));
     $$('.rp-salida', vista).forEach(el => tarjeta(el, () => hoja(+el.dataset.salida)));
   }
 
@@ -193,7 +200,10 @@ function formRecorrido(r, ctx, despues) {
 // Elegir un cliente (los que no están en yaEstan). Si no está, "+ Nuevo cliente" lo da de alta ahí mismo (con lo que se buscó
 // como nombre, o como teléfono si eran números) y queda elegido.
 async function elegirCliente(yaEstan, alElegir, admin = false) {
-  const todos = (await llamar('clientes')).filter(c => c.activo !== false && !yaEstan.includes(c.id));
+  let lista;
+  try { lista = await llamar('clientes'); escribir(claveClientes(), lista.filter(c => c.activo !== false)); }
+  catch (e) { if (e.codigo !== 'red') throw e; lista = leer(claveClientes(), []); }   // sin señal: la última lista que vio este celular
+  const todos = lista.filter(c => c.activo !== false && !yaEstan.includes(c.id));
   const m = modal('Elegir cliente', `<div class="fila"><input class="input crece" id="rp-buscar" placeholder="Buscá por nombre, dirección o teléfono" autocomplete="off" autofocus>
       <button type="button" class="btn primario" id="rp-nuevo-cli">+ Nuevo cliente</button></div>
     <div class="rp-elegir" id="rp-res"></div><div class="fila fin"><button type="button" class="btn" data-cerrar>Cancelar</button></div>`);
@@ -289,18 +299,31 @@ export async function repartoDelCliente(cont, cliente, ctx, alCambiar) {
   $$('[data-cancelar-pedido]', cont).forEach(b => b.onclick = () => cancelarPedido(peds.find(p => p.id === +b.dataset.cancelarPedido), alCambiar));
 }
 
-// ---------- Pedidos ocasionales ("traeme 3 bidones el jueves") ----------
-// Para un recorrido y una fecha (o el próximo reparto). Al salir ese día entra solo en la hoja de ruta (y si ya salió, en el momento).
+// ---------- Pedidos ("traeme 3 bidones el jueves"; en un mayorista, el pedido que levanta el preventista) ----------
+// Para un recorrido y una fecha (o el próximo reparto), o sin recorrido ("el primero que salga", con o sin fecha). Al salir ese día
+// entra solo en la hoja de ruta (y si ya salió, en el momento). El precio queda fijo al anotarlo (el de hoy, con el descuento del
+// cliente): lo pone la base; acá se muestra la misma cuenta. Sin señal (un pedido nuevo), queda en el celular y se sube solo.
 async function formPedidoReparto(ped, ctx, despues, fijo = null, enSalida = null) {
-  const [recorridos, sal] = await Promise.all([llamar('recorridos'), ped ? { salidas: [] } : llamar('salidas')]);
+  const sinSenalAhora = e => e?.codigo === 'red';
+  let recorridos, sal;
+  try {
+    [recorridos, sal] = await Promise.all([llamar('recorridos'), ped ? { salidas: [] } : llamar('salidas')]);
+    escribir(claveRecorridos(), recorridos);
+  } catch (e) {
+    if (!sinSenalAhora(e) || ped) throw e;
+    recorridos = leer(claveRecorridos(), []); sal = { salidas: [] };   // sin señal: lo que quedó guardado en el celular
+  }
   // las hojas de ruta que están en la calle: el pedido puede entrar ya en una (sumar_pedido_a_salida)
   const calle = sal.salidas.filter(s => s.estado === 'abierta' && s.pendientes > 0 || s.id === enSalida);
   const nombreSalida = s => `${s.envio ? 'Envío' : s.recorrido || 'Salida'}${s.repartidor ? ` de ${s.repartidor}` : ''}${s.envio && s.creado ? ` (${new Date(s.creado).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })} hs)` : ''}`;
-  let cliente = fijo?.cliente || (ped ? { id: ped.cliente_id, nombre: ped.cliente } : null);
+  let cliente = fijo?.cliente || (ped ? { id: ped.cliente_id, nombre: ped.cliente, descuento: ped.descuento } : null);
   let suyos = fijo?.recorridos || null;
-  let filas = (ped?.items || []).map(x => ({ producto_id: x.producto_id, nombre: x.nombre, cantidad: +x.cantidad }));
-  const m = modal(ped ? 'Cambiar pedido' : 'Pedido para repartir', `<form class="form" id="f-pr">
-      <div class="fila"><b class="crece" id="pr-cliente">${cliente ? esc(cliente.nombre) : '<span class="muted">Sin cliente</span>'}</b>
+  const clave = ped ? null : crypto.randomUUID();   // el mismo pedido mandado dos veces (sin señal) no se anota dos veces
+  // fijo: el precio que ya tenía en el pedido (no cambia); lo nuevo, al de hoy con el descuento del cliente
+  let filas = (ped?.items || []).map(x => ({ producto_id: x.producto_id, nombre: x.nombre, cantidad: +x.cantidad, precio: +x.precio, fijo: true }));
+  const precioHoy = p => r2(+p.precio * (1 - (+cliente?.descuento || 0) / 100));
+  const m = modal(ped ? `Cambiar el pedido N.º ${ped.numero}` : 'Nuevo pedido', `<form class="form" id="f-pr">
+      <div class="fila"><b class="crece" id="pr-cliente"></b>
         ${fijo || ped ? '' : '<button type="button" class="btn chico" id="pr-elegir">Elegir cliente</button>'}</div>
       <div class="fila"><label class="crece">Lo lleva<select class="input" name="recorrido"></select></label>
         <label class="crece">Para<select class="input" name="cuando"><option value="">El próximo reparto</option><option value="fecha" ${ped?.fecha ? 'selected' : ''}>Un día</option></select></label>
@@ -312,40 +335,62 @@ async function formPedidoReparto(ped, ctx, despues, fijo = null, enSalida = null
       <label>Nota <span class="muted">(opcional)</span><input class="input" name="nota" maxlength="300" value="${esc(ped?.nota || '')}" placeholder="Dejar en portería"></label>
       <div class="fila fin"><button type="button" class="btn" data-cerrar>Cancelar</button><button class="btn primario">Guardar</button></div></form>`, { ancho: true });
   const f = $('#f-pr', m.el), q = n => $(`[name=${n}]`, f);
+  const pintarCliente = () => {
+    $('#pr-cliente', m.el).innerHTML = cliente ? `${esc(cliente.nombre)}${+cliente.descuento ? ` <span class="ok chico">−${cant(cliente.descuento)}%</span>` : ''}` : '<span class="muted">Sin cliente</span>';
+  };
   const pintarRec = () => {
     const ids = (suyos || []).map(x => x.id);
     const orden = [...recorridos.filter(r => ids.includes(r.id)), ...recorridos.filter(r => !ids.includes(r.id))];
-    const elegido = enSalida ? 's' + enSalida : ped ? (ped.primero ? 'primero' : ped.recorrido_id) : (ids.length === 1 ? ids[0] : null);
-    q('recorrido').innerHTML = `${elegido ? '' : '<option value="">Elegí el recorrido</option>'}${calle.length ? `<optgroup label="🛵 En la calle ahora: entra ya en su hoja de ruta">${calle.map(s => `<option value="s${s.id}" ${'s' + s.id === elegido ? 'selected' : ''}>🛵 ${esc(nombreSalida(s))}</option>`).join('')}</optgroup><optgroup label="Para después">` : ''}<option value="primero" ${elegido === 'primero' ? 'selected' : ''}>🚀 El primero que salga (cualquier recorrido o un envío rápido)</option>${orden.map(r => `<option value="${r.id}" ${r.id === elegido ? 'selected' : ''}>${esc(r.nombre)} (${esc(textoDias(r.dias))})${ids.includes(r.id) ? ' ★' : ''}</option>`).join('')}${calle.length ? '</optgroup>' : ''}`;
+    // sin recorridos (un mayorista que reparte por pedido): "el primero que salga", con o sin fecha
+    const elegido = enSalida ? 's' + enSalida : ped ? (ped.primero ? 'primero' : ped.recorrido_id) : (ids.length === 1 ? ids[0] : !recorridos.length ? 'primero' : null);
+    q('recorrido').innerHTML = `${elegido ? '' : '<option value="">Elegí el recorrido</option>'}${calle.length ? `<optgroup label="🛵 En la calle ahora: entra ya en su hoja de ruta">${calle.map(s => `<option value="s${s.id}" ${'s' + s.id === elegido ? 'selected' : ''}>🛵 ${esc(nombreSalida(s))}</option>`).join('')}</optgroup><optgroup label="Para después">` : ''}<option value="primero" ${elegido === 'primero' ? 'selected' : ''}>🚀 ${recorridos.length ? 'El primero que salga (cualquier recorrido o un envío rápido)' : 'La próxima salida (o un envío)'}</option>${orden.map(r => `<option value="${r.id}" ${r.id === elegido ? 'selected' : ''}>${esc(r.nombre)} (${esc(textoDias(r.dias))})${ids.includes(r.id) ? ' ★' : ''}</option>`).join('')}${calle.length ? '</optgroup>' : ''}`;
     pintarDias();
   };
   const pintarDias = () => {
     const v = q('recorrido').value, primero = v === 'primero', ya = v.startsWith('s'), r = recorridos.find(x => x.id === +v);
-    q('cuando').closest('label').hidden = primero || ya; if (primero || ya) { q('cuando').value = ''; $('.pr-fecha', m.el).hidden = true; }
+    q('cuando').closest('label').hidden = ya; if (ya) { q('cuando').value = ''; $('.pr-fecha', m.el).hidden = true; }
+    q('cuando').options[0].textContent = primero ? 'Cuanto antes' : 'El próximo reparto';
     $('#pr-dias', m.el).textContent = ya ? 'Entra ya en esa hoja de ruta: al repartidor le aparece con un aviso. Si no llega a entregarlo, queda para el primero que salga.'
-      : primero ? 'Lo lleva la próxima salida que se arme (de cualquier recorrido), o un envío rápido si lo elegís.' : r ? `${r.nombre} sale: ${textoDias(r.dias)}.` : '';
+      : primero ? (q('cuando').value === 'fecha' ? 'Lo lleva la salida de ese día (de cualquier recorrido) o un envío que lo elija.' : 'Lo lleva la próxima salida que se arme (de cualquier recorrido), o un envío rápido si lo elegís.')
+      : r ? `${r.nombre} sale: ${textoDias(r.dias)}.` : '';
   };
+  const total = () => r2(filas.reduce((a, x) => a + (+x.cantidad || 0) * x.precio, 0));
+  const pintarTotal = () => { const t = $('#pr-total', m.el); if (t) t.textContent = plata(total()); };
   const pintarFilas = () => {
-    $('#pr-filas', m.el).innerHTML = filas.length ? `<table class="tabla"><tbody>${filas.map((x, k) => `<tr><td>${esc(x.nombre)}</td>
-      <td class="num nowrap"><input class="input pf-cant" data-k="${k}" inputmode="decimal" value="${x.cantidad}"> <button type="button" class="btn chico peligro" data-quitar="${k}">✕</button></td></tr>`).join('')}</tbody></table>`
+    $('#pr-filas', m.el).innerHTML = filas.length ? `<table class="tabla pr-tabla"><tbody>${filas.map((x, k) => { const b = cat.producto(x.producto_id)?.bulto;
+      return `<tr><td>${esc(x.nombre)}<div class="muted chico">${plata(x.precio)} c/u${b ? ` · <button type="button" class="link chico" data-bulto="${k}">${textoBotonBulto(x.cantidad, b)}</button>` : ''}<span data-en-bultos="${k}">${enBultos(x.cantidad, b) ? ` · ${enBultos(x.cantidad, b)}` : ''}</span></div></td>
+        <td class="num nowrap"><input class="input pf-cant" data-k="${k}" inputmode="decimal" value="${x.cantidad}"> <button type="button" class="btn chico peligro" data-quitar="${k}" title="Sacar">✕</button>
+          <div class="chico" data-imp="${k}">${plata(x.cantidad * x.precio)}</div></td></tr>`; }).join('')}</tbody>
+        <tfoot><tr><td><b>Total</b>${+cliente?.descuento ? ` <span class="muted chico">(con el ${cant(cliente.descuento)}% del cliente)</span>` : ''}</td><td class="num"><b id="pr-total"></b></td></tr></tfoot></table>`
       : '<p class="muted">Agregá lo que pidió.</p>';
-    $$('.pf-cant[data-k]', m.el).forEach(i => i.oninput = () => { filas[+i.dataset.k].cantidad = numero(i.value); });
+    $$('.pf-cant[data-k]', m.el).forEach(i => {
+      i.oninput = () => { const k = +i.dataset.k, x = filas[k], b = cat.producto(x.producto_id)?.bulto; x.cantidad = numero(i.value) || 0;
+        $(`[data-imp="${k}"]`, m.el).textContent = plata(x.cantidad * x.precio);
+        $(`[data-en-bultos="${k}"]`, m.el).textContent = enBultos(x.cantidad, b) ? ` · ${enBultos(x.cantidad, b)}` : ''; pintarTotal(); };
+      // 2b = 2 bultos, 2b+3 (al salir del campo, para no cambiar lo que se está escribiendo)
+      i.onchange = () => { const x = filas[+i.dataset.k], b = cat.producto(x.producto_id)?.bulto; if (b && /b/i.test(i.value)) { x.cantidad = cantidadConBultos(i.value, b) || 0; pintarFilas(); } };
+    });
+    $$('[data-bulto]', m.el).forEach(b => b.onclick = () => { const x = filas[+b.dataset.bulto], bu = +cat.producto(x.producto_id)?.bulto; if (bu) x.cantidad = sumarBulto(x.cantidad, bu); pintarFilas(); });
     $$('[data-quitar]', m.el).forEach(b => b.onclick = () => { filas.splice(+b.dataset.quitar, 1); pintarFilas(); });
+    pintarTotal();
   };
   q('recorrido').onchange = pintarDias;
-  q('cuando').onchange = () => { $('.pr-fecha', m.el).hidden = q('cuando').value !== 'fecha'; };
+  q('cuando').onchange = () => { $('.pr-fecha', m.el).hidden = q('cuando').value !== 'fecha'; pintarDias(); };
   if ($('#pr-elegir', m.el)) $('#pr-elegir', m.el).onclick = () => elegirCliente([], async c => {
-    cliente = c; $('#pr-cliente', m.el).textContent = c.nombre;
+    cliente = c; pintarCliente();
+    filas.forEach(x => { if (!x.fijo) x.precio = precioHoy(cat.producto(x.producto_id) || x); });   // con el descuento de este cliente
+    pintarFilas();
     try { suyos = (await llamar('reparto_cliente', { p_cliente_id: c.id })).recorridos; } catch { suyos = []; }
     pintarRec();
   }, ctx.yo.rol === 'admin');
   $('#pr-buscar', m.el).oninput = () => {
     const t = $('#pr-buscar', m.el).value.trim();
     const res = t ? (cat.porCodigoDeBarras(t) ? [cat.porCodigoDeBarras(t)] : cat.buscar(t, 6)) : [];
-    $('#pr-res', m.el).innerHTML = res.map(p => `<button type="button" class="rp-op" data-id="${p.id}"><b>${esc(p.nombre)}</b></button>`).join('');
+    $('#pr-res', m.el).innerHTML = res.map(p => `<button type="button" class="rp-op" data-id="${p.id}"><b>${esc(p.nombre)}</b>
+      <span class="muted chico">${plata(precioHoy(p))}${+p.bulto >= 2 ? ` · bulto de ${p.bulto}` : ''} · stock ${cant(p.stock)}</span></button>`).join('');
     $$('#pr-res .rp-op', m.el).forEach(b => b.onclick = () => {
       const p = cat.producto(+b.dataset.id), ya = filas.find(x => x.producto_id === p.id);
-      if (ya) ya.cantidad += 1; else filas.push({ producto_id: p.id, nombre: p.nombre, cantidad: 1 });
+      if (ya) ya.cantidad += 1; else filas.push({ producto_id: p.id, nombre: p.nombre, cantidad: 1, precio: precioHoy(p) });
       $('#pr-buscar', m.el).value = ''; $('#pr-res', m.el).innerHTML = ''; pintarFilas();
     });
   };
@@ -356,19 +401,50 @@ async function formPedidoReparto(ped, ctx, despues, fijo = null, enSalida = null
     if (q('cuando').value === 'fecha' && !q('fecha').value) return aviso('Elegí la fecha');
     const items = filas.filter(x => +x.cantidad > 0);
     if (!items.length) return aviso('Agregá lo que pidió');
+    const renglones = items.map(x => ({ producto_id: x.producto_id, cantidad: x.cantidad }));
     correr(async () => {
       if (q('recorrido').value.startsWith('s')) {
         const s = calle.find(x => 's' + x.id === q('recorrido').value);
-        await llamar('sumar_pedido_a_salida', { p_salida_id: s.id, p: { cliente_id: cliente.id, items: items.map(x => ({ producto_id: x.producto_id, cantidad: x.cantidad })), nota: q('nota').value } });
+        await llamar('sumar_pedido_a_salida', { p_salida_id: s.id, p: { cliente_id: cliente.id, items: renglones, nota: q('nota').value } });
         m.cerrar(); aviso(`Pedido sumado a la hoja de ruta: ${nombreSalida(s)}`, 'ok'); return despues();
       }
       const primero = q('recorrido').value === 'primero';
-      await llamar('guardar_pedido_reparto', { p: { id: ped?.id, cliente_id: cliente.id, recorrido_id: primero ? null : +q('recorrido').value, primero,
-        fecha: !primero && q('cuando').value === 'fecha' ? q('fecha').value : null, items: items.map(x => ({ producto_id: x.producto_id, cantidad: x.cantidad })), nota: q('nota').value } });
-      m.cerrar(); aviso('Pedido anotado: entra en la hoja de ruta de ese día', 'ok'); despues();
+      const datos = { id: ped?.id, clave, cliente_id: cliente.id, recorrido_id: primero ? null : +q('recorrido').value, primero,
+        fecha: q('cuando').value === 'fecha' ? q('fecha').value : null, items: renglones, nota: q('nota').value };
+      let r;
+      try { r = await llamar('guardar_pedido_reparto', { p: datos }); }
+      catch (e) {
+        if (!sinSenalAhora(e) || ped) throw e;
+        // sin señal: queda en el celular y se sube solo cuando vuelve (con su clave: no se anota dos veces)
+        encolarPedido({ clave, datos, cliente: cliente.nombre, total: total(), cuando: new Date().toISOString() });
+        m.cerrar(); aviso('Sin señal: el pedido quedó guardado en el celular y se sube solo cuando vuelva', 'info'); return despues();
+      }
+      m.cerrar(); despues();
+      pedidoAnotado(r, ctx, !!ped);
     });
   };
-  pintarRec(); pintarFilas();
+  pintarCliente(); pintarRec(); pintarFilas();
+}
+
+// Recién anotado: la nota de pedido (PDF) y mandarla por WhatsApp al cliente
+function pedidoAnotado(p, ctx, cambio) {
+  const m = modal(`Pedido N.º ${p.numero} ${cambio ? 'cambiado' : 'anotado'}`, `<p><b>${esc(p.cliente)}</b> · ${esc(textoPedido(p.items))}</p>
+    <p>Total: <b>${plata(p.total)}</b> · ${esc(textoEntrega(p))}</p>
+    <div class="fila fin"><button class="btn" id="pa-pdf">📄 Nota de pedido</button>
+      ${p.telefono ? '<button class="btn" id="pa-wa">💬 Mandar por WhatsApp</button>' : ''}<button class="btn primario" data-cerrar>Listo</button></div>`);
+  $('#pa-pdf', m.el).onclick = () => correr(() => pdfNotaPedido(p, ctx));
+  if (p.telefono) $('#pa-wa', m.el).onclick = () => whatsappPedido(p, ctx);
+}
+
+// Cuándo se entrega, en palabras
+const textoEntrega = p => `Entrega: ${p.fecha ? fechaCorta(p.fecha) : p.primero ? 'cuanto antes' : 'el próximo reparto'}${p.primero ? '' : ` (${p.recorrido})`}`;
+
+// El pedido por WhatsApp al cliente: renglones, total, entrega y nota
+function whatsappPedido(p, ctx) {
+  const renglon = x => `• ${enBultos(x.cantidad, x.bulto) ? `${enBultos(x.cantidad, x.bulto)} (${cant(x.cantidad)} u.)` : cant(x.cantidad)} ${x.nombre} — ${plata(x.cantidad * x.precio)}`;
+  const texto = [`*Pedido N.º ${p.numero}* — ${ctx.negocio.nombre}`, `Cliente: ${p.cliente}`, '', ...p.items.map(renglon), '',
+    `*Total: ${plata(p.total)}*${+p.descuento ? ` (con el ${cant(p.descuento)}% de descuento)` : ''}`, textoEntrega(p), p.nota ? `Nota: ${p.nota}` : ''].filter((x, i, a) => x !== '' || a[i - 1] !== '').join('\n').trim();
+  window.open(`https://wa.me/${telefonoWhatsApp(p.telefono)}?text=${encodeURIComponent(texto)}`, '_blank', 'noopener');
 }
 
 // ---------- Envío rápido ----------
@@ -433,7 +509,7 @@ async function formEnvio(ctx, alCrear) {
 }
 
 async function cancelarPedido(p, despues) {
-  if (!await confirmar('Cancelar pedido', `¿Cancelar el pedido de ${p.cliente} (${textoPedido(p.items)})?`, 'Cancelar pedido')) return;
+  if (!await confirmar('Cancelar pedido', `¿Cancelar el pedido${p.numero ? ` N.º ${p.numero}` : ''} de ${p.cliente} (${textoPedido(p.items)})?`, 'Cancelar pedido')) return;
   correr(async () => { await llamar('cancelar_pedido_reparto', { p_id: p.id }); aviso('Pedido cancelado', 'ok'); despues(); });
 }
 
@@ -446,6 +522,9 @@ const r2 = n => Math.round((+n || 0) * 100) / 100;
 let negocio = null;
 const claveSalida = id => `kioscos.reparto.salida.${negocio}.${id}`;
 const claveCola = () => `kioscos.reparto.cola.${negocio}`;
+const clavePedidos = () => `kioscos.reparto.pedidos.${negocio}`;      // pedidos anotados sin señal
+const claveClientes = () => `kioscos.reparto.clientes.${negocio}`;    // para elegir el cliente sin señal
+const claveRecorridos = () => `kioscos.reparto.recorridos.${negocio}`;
 const leer = (k, def) => { try { return JSON.parse(localStorage.getItem(k) || 'null') ?? def; } catch { return def; } };
 const escribir = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch { /* sin lugar */ } };
 
@@ -460,12 +539,14 @@ function salidasGuardadas() {
 }
 
 const cola = () => leer(claveCola(), []);
+const colaPedidos = () => leer(clavePedidos(), []);
+function encolarPedido(x) { escribir(clavePedidos(), [...colaPedidos().filter(y => y.clave !== x.clave), x]); pintarCola($('#rp-cola')); }
 let subiendo = false, alSubir = null, refresco = null;
 function iniciarCola(ctx) {
   if (negocio === ctx.negocio.id) return;
   negocio = ctx.negocio.id;
   window.addEventListener('online', () => subirCola());
-  setInterval(() => { if (cola().length) subirCola(); }, 30000);
+  setInterval(() => { if (cola().length || colaPedidos().length) subirCola(); }, 30000);
   subirCola();
 }
 function encolar(paradaId, datos) {
@@ -484,14 +565,23 @@ async function subirCola() {
       }
       escribir(claveCola(), cola().filter(y => !(y.parada === x.parada && y.cuando === x.cuando)));
     }
+    for (const x of colaPedidos()) {   // los pedidos anotados sin señal (con su clave: reintentar no los duplica)
+      try { const r = await llamar('guardar_pedido_reparto', { p: x.datos }); aviso(`Se subió el pedido de ${x.cliente}: N.º ${r.numero}`, 'ok'); }
+      catch (e) {
+        if (e.codigo === 'red' || e.codigo === 'sesion') break;
+        aviso(`No se pudo subir el pedido de ${x.cliente}: ${e.message}`);
+      }
+      escribir(clavePedidos(), colaPedidos().filter(y => y.clave !== x.clave));
+    }
   } finally { subiendo = false; pintarCola($('#rp-cola')); alSubir?.(); }
 }
 function pintarCola(el) {
   if (!el) return;
-  const n = cola().length;
-  el.innerHTML = n ? `<p class="aviso rp-sin-senal">📶 ${n} parada${n === 1 ? '' : 's'} marcada${n === 1 ? '' : 's'} sin señal: se suben solas cuando vuelve.
+  const n = cola().length, ps = colaPedidos();
+  const que = [n ? `${n} parada${n === 1 ? '' : 's'} marcada${n === 1 ? '' : 's'}` : '', ps.length ? `${ps.length} pedido${ps.length === 1 ? '' : 's'} (${esc(ps.map(x => x.cliente).join(', '))})` : ''].filter(Boolean).join(' y ');
+  el.innerHTML = que ? `<p class="aviso rp-sin-senal">📶 ${que} sin señal: se suben solos cuando vuelve.
     <button class="btn chico" id="rp-subir">Subir ahora</button></p>` : '';
-  if (n) $('#rp-subir', el).onclick = () => subirCola();
+  if (que) $('#rp-subir', el).onclick = () => subirCola();
 }
 
 const ESTADO = { pendiente: ['⏳', 'Pendiente'], entregado: ['✅', 'Entregado'], no_estaba: ['🚪', 'No estaba'], no_quiso: ['✋', 'No quiso'] };
