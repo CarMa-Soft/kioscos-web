@@ -808,7 +808,7 @@ Solapa de Reportes con el mismo período: la plata que entró y salió, por grup
 - El reparto sigue en "Reparto" (abajo).
 
 ## Mayorista (rubro `mayorista`; plan en 4 etapas, un PR cada una)
-- Plan: **1** descuento por cliente y bultos (hecha, base 71) · **2** levantar el pedido (hecha, base 72) · **3** salida de pedidos (hecha, base 73) · **4** venta en caliente (salida con carga: el stock pasa del depósito al vehículo
+- Plan: **1** descuento por cliente y bultos (hecha, base 71) · **2** levantar el pedido (hecha, base 72) · **3** salida de pedidos (hecha, base 73) · **4** venta en caliente (hecha, base 75: salida con carga: el stock pasa del depósito al vehículo
   al salir; vender a cualquiera en la calle; al rendir, lo que vuelve regresa al depósito y se ven los faltantes).
 - **Descuento fijo del cliente** (`clientes.descuento`, 0–99,99 %, null = no tiene; en la ficha, solo el dueño lo cambia:
   `guardar_cliente` lo toca solo si viene `descuento`, 0 lo saca). Vender lo pone solo como descuento general en % al elegir el
@@ -864,6 +864,24 @@ Solapa de Reportes con el mismo período: la plata que entró y salió, por grup
     de la parada; N.º de pedido; "Recibí conforme" y firmas; "no válido como factura"). Cada parada tiene su "📄 Remito".
   - El bulto y el código salen del catálogo (`paraPdf` en reparto.js). `salida()` trae por parada `localidad`, `doc_tipo`, `documento`,
     `condicion_iva` y el `numero` de sus pedidos.
+
+- **Venta en caliente** (etapa 4, base 75, tests/74): el vehículo sale con mercadería para vender a cualquiera en la calle.
+  - Reparto → "🚛 Salir a vender" (siempre): el mismo `formSalirConPedidos(..., vender = true)` con la sección "Carga para vender en la
+    calle" (buscar producto, cantidad con bultos; el stock en rojo si no alcanza). `crear_envio` con `carga [{producto_id, cantidad}]`:
+    `salidas.carga` = lo de las paradas + lo extra, y **baja del stock al salir** (`mover_vehiculo`, movimiento tipo `vehiculo` con
+    `salida_id`; la ficha de stock lo muestra como "Vehículo"). Puede salir sin pedidos ni cliente.
+  - `salida()` trae `vehiculo {carga, vuelve, ventas}` (solo con carga); `salidas()` suma lo cobrado en la calle y trae `con_carga` y
+    `ventas_calle`. Hoja de ruta: "🚛 En el vehículo" (`enVehiculo`: subió / vendido / para pedidos / queda; rendida: volvió) y las
+    ventas en la calle con 📄 Remito (consumidor final si no hay cliente) y Anular (`anular_venta_calle`, solo antes de rendir).
+  - **💵 Vender** (`formVentaCalle`): cliente opcional (con su descuento; lo que no paga queda a cuenta) o consumidor final (cobra justo
+    el total); solo productos del vehículo y hasta lo que queda libre. `vender_en_calle(salida, p)` guarda en `salida_ventas` (con
+    `clave`: repetida devuelve lo mismo); el tope del empleado como en el pedido. **Sin señal**: queda en el celular
+    (`kioscos.reparto.ventas.<negocio>`) y `subirCola` la sube; mientras tanto se ve "📶 sin subir".
+  - **Rendir** (de a una: `rendir_salidas` no manda lo que volvió): las ventas en la calle salen en la tabla (🛒) y suman; "Lo que volvió
+    en el vehículo" pide contar cada producto (`p.vuelve`, obligatorio con carga). `rendir_salida` devuelve toda la carga al stock,
+    registra paradas y ventas en la calle con `registrar_venta` (que descuentan el stock como siempre) y lo que falta (carga − vendido −
+    volvió) queda como movimiento "Faltante del vehículo" (o sobrante); devuelve `faltantes`. `anular_salida` no deja si hay ventas en
+    la calle y devuelve la carga.
 
 ## Reparto (módulo reparto: app/js/reparto.js)
 - **Recorridos** (`recorridos`, sección **Reparto**): nombre (zona), días de visita (`dias` 1 lunes … 7 domingo), repartidor

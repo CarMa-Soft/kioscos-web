@@ -39,7 +39,7 @@ export async function pantallaReparto(vista, ctx) {
   const hoy = hoyDia();
   const deHoy = lista.filter(r => r.dias.includes(hoy));
   const salidaDe = id => sal.hoy.find(h => h.id === id)?.salida_id;
-  const listas = sal.salidas.filter(s => s.estado === 'abierta' && s.paradas && !s.pendientes);   // todo marcado: falta rendir
+  const listas = sal.salidas.filter(s => s.estado === 'abierta' && s.paradas && !s.pendientes && !s.con_carga);   // todo marcado: falta rendir (con carga: se rinde desde la hoja)
   const calle = sal.salidas.filter(s => s.estado === 'abierta' && !listas.includes(s));          // el repartidor está repartiendo
   const otras = sal.salidas.filter(s => s.estado !== 'abierta');                                   // rendidas (las últimas)
   const sueltos = pedidos.filter(p => p.estado === 'pendiente' && p.primero);                      // sin recorrido: salen con "Salir con pedidos"
@@ -48,9 +48,9 @@ export async function pantallaReparto(vista, ctx) {
   const tarjetaSalida = s => {
     const listo = listas.includes(s);
     return `<div class="rp-tarjeta rp-salida ${s.estado}" data-salida="${s.id}">
-        <div class="rp-cab"><span class="rp-nombre">${s.envio ? '🚚 Envío' : esc(s.recorrido || 'Salida')}</span>${s.estado === 'rendida' ? '<span class="rp-hoy rendida">rendida</span>' : listo ? '<span class="rp-hoy falta">falta rendir</span>' : '<span class="rp-hoy">en la calle</span>'}</div>
+        <div class="rp-cab"><span class="rp-nombre">${s.con_carga ? '🚛 ' : ''}${s.envio ? (s.con_carga ? 'Venta en la calle' : '🚚 Envío') : esc(s.recorrido || 'Salida')}</span>${s.estado === 'rendida' ? '<span class="rp-hoy rendida">rendida</span>' : listo ? '<span class="rp-hoy falta">falta rendir</span>' : '<span class="rp-hoy">en la calle</span>'}</div>
         <div class="muted chico">${fechaCorta(s.fecha)}${s.envio && s.creado ? ' · ' + new Date(s.creado).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) + ' hs' : ''}${s.repartidor ? ` · ${esc(s.repartidor)}` : ''}</div>
-        <div class="rp-det"><span>📍 ${s.paradas - s.pendientes} de ${s.paradas} paradas</span><span>💵 ${plata(s.efectivo)} en efectivo</span></div>
+        <div class="rp-det">${s.paradas ? `<span>📍 ${s.paradas - s.pendientes} de ${s.paradas} paradas</span>` : ''}${s.con_carga ? `<span>🛒 ${s.ventas_calle} venta${s.ventas_calle === 1 ? '' : 's'} en la calle</span>` : ''}<span>💵 ${plata(s.efectivo)} en efectivo</span></div>
         ${s.estado === 'abierta' ? `<div class="fila rp-pie">${listo ? '<span class="rp-falta">✔ Todo marcado</span>' : `<button class="btn chico" data-sumar="${s.id}" title="Un pedido que llegó mientras reparte: le aparece en la hoja de ruta">+ Sumarle un pedido</button>`}
           <button class="btn chico ${listo ? 'primario' : ''}" data-ir-salida="${s.id}">${listo && admin ? 'Abrir y rendir ›' : 'Abrir ›'}</button></div>` : ''}</div>`;
   };
@@ -59,6 +59,7 @@ export async function pantallaReparto(vista, ctx) {
         Para salir a repartir, tocá <b>Salir</b>: se arma la hoja de ruta con los clientes en orden y lo que se lleva a cada uno.</p></div>
       <div class="acciones"><button class="btn primario" id="rp-nuevo-pedido" title="Anotar un pedido de un cliente: entra solo en la hoja de ruta (también sin señal)">+ Pedido</button>
         <button class="btn" id="rp-envio" title="Salir ya a llevar algo (una garrafa): una hoja de ruta sin recorrido">🚚 Envío rápido</button>
+        <button class="btn" id="rp-salir-vender" title="El vehículo sale con mercadería para vender en la calle (y los pedidos que quieras): baja del stock al salir">🚛 Salir a vender</button>
         </div></div>
     <div id="rp-cola"></div>
     ${pedidos.length ? seccion('pedidos', '📦', 'Pedidos para repartir', pedidos.length, 'Lo que hay que llevar: entra solo en la hoja de ruta cuando sale el repartidor.',
@@ -90,6 +91,7 @@ export async function pantallaReparto(vista, ctx) {
   $('#rp-nuevo-pedido').onclick = () => formPedidoReparto(null, ctx, ctx.recargar);
   $('#rp-envio').onclick = () => formEnvio(ctx, s => { guardarSalida(s); hoja(s.id); });
   if ($('#rp-salir-pedidos')) $('#rp-salir-pedidos').onclick = () => formSalirConPedidos(sueltos, ctx, s => { guardarSalida(s); hoja(s.id); });
+  $('#rp-salir-vender').onclick = () => formSalirConPedidos(sueltos, ctx, s => { guardarSalida(s); hoja(s.id); }, true);
   $$('[data-ed-pedido]', vista).forEach(b => b.onclick = () => formPedidoReparto(pedidos.find(p => p.id === +b.dataset.edPedido), ctx, ctx.recargar));
   $$('[data-cancelar-pedido]', vista).forEach(b => b.onclick = () => cancelarPedido(pedidos.find(p => p.id === +b.dataset.cancelarPedido), ctx.recargar));
   $$('[data-pdf-pedido]', vista).forEach(b => b.onclick = () => correr(() => pdfNotaPedido(pedidos.find(p => p.id === +b.dataset.pdfPedido), ctx)));
@@ -597,6 +599,7 @@ let negocio = null;
 const claveSalida = id => `kioscos.reparto.salida.${negocio}.${id}`;
 const claveCola = () => `kioscos.reparto.cola.${negocio}`;
 const clavePedidos = () => `kioscos.reparto.pedidos.${negocio}`;      // pedidos anotados sin señal
+const claveVentas = () => `kioscos.reparto.ventas.${negocio}`;        // ventas en la calle hechas sin señal
 const claveClientes = () => `kioscos.reparto.clientes.${negocio}`;    // para elegir el cliente sin señal
 const claveRecorridos = () => `kioscos.reparto.recorridos.${negocio}`;
 const leer = (k, def) => { try { return JSON.parse(localStorage.getItem(k) || 'null') ?? def; } catch { return def; } };
@@ -615,12 +618,21 @@ function salidasGuardadas() {
 const cola = () => leer(claveCola(), []);
 const colaPedidos = () => leer(clavePedidos(), []);
 function encolarPedido(x) { escribir(clavePedidos(), [...colaPedidos().filter(y => y.clave !== x.clave), x]); pintarCola($('#rp-cola')); }
+const colaVentas = () => leer(claveVentas(), []);
+function encolarVenta(x) { escribir(claveVentas(), [...colaVentas().filter(y => y.clave !== x.clave), x]); return subirCola(); }
+// lo vendido en la calle que todavía no subió, encima de lo que vino de la base
+function ventasEnCola(s) {
+  if (!s.vehiculo) return s;
+  const ya = new Set(s.vehiculo.ventas.map(v => v.clave));
+  for (const x of colaVentas()) if (x.salida === s.id && !ya.has(x.clave)) s.vehiculo.ventas.push({ ...x.venta, pendiente: true });
+  return s;
+}
 let subiendo = false, alSubir = null, refresco = null;
 function iniciarCola(ctx) {
   if (negocio === ctx.negocio.id) return;
   negocio = ctx.negocio.id;
   window.addEventListener('online', () => subirCola());
-  setInterval(() => { if (cola().length || colaPedidos().length) subirCola(); }, 30000);
+  setInterval(() => { if (cola().length || colaPedidos().length || colaVentas().length) subirCola(); }, 30000);
   subirCola();
 }
 function encolar(paradaId, datos) {
@@ -647,12 +659,21 @@ async function subirCola() {
       }
       escribir(clavePedidos(), colaPedidos().filter(y => y.clave !== x.clave));
     }
+    for (const x of colaVentas()) {   // las ventas en la calle (con su clave: reintentar no las duplica)
+      try { guardarSalida(ventasEnCola(await llamar('vender_en_calle', { p_salida_id: x.salida, p: x.datos }))); }
+      catch (e) {
+        if (e.codigo === 'red' || e.codigo === 'sesion') break;
+        aviso(`No se pudo subir una venta en la calle (${x.venta.cliente || 'consumidor final'}, ${plata(x.venta.importe)}): ${e.message}`);
+      }
+      escribir(claveVentas(), colaVentas().filter(y => y.clave !== x.clave));
+    }
   } finally { subiendo = false; pintarCola($('#rp-cola')); alSubir?.(); }
 }
 function pintarCola(el) {
   if (!el) return;
-  const n = cola().length, ps = colaPedidos();
-  const que = [n ? `${n} parada${n === 1 ? '' : 's'} marcada${n === 1 ? '' : 's'}` : '', ps.length ? `${ps.length} pedido${ps.length === 1 ? '' : 's'} (${esc(ps.map(x => x.cliente).join(', '))})` : ''].filter(Boolean).join(' y ');
+  const n = cola().length, ps = colaPedidos(), vs = colaVentas().length;
+  const que = [n ? `${n} parada${n === 1 ? '' : 's'} marcada${n === 1 ? '' : 's'}` : '', ps.length ? `${ps.length} pedido${ps.length === 1 ? '' : 's'} (${esc(ps.map(x => x.cliente).join(', '))})` : '',
+    vs ? `${vs} venta${vs === 1 ? '' : 's'} en la calle` : ''].filter(Boolean).join(' y ');
   el.innerHTML = que ? `<p class="aviso rp-sin-senal">📶 ${que} sin señal: se suben solos cuando vuelve.
     <button class="btn chico" id="rp-subir">Subir ahora</button></p>` : '';
   if (que) $('#rp-subir', el).onclick = () => subirCola();
@@ -667,16 +688,23 @@ const paraPdf = s => ({ ...s, carga: conDatos(s.carga),
 // atrasados y los "cuanto antes"; los de otro día, sin tildar), se acomodan en el orden de la vuelta (de entrada, por
 // localidad y dirección) y se sale: una hoja de ruta con una parada por cliente en ese orden (crear_envio), con su hoja de
 // carga y sus remitos.
-function formSalirConPedidos(pend, ctx, alCrear) {
+function formSalirConPedidos(pend, ctx, alCrear, vender = false) {
+  const extra = [];   // la carga para vender en la calle: [{ producto_id, nombre, cantidad }]
   const hoy = new Date().toLocaleDateString('sv');
   const clave = p => [p.localidad || '~', p.direccion || '~', p.cliente].map(x => x.toLowerCase());
   const orden = [...pend].sort((a, b) => { const x = clave(a), y = clave(b);
     for (let i = 0; i < 3; i++) { const c = x[i].localeCompare(y[i], 'es'); if (c) return c; } return a.numero - b.numero; });
   const marcados = new Set(orden.filter(p => !p.fecha || p.fecha <= hoy).map(p => p.id));
-  const m = modal('🚚 Salir con pedidos', `<form class="form" id="f-sal-p">
+  const m = modal(vender ? '🚛 Salir a vender' : '🚚 Salir con pedidos', `<form class="form" id="f-sal-p">
       <label>Repartidor<select class="input" name="repartidor">${(ctx.usuarios || []).map(u => `<option value="${u.id}" ${u.id === ctx.yo.id ? 'selected' : ''}>${esc(u.nombre)}</option>`).join('')}</select></label>
-      <p class="muted chico">Tildá lo que sale ahora y acomodalo en el orden de la vuelta con ↑ ↓: así queda la hoja de ruta.</p>
-      <div id="sp-lista" class="tabla-caja"></div>
+      ${orden.length ? `<h3>Pedidos</h3><p class="muted chico">Tildá lo que sale ahora y acomodalo en el orden de la vuelta con ↑ ↓: así queda la hoja de ruta.</p>
+      <div id="sp-lista" class="tabla-caja"></div>` : '<div id="sp-lista" hidden></div>'}
+      <details class="sp-vender" ${vender ? 'open' : ''}><summary><b>🚛 Carga para vender en la calle</b> <span class="muted chico">(opcional)</span></summary>
+        <p class="muted chico">Lo que sube al vehículo además de los pedidos, para vender a cualquiera en la calle. Al salir baja del stock (los pedidos también);
+          al rendir se cuenta lo que volvió y se ve si falta algo.</p>
+        <div id="sp-extra"></div>
+        <label>Agregar producto<input class="input" id="sp-buscar" placeholder="Buscá por nombre o código" autocomplete="off"></label>
+        <div class="rp-elegir" id="sp-res"></div></details>
       <p id="sp-carga" class="chico"></p>
       <div class="fila fin"><button type="button" class="btn" data-cerrar>Cancelar</button><button class="btn primario" id="sp-salir">Salir</button></div></form>`, { ancho: true });
   const pintar = () => {
@@ -689,21 +717,44 @@ function formSalirConPedidos(pend, ctx, alCrear) {
         <td class="num nowrap">${plata(p.total)}<div><button type="button" class="btn chico" data-subir="${k}" ${k ? '' : 'disabled'} title="Antes">↑</button><button type="button" class="btn chico" data-bajar="${k}" ${k < orden.length - 1 ? '' : 'disabled'} title="Después">↓</button></div></td></tr>`).join('')}</tbody></table>`;
     const carga = new Map();
     for (const p of sel) for (const x of p.items) { const y = carga.get(x.producto_id); if (y) y.cantidad += +x.cantidad; else carga.set(x.producto_id, { ...x, cantidad: +x.cantidad }); }
-    const n = new Set(sel.map(p => p.cliente_id)).size;
-    $('#sp-carga', m.el).innerHTML = sel.length ? `<b>Carga:</b> ${esc(textoPedido([...carga.values()].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))))}<br>
-      ${n} cliente${n === 1 ? '' : 's'} · total ${plata(sel.reduce((a, p) => a + +p.total, 0))}` : '<span class="muted">Tildá al menos un pedido.</span>';
-    $('#sp-salir', m.el).textContent = sel.length ? `Salir con ${n} cliente${n === 1 ? '' : 's'}` : 'Salir';
+    for (const x of extra.filter(x => +x.cantidad > 0)) { const y = carga.get(x.producto_id); if (y) y.cantidad += +x.cantidad; else carga.set(x.producto_id, { ...x, cantidad: +x.cantidad }); }
+    const n = new Set(sel.map(p => p.cliente_id)).size, conExtra = extra.some(x => +x.cantidad > 0);
+    $('#sp-carga', m.el).innerHTML = carga.size ? `<b>${conExtra ? 'Sube al vehículo' : 'Carga'}:</b> ${esc(textoPedido([...carga.values()].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'))))}
+      ${sel.length ? `<br>${n} cliente${n === 1 ? '' : 's'} · total ${plata(sel.reduce((a, p) => a + +p.total, 0))}` : ''}`
+      : `<span class="muted">${orden.length ? 'Tildá al menos un pedido o cargá mercadería para vender.' : 'Cargá la mercadería para vender.'}</span>`;
+    $('#sp-salir', m.el).textContent = conExtra ? 'Salir a vender' : sel.length ? `Salir con ${n} cliente${n === 1 ? '' : 's'}` : 'Salir';
+    $('#sp-extra', m.el).innerHTML = extra.length ? `<table class="tabla pr-tabla"><tbody>${extra.map((x, k) => { const b = cat.producto(x.producto_id)?.bulto;
+      return `<tr><td>${esc(x.nombre)}<div class="muted chico"><span class="${+x.cantidad > (cat.producto(x.producto_id)?.stock ?? 0) ? 'mal' : ''}">stock ${cant(cat.producto(x.producto_id)?.stock ?? 0)}</span>${b ? ` · <button type="button" class="link chico" data-ex-bulto="${k}">${textoBotonBulto(x.cantidad, b)}</button>` : ''}${enBultos(x.cantidad, b) ? ` · ${enBultos(x.cantidad, b)}` : ''}</div></td>
+        <td class="num nowrap"><input class="input pf-cant" data-ex="${k}" inputmode="decimal" value="${x.cantidad}"> <button type="button" class="btn chico peligro" data-ex-quitar="${k}" title="Sacar">✕</button></td></tr>`; }).join('')}</tbody></table>` : '';
+    $$('[data-ex]', m.el).forEach(i => {
+      i.oninput = () => { extra[+i.dataset.ex].cantidad = numero(i.value) || 0; };
+      i.onchange = () => { const x = extra[+i.dataset.ex], b = cat.producto(x.producto_id)?.bulto; if (b && /b/i.test(i.value)) x.cantidad = cantidadConBultos(i.value, b) || 0; pintar(); };
+    });
+    $$('[data-ex-bulto]', m.el).forEach(b => b.onclick = () => { const x = extra[+b.dataset.exBulto], bu = +cat.producto(x.producto_id)?.bulto; if (bu) x.cantidad = sumarBulto(x.cantidad, bu); pintar(); });
+    $$('[data-ex-quitar]', m.el).forEach(b => b.onclick = () => { extra.splice(+b.dataset.exQuitar, 1); pintar(); });
     $$('[data-ped]', m.el).forEach(i => i.onchange = () => { if (i.checked) marcados.add(+i.dataset.ped); else marcados.delete(+i.dataset.ped); pintar(); });
     $$('[data-subir]', m.el).forEach(b => b.onclick = () => { const k = +b.dataset.subir; [orden[k - 1], orden[k]] = [orden[k], orden[k - 1]]; pintar(); });
     $$('[data-bajar]', m.el).forEach(b => b.onclick = () => { const k = +b.dataset.bajar; [orden[k + 1], orden[k]] = [orden[k], orden[k + 1]]; pintar(); });
   };
+  $('#sp-buscar', m.el).oninput = () => {
+    const t = $('#sp-buscar', m.el).value.trim();
+    const res = t ? (cat.porCodigoDeBarras(t) ? [cat.porCodigoDeBarras(t)] : cat.buscar(t, 6)) : [];
+    $('#sp-res', m.el).innerHTML = res.map(p => `<button type="button" class="rp-op" data-id="${p.id}"><b>${esc(p.nombre)}</b>
+      <span class="muted chico">stock ${cant(p.stock)}${+p.bulto >= 2 ? ` · bulto de ${p.bulto}` : ''}</span></button>`).join('');
+    $$('#sp-res .rp-op', m.el).forEach(b => b.onclick = () => {
+      const p = cat.producto(+b.dataset.id), ya = extra.find(x => x.producto_id === p.id);
+      if (ya) ya.cantidad += +p.bulto >= 2 ? +p.bulto : 1; else extra.push({ producto_id: p.id, nombre: p.nombre, cantidad: +p.bulto >= 2 ? +p.bulto : 1 });
+      $('#sp-buscar', m.el).value = ''; $('#sp-res', m.el).innerHTML = ''; pintar();
+    });
+  };
   $('#f-sal-p', m.el).onsubmit = ev => {
     ev.preventDefault();
-    const ids = orden.filter(p => marcados.has(p.id)).map(p => p.id);
-    if (!ids.length) return aviso('Tildá al menos un pedido');
+    const ids = orden.filter(p => marcados.has(p.id)).map(p => p.id), carga = extra.filter(x => +x.cantidad > 0);
+    if (!ids.length && !carga.length) return aviso(orden.length ? 'Tildá al menos un pedido o cargá mercadería para vender' : 'Cargá la mercadería para vender');
     correr(async () => {
-      const s = await llamar('crear_envio', { p: { repartidor_id: +$('#f-sal-p', m.el).repartidor.value, pedidos: ids } });
-      m.cerrar(); aviso('Listo: ya está la hoja de ruta. Arriba están la hoja de carga y los remitos', 'ok'); alCrear(s);
+      const s = await llamar('crear_envio', { p: { repartidor_id: +$('#f-sal-p', m.el).repartidor.value, pedidos: ids,
+        carga: carga.map(x => ({ producto_id: x.producto_id, cantidad: +x.cantidad })) } });
+      m.cerrar(); aviso(carga.length ? 'Listo: la carga bajó del stock y ya está la hoja de ruta. Para vender, "💵 Vender"' : 'Listo: ya está la hoja de ruta. Arriba están la hoja de carga y los remitos', 'ok'); alCrear(s);
     });
   };
   pintar();
@@ -716,11 +767,12 @@ async function hojaDeRuta(vista, ctx, id, volver) {
   await cargarParaVender(ctx).catch(() => {});   // envases: qué producto va en qué envase
   try { s = await llamar('salida', { p_id: id }); guardarSalida(s); }
   catch (e) { if (e.codigo !== 'red') throw e; s = leer(claveSalida(id), null); if (!s) throw new Error('Sin señal y esta hoja de ruta no está guardada en el celular'); }
+  ventasEnCola(s);
   // lo marcado que todavía no subió, encima de lo que vino de la base
   const enCola = new Map(cola().map(x => [x.parada, x.datos]));
   for (const pa of s.paradas) if (enCola.has(pa.id)) aplicar(pa, enCola.get(pa.id));
   const tot = () => {
-    const ent = s.paradas.filter(p => p.estado === 'entregado');
+    const ent = [...s.paradas.filter(p => p.estado === 'entregado'), ...(s.vehiculo?.ventas || []).filter(v => !v.anulada)];
     return { hechas: s.paradas.filter(p => p.estado !== 'pendiente').length, efectivo: r2(ent.reduce((a, p) => a + +p.efectivo, 0)),
       transferencia: r2(ent.reduce((a, p) => a + +p.transferencia, 0)), vendido: r2(ent.reduce((a, p) => a + importe(p.items), 0)) };
   };
@@ -730,15 +782,15 @@ async function hojaDeRuta(vista, ctx, id, volver) {
     const botonesPdf = s.paradas.some(p => p.items.length) ? `<button class="btn" id="rp-carga-pdf" title="Lo que hay que subir al vehículo, sumado, en bultos y unidades, y qué lleva cada cliente (PDF)">📄 Hoja de carga</button>
           <button class="btn" id="rp-remitos" title="Un remito por cliente, para que firme al recibir (PDF)">📄 Remitos</button>` : '';
     vista.innerHTML = `<div class="cabecera"><div><button class="link cf-volver" id="volver">← Reparto</button>
-        <h2>${s.recorrido ? esc(s.recorrido) : '🚚 Envío'} <span class="muted chico">${fechaCorta(s.fecha)}</span></h2>
-        <p class="muted">${esc(s.repartidor || '')} · ${t.hechas} de ${s.paradas.length} paradas · cobrado ${plata(t.efectivo)} en efectivo${t.transferencia ? ` y ${plata(t.transferencia)} por transferencia` : ''}
+        <h2>${s.recorrido ? esc(s.recorrido) : s.vehiculo ? '🚛 Venta en la calle' : '🚚 Envío'} <span class="muted chico">${fechaCorta(s.fecha)}</span></h2>
+        <p class="muted">${esc(s.repartidor || '')} · ${s.paradas.length ? `${t.hechas} de ${s.paradas.length} paradas · ` : ''}cobrado ${plata(t.efectivo)} en efectivo${t.transferencia ? ` y ${plata(t.transferencia)} por transferencia` : ''}
           ${abierta ? '' : ' · <b>rendida</b>'}</p></div>
-        ${abierta ? `<div class="acciones">${botonesPdf}<a class="btn" id="rp-ruta" target="_blank" rel="noopener" ${rutaGoogle(s) ? `href="${rutaGoogle(s)}"` : 'hidden'} title="Abre Google Maps con las paradas que faltan, en orden (hasta 10)">🗺️ Ruta</a>
+        ${abierta ? `<div class="acciones">${s.vehiculo ? '<button class="btn primario" id="rp-vender" title="Vender en la calle lo que lleva el vehículo: cobra y entrega en el momento (también sin señal)">💵 Vender</button>' : ''}${botonesPdf}<a class="btn" id="rp-ruta" target="_blank" rel="noopener" ${rutaGoogle(s) ? `href="${rutaGoogle(s)}"` : 'hidden'} title="Abre Google Maps con las paradas que faltan, en orden (hasta 10)">🗺️ Ruta</a>
           ${'Notification' in window && Notification.permission === 'default' ? '<button class="btn" id="rp-notif" title="Que el celular avise si desde el local te suman un pedido">🔔 Avisarme</button>' : ''}
           ${ctx.yo.rol === 'admin' ? `<button class="btn primario" id="rp-rendir">Rendir</button>${s.paradas.some(p => p.estado === 'entregado') ? '' : '<button class="btn peligro" id="rp-anular">Anular salida</button>'}` : ''}</div>`
           : `<div class="acciones">${botonesPdf}<button class="btn" id="rp-ver-rendicion">Ver la rendición</button></div>`}</div>
       <div id="rp-cola"></div>
-      ${s.carga.length ? `<details class="rp-carga"><summary>Carga: ${esc(textoPedido(s.carga))}</summary></details>` : ''}
+      ${s.vehiculo ? vehiculoHtml(s) : s.carga.length ? `<details class="rp-carga"><summary>Carga: ${esc(textoPedido(s.carga))}</summary></details>` : ''}
       <ol class="rp-paradas">${s.paradas.map(p => { const [ico, txt] = ESTADO[p.estado]; return `<li class="rp-parada ${p.estado}${nuevas.has(p.id) && p.estado === 'pendiente' ? ' nueva' : ''}" data-id="${p.id}">
         <div class="rp-p-cab"><b>${nuevas.has(p.id) && p.estado === 'pendiente' ? '🆕 ' : ''}${esc(p.cliente)}</b> <span class="rp-estado">${ico} ${txt}</span></div>
         <div class="muted chico">${p.lat != null ? `<a href="https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}" target="_blank" rel="noopener">🧭 Cómo llegar</a>${p.direccion ? ' · ' + esc(p.direccion) : ''}`
@@ -760,13 +812,26 @@ async function hojaDeRuta(vista, ctx, id, volver) {
     pintarCola($('#rp-cola'));
     $('#volver').onclick = volver;
     if ($('#rp-carga-pdf')) $('#rp-carga-pdf').onclick = () => correr(() => pdfHojaDeCarga(paraPdf(s), ctx));
+    // las ventas en la calle: el remito de cada una y anularla (la que no subió todavía, se saca del celular)
+    $$('[data-remito-venta]', vista).forEach(b => b.onclick = () => correr(() => { const v = s.vehiculo.ventas.find(x => x.clave === b.dataset.remitoVenta);
+      return pdfRemitos(s, [{ ...v, cliente: v.cliente || 'Consumidor final', items: conDatos(v.items), pedidos: [], iva: v.condicion_iva && +v.condicion_iva !== 5 ? IVA[v.condicion_iva] : '' }], ctx); }));
+    $$('[data-anular-venta]', vista).forEach(b => b.onclick = async () => {
+      const v = s.vehiculo.ventas.find(x => x.clave === b.dataset.anularVenta);
+      if (!await confirmar('Anular la venta', `¿Anular la venta a ${v.cliente || 'consumidor final'} por ${plata(v.importe)}? La mercadería queda en el vehículo y no se rinde.`, 'Anular')) return;
+      if (v.pendiente) { escribir(claveVentas(), colaVentas().filter(x => x.clave !== v.clave)); s.vehiculo.ventas = s.vehiculo.ventas.filter(x => x !== v); guardarSalida(s); pintar(); return; }
+      correr(async () => { s = ventasEnCola(await llamar('anular_venta_calle', { p_id: v.id })); guardarSalida(s); pintar(); });
+    });
     if ($('#rp-remitos')) $('#rp-remitos').onclick = () => correr(() => { const x = paraPdf(s);
       return pdfRemitos(x, x.paradas.filter(p => p.items.length && !['no_estaba', 'no_quiso'].includes(p.estado)), ctx); });
     $$('[data-remito]', vista).forEach(b => b.onclick = () => correr(() => { const x = paraPdf(s); return pdfRemitos(x, x.paradas.filter(p => p.id === +b.dataset.remito), ctx); }));
     if (!abierta) { $('#rp-ver-rendicion').onclick = () => formRendir(s, ctx, null); return; }
+    if ($('#rp-vender')) $('#rp-vender').onclick = () => formVentaCalle(s, ctx, (datos, venta) => {
+      s.vehiculo.ventas.push({ ...venta, pendiente: true }); guardarSalida(s); pintar();
+      encolarVenta({ salida: s.id, clave: datos.clave, datos, venta });
+    });
     if ($('#rp-notif')) $('#rp-notif').onclick = () => Notification.requestPermission().then(p => { aviso(p === 'granted' ? 'Listo: te avisa si te suman un pedido' : 'Sin permiso: igual se ve en pantalla', p === 'granted' ? 'ok' : 'info'); pintar(); }).catch(() => {});
     if ($('#rp-rendir')) $('#rp-rendir').onclick = () => {
-      if (cola().length) return aviso('Este celular tiene paradas marcadas sin señal: esperá a que se suban (o tocá "Subir ahora")');
+      if (cola().length || colaVentas().length) return aviso('Este celular tiene paradas o ventas sin subir: esperá a que se suban (o tocá "Subir ahora")');
       formRendir(s, ctx, nueva => { s = nueva; guardarSalida(s); pintar(); });
     };
     if ($('#rp-anular')) $('#rp-anular').onclick = async () => {
@@ -798,7 +863,11 @@ async function hojaDeRuta(vista, ctx, id, volver) {
       guardarSalida(s); pintar(); aviso('Ubicación guardada', 'ok');
     });
   };
-  alSubir = () => { if (document.body.contains($('#volver'))) pintarCola($('#rp-cola')); };
+  alSubir = () => {
+    if (!document.body.contains($('#volver'))) return;
+    const g = leer(claveSalida(s.id), null);   // lo que subió (ventas en la calle): la hoja como quedó en la base
+    if (g && s.vehiculo && !$('.modal-fondo')) { s = ventasEnCola(g); pintar(); } else pintarCola($('#rp-cola'));
+  };
   // Pedidos que suman desde el local mientras reparte: cada 45 s (con señal) se vuelve a leer la hoja y se avisa lo nuevo
   clearInterval(refresco);
   refresco = setInterval(async () => {
@@ -809,7 +878,8 @@ async function hojaDeRuta(vista, ctx, id, volver) {
     const antes = new Set(s.paradas.flatMap(p => ['c' + p.cliente_id, ...(p.pedidos || []).map(x => 'p' + x.id)]));
     const enCola = new Map(cola().map(x => [x.parada, x.datos]));
     for (const pa of nueva.paradas) if (enCola.has(pa.id)) aplicar(pa, enCola.get(pa.id));
-    if (JSON.stringify(nueva.paradas) === JSON.stringify(s.paradas)) return;
+    ventasEnCola(nueva);
+    if (JSON.stringify(nueva.paradas) === JSON.stringify(s.paradas) && JSON.stringify(nueva.vehiculo) === JSON.stringify(s.vehiculo)) return;
     const llegaron = nueva.paradas.filter(p => p.estado === 'pendiente' && (!antes.has('c' + p.cliente_id) || (p.pedidos || []).some(x => !antes.has('p' + x.id))));
     s = nueva; guardarSalida(s);
     for (const p of llegaron) nuevas.add(p.id);
@@ -820,10 +890,123 @@ async function hojaDeRuta(vista, ctx, id, volver) {
   window.scrollTo(0, 0);
 }
 
+// ---------- Venta en caliente: el vehículo ----------
+// Por producto: lo que subió, lo vendido (entregas y ventas en la calle), lo reservado para los pedidos que faltan entregar
+// y lo que queda libre para vender.
+function enVehiculo(s) {
+  const r = new Map();
+  const de = id => { if (!r.has(id)) r.set(id, { producto_id: id, nombre: cat.producto(id)?.nombre || 'Producto', subio: 0, vendido: 0, reservado: 0 }); return r.get(id); };
+  for (const x of s.vehiculo.carga) { const y = de(x.producto_id); y.nombre = x.nombre; y.subio += +x.cantidad; }
+  for (const p of s.paradas) for (const x of p.items) { if (p.estado === 'entregado') de(x.producto_id).vendido += +x.cantidad; else if (p.estado === 'pendiente') de(x.producto_id).reservado += +x.cantidad; }
+  for (const v of s.vehiculo.ventas) if (!v.anulada) for (const x of v.items) de(x.producto_id).vendido += +x.cantidad;
+  for (const y of r.values()) y.queda = r2(y.subio - y.vendido - y.reservado);
+  return [...r.values()].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+}
+function vehiculoHtml(s) {
+  const filas = enVehiculo(s), ventas = s.vehiculo.ventas, abierta = s.estado === 'abierta';
+  const hayRes = filas.some(y => y.reservado);
+  const vu = !abierta && s.vehiculo.vuelve ? new Map(s.vehiculo.vuelve.map(v => [v.producto_id, +v.cantidad])) : null;   // rendida: lo que volvió
+  return `<section class="rp-vehiculo"><h3>🚛 En el vehículo</h3>
+    <div class="tabla-caja"><table class="tabla"><thead><tr><th>Producto</th><th class="num">Subió</th><th class="num">Vendido</th>${hayRes ? '<th class="num">Para pedidos</th>' : ''}<th class="num">${vu ? 'Volvió' : 'Queda'}</th></tr></thead><tbody>
+      ${filas.map(y => { const b = cat.producto(y.producto_id)?.bulto; return `<tr><td>${esc(y.nombre)}</td><td class="num">${cant(y.subio)}</td><td class="num">${cant(y.vendido)}</td>${hayRes ? `<td class="num">${y.reservado ? cant(y.reservado) : ''}</td>` : ''}
+        <td class="num ${!vu && y.queda < 0 ? 'mal' : ''}"><b>${cant(vu ? vu.get(y.producto_id) || 0 : y.queda)}</b>${!vu && enBultos(y.queda, b) ? `<div class="muted chico">${enBultos(y.queda, b)}</div>` : ''}</td></tr>`; }).join('')}</tbody></table></div>
+    <h3>Ventas en la calle <span class="rp-cuenta">${ventas.filter(v => !v.anulada).length}</span></h3>
+    ${ventas.length ? `<div class="rp-lista">${ventas.map(v => `<div class="rp-tarjeta rp-venta-calle ${v.anulada ? 'anulada' : ''}">
+        <div class="rp-cab"><span class="rp-nombre">${esc(v.cliente || 'Consumidor final')}</span>${v.anulada ? '<span class="rp-hoy rendida">anulada</span>' : v.pendiente ? '<span class="rp-hoy falta">📶 sin subir</span>' : ''}</div>
+        <div class="muted chico">${new Date(v.creado).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })} hs${v.por ? ` · ${esc(v.por)}` : ''}</div>
+        <div class="chico">🧾 ${esc(textoPedido(v.items))}</div>
+        <div class="chico"><b>${plata(v.importe)}</b> · ${[+v.efectivo && `efectivo ${plata(v.efectivo)}`, +v.transferencia && `transf. ${plata(v.transferencia)}`,
+          v.importe - v.efectivo - v.transferencia > 0.004 && `a cuenta ${plata(v.importe - v.efectivo - v.transferencia)}`].filter(Boolean).join(' · ')}</div>
+        ${v.anulada ? '' : `<div class="fila"><button class="btn chico" data-remito-venta="${v.clave}" title="El remito de esta venta (PDF)">📄 Remito</button>${abierta && !v.venta_id ? `<button class="btn chico peligro" data-anular-venta="${v.clave}">Anular</button>` : ''}</div>`}</div>`).join('')}</div>`
+      : `<p class="muted">Todavía no vendió nada en la calle.${abierta ? ' Tocá "💵 Vender".' : ''}</p>`}</section>`;
+}
+
+// Vender en la calle lo que lleva el vehículo: a un cliente (con su descuento; lo que no paga queda a cuenta) o a consumidor
+// final (paga todo). Solo lo que queda libre en el vehículo. Se guarda en el celular y se sube (sin señal, cuando vuelve).
+function formVentaCalle(s, ctx, alGuardar) {
+  let cliente = null;
+  const filas = [], libre = new Map(enVehiculo(s).map(y => [y.producto_id, y.queda]));
+  const precio = p => r2(+p.precio * (1 - (+cliente?.descuento || 0) / 100));
+  const m = modal('💵 Venta en la calle', `<form class="form" id="f-vc">
+      <div class="fila"><b class="crece" id="vc-cliente"></b><button type="button" class="btn chico" id="vc-elegir">Elegir cliente</button><button type="button" class="btn chico" id="vc-sacar" hidden>Consumidor final</button></div>
+      <div id="vc-filas"></div>
+      <label>Agregar producto<input class="input" id="vc-buscar" placeholder="Buscá en lo que lleva el vehículo" autocomplete="off"></label>
+      <div class="rp-elegir" id="vc-res"></div>
+      <p class="rp-total" id="vc-total"></p>
+      <div class="fila"><label class="crece">Cobró en efectivo<input class="input grande" name="efectivo" inputmode="decimal"></label>
+        <label class="crece">Por transferencia<input class="input" name="transferencia" inputmode="decimal"></label></div>
+      <p class="chico" id="vc-cuenta"></p>
+      <label>Nota <span class="muted">(opcional)</span><input class="input" name="nota" maxlength="300"></label>
+      <div class="fila fin"><button type="button" class="btn" data-cerrar>Cancelar</button><button class="btn primario">Guardar la venta</button></div></form>`, { ancho: true });
+  const f = $('#f-vc', m.el), q = n => $(`[name=${n}]`, f);
+  let efTocado = false;
+  const total = () => r2(filas.reduce((a, x) => a + (+x.cantidad || 0) * x.precio, 0));
+  const pintarTotal = () => {
+    const t = total();
+    if (!efTocado) q('efectivo').value = r2(t - (numero(q('transferencia').value) || 0)) || '';
+    $('#vc-total', m.el).innerHTML = `Total: <b>${plata(t)}</b>${+cliente?.descuento ? ` <span class="muted chico">(con el ${cant(cliente.descuento)}% del cliente)</span>` : ''}`;
+    const resto = r2(t - (numero(q('efectivo').value) || 0) - (numero(q('transferencia').value) || 0));
+    $('#vc-cuenta', m.el).innerHTML = resto > 0.004 ? (cliente ? `Queda <b>a cuenta</b> de ${esc(cliente.nombre)}: ${plata(resto)}` : `<span class="mal">Faltan ${plata(resto)}: sin cliente se cobra todo</span>`)
+      : resto < -0.004 ? (cliente ? `Pagó ${plata(-resto)} de más (va a su cuenta).` : `<span class="mal">Cobró ${plata(-resto)} de más: sin cliente se cobra justo el total</span>`) : '';
+  };
+  const pintarCliente = () => {
+    $('#vc-cliente', m.el).innerHTML = cliente ? `${esc(cliente.nombre)}${+cliente.descuento ? ` <span class="ok chico">−${cant(cliente.descuento)}%</span>` : ''}` : 'Consumidor final';
+    $('#vc-sacar', m.el).hidden = !cliente;
+  };
+  const pintarFilas = () => {
+    $('#vc-filas', m.el).innerHTML = filas.length ? `<table class="tabla pr-tabla"><tbody>${filas.map((x, k) => { const b = cat.producto(x.producto_id)?.bulto;
+      return `<tr><td>${esc(x.nombre)}<div class="muted chico">${plata(x.precio)} c/u · quedan ${cant(libre.get(x.producto_id) ?? 0)}${b ? ` · <button type="button" class="link chico" data-bulto="${k}">${textoBotonBulto(x.cantidad, b)}</button>` : ''}${enBultos(x.cantidad, b) ? ` · ${enBultos(x.cantidad, b)}` : ''}</div></td>
+        <td class="num nowrap"><input class="input pf-cant" data-k="${k}" inputmode="decimal" value="${x.cantidad}"> <button type="button" class="btn chico peligro" data-quitar="${k}" title="Sacar">✕</button>
+          <div class="chico" data-imp="${k}">${plata(x.cantidad * x.precio)}</div></td></tr>`; }).join('')}</tbody></table>` : '<p class="muted">Agregá lo que compra.</p>';
+    $$('.pf-cant[data-k]', m.el).forEach(i => {
+      i.oninput = () => { const k = +i.dataset.k; filas[k].cantidad = numero(i.value) || 0; $(`[data-imp="${k}"]`, m.el).textContent = plata(filas[k].cantidad * filas[k].precio); pintarTotal(); };
+      i.onchange = () => { const x = filas[+i.dataset.k], b = cat.producto(x.producto_id)?.bulto; if (b && /b/i.test(i.value)) { x.cantidad = cantidadConBultos(i.value, b) || 0; pintarFilas(); } };
+    });
+    $$('[data-bulto]', m.el).forEach(b => b.onclick = () => { const x = filas[+b.dataset.bulto], bu = +cat.producto(x.producto_id)?.bulto; if (bu) x.cantidad = sumarBulto(x.cantidad, bu); pintarFilas(); });
+    $$('[data-quitar]', m.el).forEach(b => b.onclick = () => { filas.splice(+b.dataset.quitar, 1); pintarFilas(); });
+    pintarTotal();
+  };
+  $('#vc-elegir', m.el).onclick = () => elegirCliente([], c => { cliente = c; filas.forEach(x => { x.precio = precio(cat.producto(x.producto_id) || x); }); pintarCliente(); pintarFilas(); }, ctx.yo.rol === 'admin');
+  $('#vc-sacar', m.el).onclick = () => { cliente = null; filas.forEach(x => { x.precio = precio(cat.producto(x.producto_id) || x); }); pintarCliente(); pintarFilas(); };
+  q('efectivo').oninput = () => { efTocado = true; pintarTotal(); };
+  q('transferencia').oninput = pintarTotal;
+  $('#vc-buscar', m.el).oninput = () => {
+    const t = $('#vc-buscar', m.el).value.trim();
+    const res = (t ? (cat.porCodigoDeBarras(t) ? [cat.porCodigoDeBarras(t)] : cat.buscar(t, 20)) : []).filter(p => libre.has(p.id)).slice(0, 6);
+    $('#vc-res', m.el).innerHTML = t && !res.length ? '<p class="muted chico">No está en el vehículo.</p>' : res.map(p => `<button type="button" class="rp-op" data-id="${p.id}"><b>${esc(p.nombre)}</b>
+      <span class="muted chico">${plata(precio(p))} · quedan ${cant(libre.get(p.id))}${+p.bulto >= 2 ? ` · bulto de ${p.bulto}` : ''}</span></button>`).join('');
+    $$('#vc-res .rp-op', m.el).forEach(b => b.onclick = () => {
+      const p = cat.producto(+b.dataset.id), ya = filas.find(x => x.producto_id === p.id);
+      if (ya) ya.cantidad += 1; else filas.push({ producto_id: p.id, nombre: p.nombre, cantidad: 1, precio: precio(p), lista: +p.precio });
+      $('#vc-buscar', m.el).value = ''; $('#vc-res', m.el).innerHTML = ''; pintarFilas();
+    });
+  };
+  f.onsubmit = ev => {
+    ev.preventDefault();
+    const items = filas.filter(x => +x.cantidad > 0);
+    if (!items.length) return aviso('Agregá lo que compra');
+    for (const x of items) if (x.cantidad > (libre.get(x.producto_id) ?? 0) + 0.0005) return aviso(`En el vehículo quedan ${cant(libre.get(x.producto_id) ?? 0)} de "${x.nombre}"`);
+    const t = total(), ef = numero(q('efectivo').value) || 0, tr = numero(q('transferencia').value) || 0;
+    if (ef < 0 || tr < 0) return aviso('Los importes no pueden ser negativos');
+    if (!cliente && Math.abs(ef + tr - t) > 0.004) return aviso('Sin cliente se cobra justo el total: para dejar algo a cuenta, elegí el cliente');
+    const datos = { clave: crypto.randomUUID(), cliente_id: cliente?.id ?? null, items: items.map(x => ({ producto_id: x.producto_id, cantidad: +x.cantidad, precio: x.precio })),
+      efectivo: ef, transferencia: tr, nota: q('nota').value };
+    const venta = { clave: datos.clave, cliente_id: datos.cliente_id, cliente: cliente?.nombre || null, descuento: cliente?.descuento ?? null, direccion: cliente?.direccion, localidad: cliente?.localidad,
+      doc_tipo: cliente?.doc_tipo, documento: cliente?.documento, condicion_iva: cliente?.condicion_iva,
+      items: items.map(x => ({ producto_id: x.producto_id, nombre: x.nombre, cantidad: +x.cantidad, precio: x.precio, lista: x.lista })), efectivo: ef, transferencia: tr,
+      importe: t, nota: datos.nota || null, creado: new Date().toISOString(), por: ctx.yo.nombre, anulada: false };
+    m.cerrar(); aviso(`Venta guardada: ${plata(t)}`, 'ok');
+    alGuardar(datos, venta);
+  };
+  pintarCliente(); pintarFilas();
+}
+
 // La rendición: lo que salió y lo que volvió, lo cobrado, lo que queda a cuenta y el efectivo que entrega el repartidor.
 // Con alRendir: rinde (cada entrega pasa a ser venta del cliente y la plata entra a la caja del turno); sin: solo muestra.
 function formRendir(s, ctx, alRendir) {
-  const ent = s.paradas.filter(p => p.estado === 'entregado');
+  // las ventas en la calle cuentan como entregas (sin envases)
+  const calle = (s.vehiculo?.ventas || []).filter(v => !v.anulada).map(v => ({ ...v, estado: 'entregado', calle: true, cliente: v.cliente || 'Consumidor final', envases: [] }));
+  const ent = [...s.paradas.filter(p => p.estado === 'entregado'), ...calle];
   const tipos = tiposDeEnvase();
   const cargoEnv = p => r2((p.envases || []).reduce((a, e) => { const t = tipos.find(x => x.id === e.tipo_id), dif = e.entregados - e.retirados; if (!t || dif <= 0) return a;
     const modo = e.modo || t.modo; return a + (modo === 'deposito' ? dif * t.precio_deposito : modo === 'venta' ? dif * t.precio_venta : 0); }, 0));
@@ -836,14 +1019,22 @@ function formRendir(s, ctx, alRendir) {
   for (const p of ent) for (const x of p.items) { const r = prod.get(x.producto_id) || { nombre: x.nombre, salio: 0, dejo: 0 }; r.dejo += +x.cantidad; prod.set(x.producto_id, r); }
   const env = new Map();
   for (const p of ent) for (const e of p.envases || []) { const r = env.get(e.tipo_id) || { nombre: tipos.find(t => t.id === e.tipo_id)?.nombre || 'Envase', dejo: 0, trajo: 0 }; r.dejo += e.entregados; r.trajo += e.retirados; env.set(e.tipo_id, r); }
+  // con carga: lo que subió, lo vendido (entregas y calle) y lo que debe volver; rendida, lo que volvió
+  const textoFalta = d => Math.abs(d) < 0.0005 ? '✅' : d > 0 ? `<span class="mal">${cant(d)}</span>` : `sobran ${cant(-d)}`;
+  const vehic = s.vehiculo ? enVehiculo({ ...s, paradas: s.paradas.map(p => p.estado === 'pendiente' ? { ...p, estado: 'no_estaba' } : p) })
+    .map(y => ({ ...y, debe: r2(y.subio - y.vendido), volvio: +(s.vehiculo.vuelve || []).find(v => v.producto_id === y.producto_id)?.cantidad || 0 })) : [];
   const m = modal(alRendir ? `Rendir ${s.recorrido || 'la salida'}` : `Rendición de ${s.recorrido || 'la salida'}`, `<div class="rp-rendir">
     <div class="tabla-caja"><table class="tabla"><thead><tr><th>Cliente</th><th class="num">Total</th><th class="num">Efectivo</th><th class="num">Transf.</th><th class="num">A cuenta</th></tr></thead><tbody>
-      ${s.paradas.map(p => p.estado === 'entregado' ? `<tr><td>${esc(p.cliente)}${dondeSeMarco(p)}<div class="muted chico">${esc(textoPedido(p.items))}${cargoEnv(p) ? ` + envases ${plata(cargoEnv(p))}` : ''}</div></td>
+      ${[...s.paradas, ...calle].map(p => p.estado === 'entregado' ? `<tr><td>${p.calle ? '🛒 ' : ''}${esc(p.cliente)}${p.calle ? '' : dondeSeMarco(p)}<div class="muted chico">${esc(textoPedido(p.items))}${cargoEnv(p) ? ` + envases ${plata(cargoEnv(p))}` : ''}</div></td>
         <td class="num">${plata(total(p))}</td><td class="num">${+p.efectivo ? plata(p.efectivo) : ''}</td><td class="num">${+p.transferencia ? plata(p.transferencia) : ''}</td>
         <td class="num">${total(p) - p.efectivo - p.transferencia > 0.004 ? plata(total(p) - p.efectivo - p.transferencia) : ''}</td></tr>`
         : `<tr class="muted"><td>${esc(p.cliente)}${dondeSeMarco(p)}</td><td colspan="4">${ESTADO[p.estado][0]} ${ESTADO[p.estado][1]}</td></tr>`).join('')}</tbody>
       <tfoot><tr><th>Total</th><th class="num">${plata(vendido)}</th><th class="num">${plata(esperado)}</th><th class="num">${plata(transf)}</th><th class="num">${plata(cuenta)}</th></tr></tfoot></table></div>
-    ${prod.size ? `<h3>Mercadería</h3><div class="tabla-caja"><table class="tabla"><thead><tr><th>Producto</th><th class="num">Salió</th><th class="num">Entregó</th><th class="num">Vuelve</th></tr></thead><tbody>
+    ${s.vehiculo ? `<h3>🚛 Lo que volvió en el vehículo</h3><p class="muted chico">${alRendir ? 'Contá lo que volvió: lo que no vuelva y no se haya vendido queda como faltante.' : ''}</p>
+      <div class="tabla-caja"><table class="tabla"><thead><tr><th>Producto</th><th class="num">Subió</th><th class="num">Vendido</th><th class="num">Debe volver</th><th class="num">Volvió</th><th class="num">Falta</th></tr></thead><tbody>
+      ${vehic.map((y, k) => `<tr><td>${esc(y.nombre)}</td><td class="num">${cant(y.subio)}</td><td class="num">${cant(y.vendido)}</td><td class="num">${cant(y.debe)}</td>
+        <td class="num">${alRendir ? `<input class="input pf-cant" data-vuelve="${k}" inputmode="decimal" value="${y.debe}">` : cant(y.volvio)}</td><td class="num" data-falta="${k}">${alRendir ? '' : textoFalta(y.debe - y.volvio)}</td></tr>`).join('')}</tbody></table></div>`
+    : prod.size ? `<h3>Mercadería</h3><div class="tabla-caja"><table class="tabla"><thead><tr><th>Producto</th><th class="num">Salió</th><th class="num">Entregó</th><th class="num">Vuelve</th></tr></thead><tbody>
       ${[...prod.values()].map(r => `<tr><td>${esc(r.nombre)}</td><td class="num">${cant(r.salio)}</td><td class="num">${cant(r.dejo)}</td><td class="num"><b>${cant(r.salio - r.dejo)}</b></td></tr>`).join('')}</tbody></table></div>` : ''}
     ${env.size ? `<h3>Envases</h3><div class="tabla-caja"><table class="tabla"><thead><tr><th>Envase</th><th class="num">Llenos que dejó</th><th class="num">Vacíos que trajo</th></tr></thead><tbody>
       ${[...env.values()].map(r => `<tr><td>${esc(r.nombre)}</td><td class="num">${r.dejo}</td><td class="num"><b>${r.trajo}</b></td></tr>`).join('')}</tbody></table></div>` : ''}
@@ -862,12 +1053,16 @@ function formRendir(s, ctx, alRendir) {
     $('#rp-dif', m.el).innerHTML = Math.abs(d) < 0.005 ? '✅ Justo' : d > 0 ? `Sobran <b>${plata(d)}</b>` : `<span class="mal">Faltan <b>${plata(-d)}</b></span>`;
   };
   f.contado.oninput = dif; dif();
+  $$('[data-vuelve]', m.el).forEach(i => { const ver = () => { const y = vehic[+i.dataset.vuelve]; $(`[data-falta="${i.dataset.vuelve}"]`, m.el).innerHTML = textoFalta(y.debe - (numero(i.value) || 0)); };
+    i.oninput = ver; ver(); });
   f.onsubmit = ev => {
     ev.preventDefault();
     correr(async () => {
-      const r = await llamar('rendir_salida', { p_id: s.id, p: { efectivo_contado: numero(f.contado.value) || 0, notas: f.notas.value } });
+      const vuelve = s.vehiculo ? $$('[data-vuelve]', m.el).map(i => ({ producto_id: vehic[+i.dataset.vuelve].producto_id, cantidad: numero(i.value) || 0 })) : undefined;
+      const r = await llamar('rendir_salida', { p_id: s.id, p: { efectivo_contado: numero(f.contado.value) || 0, notas: f.notas.value, vuelve } });
       m.cerrar();
-      aviso(`Rendida: ${r.ventas} venta${r.ventas === 1 ? '' : 's'} por ${plata(r.total_ventas)}${Math.abs(+r.diferencia) > 0.004 ? ` · ${+r.diferencia > 0 ? 'sobraron' : 'faltaron'} ${plata(Math.abs(r.diferencia))}` : ''}`, 'ok');
+      const falt = (r.faltantes || []).filter(x => +x.cantidad > 0);
+      aviso(`Rendida: ${r.ventas} venta${r.ventas === 1 ? '' : 's'} por ${plata(r.total_ventas)}${Math.abs(+r.diferencia) > 0.004 ? ` · ${+r.diferencia > 0 ? 'sobraron' : 'faltaron'} ${plata(Math.abs(r.diferencia))}` : ''}${falt.length ? ` · faltante del vehículo: ${falt.map(x => `${cant(x.cantidad)} ${x.nombre}`).join(', ')}` : ''}`, falt.length ? 'info' : 'ok');
       alRendir(r.salida);
     });
   };

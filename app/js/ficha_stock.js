@@ -19,7 +19,7 @@ const TIPOS = {
   inicial: 'Stock inicial', ajuste: 'Ajuste', venta: 'Venta', venta_anulada: 'Anulación de venta', devolucion: 'Devolución de venta',
   entrega: 'Entrega pendiente', compra: 'Compra', compra_anulada: 'Anulación de compra', devolucion_compra: 'Devolución a proveedor',
   entrada: 'Entrada', salida: 'Salida', entrada_anulada: 'Anulación de entrada', salida_anulada: 'Anulación de salida',
-  recuento: 'Recuento', recuento_anulado: 'Anulación de ajuste',
+  recuento: 'Recuento', recuento_anulado: 'Anulación de ajuste', vehiculo: 'Vehículo',
 };
 // Ajustar stock es para corregir el número contado. Lo que se rompe, vence o falta va por Salida de mercadería (con comprobante).
 const MOTIVOS = ['Conteo', 'Error de carga', 'Otro'];
