@@ -3,7 +3,8 @@
 //   orden en que se visitan, con su pedido fijo. Crear recorridos y cambiar el orden: solo el dueño.
 // - El pedido fijo de un cliente ("lo de siempre"): lo que se le lleva en cada visita.
 // - En la ficha del cliente (clientes.js): en qué recorrido está y su pedido fijo.
-import { llamar } from './base.js';
+import { llamar, sinRed, ErrorBase } from './base.js';
+import * as sc from './sinconexion.js';
 import * as cat from './catalogo.js';
 import { $, $$, esc, cant, plata, numero, aviso, correr, modal, confirmar, subpantalla, tarjeta, telefonoWhatsApp, enBultos, cantidadConBultos, textoBotonBulto, sumarBulto } from './ui.js';
 import { cargarParaVender, envasesDeLaVenta, tiposDeEnvase, MODOS } from './envases.js';
@@ -30,11 +31,20 @@ export async function pantallaReparto(vista, ctx) {
   const admin = ctx.yo.rol === 'admin';
   let sub = null;
   iniciarCola(ctx);
-  let lista, sal, pedidos;
-  try { [lista, sal, pedidos] = await Promise.all([llamar('recorridos'), llamar('salidas'), llamar('pedidos_reparto')]); }
-  catch (e) {   // sin señal: las hojas de ruta abiertas en este celular
-    if (e.codigo !== 'red') throw e;
-    return sinSenal();
+  // Con señal: lo de la base, y queda guardado en el celular (sacarFoto). Sin señal: lo último guardado, con lo que se marcó y
+  // vendió en este celular encima (fotoConLoLocal). Lo que necesita la base se ve, pero desactivado.
+  let lista, sal, pedidos, foto = null;
+  const usarFoto = () => { foto = fotoConLoLocal(); if (foto) ({ lista, sal, pedidos } = foto); return !!foto; };
+  if (sinSenalYa() && !forzarRed) { if (!usarFoto()) return sinSenal(); }
+  else {
+    try {
+      [lista, sal, pedidos] = await Promise.all([llamar('recorridos'), llamar('salidas'), llamar('pedidos_reparto')]);
+      sacarFoto(ctx, [lista, sal, pedidos]).catch(() => {});
+    } catch (e) {
+      if (e.codigo !== 'red') throw e;
+      sc.marcarSinConexion();
+      if (!usarFoto()) return sinSenal();
+    } finally { forzarRed = false; }
   }
   const hoy = hoyDia();
   const deHoy = lista.filter(r => r.dias.includes(hoy));
@@ -44,48 +54,53 @@ export async function pantallaReparto(vista, ctx) {
   const otras = sal.salidas.filter(s => s.estado !== 'abierta');                                   // rendidas (las últimas)
   const sueltos = pedidos.filter(p => p.estado === 'pendiente' && p.primero);                      // sin recorrido: salen con "Salir con pedidos"
   const compartible = sePuedeCompartir();                                                            // el celular deja mandar el PDF
-  if (compartible && pedidos.length) precargarPdf();
+  if (compartible && pedidos.length && !foto) precargarPdf();
   const tarjetaSalida = s => {
     const listo = listas.includes(s);
     return `<div class="rp-tarjeta rp-salida ${s.estado}" data-salida="${s.id}">
         <div class="rp-cab"><span class="rp-nombre">${s.con_carga ? '🚛 ' : ''}${s.envio ? (s.con_carga ? 'Venta en la calle' : '🚚 Envío') : esc(s.recorrido || 'Salida')}</span>${s.estado === 'rendida' ? '<span class="rp-hoy rendida">rendida</span>' : listo ? '<span class="rp-hoy falta">falta rendir</span>' : '<span class="rp-hoy">en la calle</span>'}</div>
         <div class="muted chico">${fechaCorta(s.fecha)}${s.envio && s.creado ? ' · ' + new Date(s.creado).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) + ' hs' : ''}${s.repartidor ? ` · ${esc(s.repartidor)}` : ''}</div>
         <div class="rp-det">${s.paradas ? `<span>📍 ${s.paradas - s.pendientes} de ${s.paradas} paradas</span>` : ''}${s.con_carga ? `<span>🛒 ${s.ventas_calle} venta${s.ventas_calle === 1 ? '' : 's'} en la calle</span>` : ''}<span>💵 ${plata(s.efectivo)} en efectivo</span></div>
-        ${s.estado === 'abierta' ? `<div class="fila rp-pie">${listo ? '<span class="rp-falta">✔ Todo marcado</span>' : `<button class="btn chico" data-sumar="${s.id}" title="Un pedido que llegó mientras reparte: le aparece en la hoja de ruta">+ Sumarle un pedido</button>`}
+        ${s.estado === 'abierta' ? `<div class="fila rp-pie">${listo ? '<span class="rp-falta">✔ Todo marcado</span>' : `<button class="btn chico" data-red data-sumar="${s.id}" title="Un pedido que llegó mientras reparte: le aparece en la hoja de ruta">+ Sumarle un pedido</button>`}
           <button class="btn chico ${listo ? 'primario' : ''}" data-ir-salida="${s.id}">${listo && admin ? 'Abrir y rendir ›' : 'Abrir ›'}</button></div>` : ''}</div>`;
   };
   vista.innerHTML = `<div class="cabecera"><div><h2>Reparto</h2>
       <p class="muted">Hoy es ${DIAS[hoy].toLowerCase()}: ${deHoy.length ? `toca${deHoy.length === 1 ? '' : 'n'} <b>${deHoy.map(r => esc(r.nombre)).join(', ')}</b>` : 'no toca ningún recorrido'}.
         Para salir a repartir, tocá <b>Salir</b>: se arma la hoja de ruta con los clientes en orden y lo que se lleva a cada uno.</p></div>
       <div class="acciones"><button class="btn primario" id="rp-nuevo-pedido" title="Anotar un pedido de un cliente: entra solo en la hoja de ruta (también sin señal)">+ Pedido</button>
-        <button class="btn" id="rp-envio" title="Salir ya a llevar algo (una garrafa): una hoja de ruta sin recorrido">🚚 Envío rápido</button>
-        <button class="btn" id="rp-salir-vender" title="El vehículo sale con mercadería para vender en la calle (y los pedidos que quieras): baja del stock al salir">🚛 Salir a vender</button>
+        <button class="btn" id="rp-envio" data-red title="Salir ya a llevar algo (una garrafa): una hoja de ruta sin recorrido">🚚 Envío rápido</button>
+        <button class="btn" id="rp-salir-vender" data-red title="El vehículo sale con mercadería para vender en la calle (y los pedidos que quieras): baja del stock al salir">🚛 Salir a vender</button>
         </div></div>
+    ${foto ? avisoFoto(foto.cuando) : ''}
     <div id="rp-cola"></div>
     ${pedidos.length ? seccion('pedidos', '📦', 'Pedidos para repartir', pedidos.length, 'Lo que hay que llevar: entra solo en la hoja de ruta cuando sale el repartidor.',
       `<div class="rp-lista">${pedidos.map(p => `<div class="rp-tarjeta rp-pedido-t">
         <div class="rp-cab"><span class="rp-nombre">${esc(p.cliente)}</span>${estadoPedido(p)}</div>
         <div class="muted chico">N.º ${p.numero} · ${p.primero ? `🚀 ${p.fecha ? fechaCorta(p.fecha) : 'cuanto antes'}` : `${p.fecha ? fechaCorta(p.fecha) : 'próximo reparto'} · ${esc(p.recorrido)}`}${p.por ? ` · tomó ${esc(p.por)}` : ''}</div>
         <div class="rp-det">📦 ${esc(textoPedido(p.items))}</div><div class="chico">Total <b>${plata(p.total)}</b></div>${p.nota ? `<div class="muted chico">📝 ${esc(p.nota)}</div>` : ''}
-        <div class="fila">${marcado(p) ? '' : `<button class="btn chico" data-ed-pedido="${p.id}">Cambiar</button><button class="btn chico peligro" data-cancelar-pedido="${p.id}">Cancelar</button>`}
+        <div class="fila">${marcado(p) ? '' : `<button class="btn chico" data-red data-ed-pedido="${p.id}">Cambiar</button><button class="btn chico peligro" data-red data-cancelar-pedido="${p.id}">Cancelar</button>`}
           <button class="btn chico" data-pdf-pedido="${p.id}" title="Nota de pedido en PDF">📄</button>${compartible ? `<button class="btn chico" data-compartir-pedido="${p.id}" title="Mandarle la nota de pedido en PDF (WhatsApp, mail…)">📤</button>` : ''}${p.telefono ? `<button class="btn chico" data-wa-pedido="${p.id}" title="Mandarle el pedido por WhatsApp">💬</button>` : ''}</div></div>`).join('')}</div>`,
-      sueltos.length ? '<button class="btn primario chico" id="rp-salir-pedidos" title="Elegir los pedidos que salen ahora, en el orden de la vuelta: se arma la hoja de ruta, la hoja de carga y los remitos">🚚 Salir con pedidos</button>' : '') : ''}
+      sueltos.length ? '<button class="btn primario chico" id="rp-salir-pedidos" data-red title="Elegir los pedidos que salen ahora, en el orden de la vuelta: se arma la hoja de ruta, la hoja de carga y los remitos">🚚 Salir con pedidos</button>' : '') : ''}
     ${calle.length ? seccion('calle', '🛵', 'En la calle ahora', calle.length, 'Repartidores que están repartiendo: se les puede sumar un pedido.',
       `<div class="rp-lista">${calle.map(tarjetaSalida).join('')}</div>`) : ''}
     ${listas.length ? seccion('rendir', '💵', 'Para rendir', listas.length, 'Ya marcaron todas las paradas: falta contar la plata y pasar las ventas a la caja.',
       `${admin && listas.length > 1 ? `<div class="rp-juntas"><span>📋 <b>${listas.length} hojas de ruta para rendir</b>
         <span class="muted">(${esc([...new Set(listas.map(s => s.repartidor || 'sin repartidor'))].join(', '))})</span></span>
-        <button class="btn primario" id="rp-rendir-juntas">Rendirlas juntas ›</button></div>` : ''}
+        <button class="btn primario" id="rp-rendir-juntas" data-red>Rendirlas juntas ›</button></div>` : ''}
       <div class="rp-lista">${listas.map(tarjetaSalida).join('')}</div>`) : ''}
     ${seccion('recorridos', '🗺️', 'Recorridos', lista.length, 'Los clientes fijos de cada día de reparto, en orden.',
     `<div class="rp-lista">${lista.length ? lista.map(r => `<div class="rp-tarjeta ${r.dias.includes(hoy) ? 'hoy' : ''}" data-id="${r.id}">
         <div class="rp-nombre">${esc(r.nombre)}${r.dias.includes(hoy) ? ' <span class="rp-hoy">hoy</span>' : ''}</div>
         <div class="muted">${esc(textoDias(r.dias))} · ${r.clientes} cliente${r.clientes === 1 ? '' : 's'}${r.repartidor ? ` · ${esc(r.repartidor)}` : ''}</div>
-        ${r.dias.includes(hoy) ? `<div class="fila"><button class="btn primario chico" data-salir="${r.id}">${salidaDe(r.id) ? 'Abrir la hoja de ruta' : 'Salir'}</button></div>` : ''}</div>`).join('')
-      : `<p class="muted">Todavía no hay recorridos.${admin ? ' Tocá "+ Nuevo recorrido" (por ejemplo: "Centro", martes y viernes).' : ''}</p>`}</div>`, admin ? '<button class="btn chico" id="nuevo">+ Nuevo recorrido</button>' : '')}
+        ${r.dias.includes(hoy) ? `<div class="fila"><button class="btn primario chico" data-red data-salir="${r.id}">${salidaDe(r.id) ? 'Abrir la hoja de ruta' : 'Salir'}</button></div>` : ''}</div>`).join('')
+      : `<p class="muted">Todavía no hay recorridos.${admin ? ' Tocá "+ Nuevo recorrido" (por ejemplo: "Centro", martes y viernes).' : ''}</p>`}</div>`, admin ? '<button class="btn chico" id="nuevo" data-red>+ Nuevo recorrido</button>' : '')}
     ${otras.length ? seccion('rendidas', '🗒️', 'Hojas de ruta rendidas', otras.length, `${otras.length > VER_RENDIDAS ? `Las ${VER_RENDIDAS} últimas de la semana.` : 'Las de la semana.'} Tocá una para ver el detalle; las anteriores, en "Ver todas".`,
-      `<div class="rp-lista">${otras.slice(0, VER_RENDIDAS).map(tarjetaSalida).join('')}</div>`, '<button class="btn chico" id="rp-ver-rendidas">Ver todas ›</button>') : ''}`;
+      `<div class="rp-lista">${otras.slice(0, VER_RENDIDAS).map(tarjetaSalida).join('')}</div>`, '<button class="btn chico" id="rp-ver-rendidas" data-red>Ver todas ›</button>') : ''}`;
   pintarCola($('#rp-cola'));
+  if (foto) {   // sin señal: lo que necesita la base, desactivado
+    $$('[data-red]', vista).forEach(b => { b.disabled = true; b.title = 'Necesita señal'; });
+    $('#rp-reintentar').onclick = () => { forzarRed = true; ctx.recargar(); };
+  }
   if (admin) $('#nuevo').onclick = () => formRecorrido(null, ctx, r => abrir(r.id));
   if ($('#rp-ver-rendidas')) $('#rp-ver-rendidas').onclick = () => verRendidas();
   $('#rp-nuevo-pedido').onclick = () => formPedidoReparto(null, ctx, ctx.recargar);
@@ -113,8 +128,9 @@ export async function pantallaReparto(vista, ctx) {
   function sinSenal() {
     const guardadas = salidasGuardadas();
     vista.innerHTML = `<div class="cabecera"><h2>Reparto</h2><div class="acciones"><button class="btn primario" id="rp-nuevo-pedido">+ Pedido</button></div></div>
-      <p class="aviso">Sin señal. ${guardadas.length ? 'Podés seguir con las hojas de ruta abiertas en este celular:' : 'No hay hojas de ruta abiertas en este celular.'} Los pedidos que anotes quedan en el celular y se suben solos cuando vuelve.</p>
-      <div id="rp-cola"></div><div class="rp-lista">${guardadas.map(s => `<div class="rp-tarjeta rp-salida" data-salida="${s.id}"><div class="rp-nombre">${esc(s.recorrido || 'Envío')}</div>
+      <p class="aviso">Sin señal, y este celular todavía no guardó el reparto: se guarda solo cada vez que la app está abierta con señal.
+        ${guardadas.length ? 'Podés seguir con las hojas de ruta abiertas en este celular:' : ''} Los pedidos que anotes quedan en el celular y se suben solos cuando vuelve.</p>
+      <div id="rp-cola"></div><div class="rp-lista">${guardadas.map(s => `<div class="rp-tarjeta rp-salida" data-salida="${s.id}"><div class="rp-nombre">${esc(s.recorrido || (s.vehiculo ? 'Venta en la calle' : 'Envío'))}</div>
         <div class="muted">${fechaCorta(s.fecha)}</div></div>`).join('')}</div>`;
     pintarCola($('#rp-cola'));
     $('#rp-nuevo-pedido').onclick = () => formPedidoReparto(null, ctx, () => pintarCola($('#rp-cola')));
@@ -146,6 +162,7 @@ export async function pantallaReparto(vista, ctx) {
 
   // El recorrido: sus clientes en orden. "← Reparto", "atrás" y Esc vuelven a la lista.
   function abrir(id) {
+    if (foto) return aviso('Sin señal: para ver el recorrido hace falta señal');
     correr(async () => {
       const r = await llamar('recorrido', { p_id: id });
       const ids = r.clientes.map(c => c.id);
@@ -209,7 +226,7 @@ function formRecorrido(r, ctx, despues) {
 // como nombre, o como teléfono si eran números) y queda elegido.
 async function elegirCliente(yaEstan, alElegir, admin = false) {
   let lista;
-  try { lista = await llamar('clientes'); escribir(claveClientes(), lista.filter(c => c.activo !== false)); }
+  try { lista = await pedir('clientes'); escribir(claveClientes(), lista.filter(c => c.activo !== false)); }
   catch (e) { if (e.codigo !== 'red') throw e; lista = leer(claveClientes(), []); }   // sin señal: la última lista que vio este celular
   const todos = lista.filter(c => c.activo !== false && !yaEstan.includes(c.id));
   const m = modal('Elegir cliente', `<div class="fila"><input class="input crece" id="rp-buscar" placeholder="Buscá por nombre, dirección o teléfono" autocomplete="off" autofocus>
@@ -315,7 +332,7 @@ async function formPedidoReparto(ped, ctx, despues, fijo = null, enSalida = null
   const sinSenalAhora = e => e?.codigo === 'red';
   let recorridos, sal;
   try {
-    [recorridos, sal] = await Promise.all([llamar('recorridos'), ped ? { salidas: [] } : llamar('salidas')]);
+    [recorridos, sal] = await Promise.all([pedir('recorridos'), ped ? { salidas: [] } : pedir('salidas')]);
     escribir(claveRecorridos(), recorridos);
   } catch (e) {
     if (!sinSenalAhora(e) || ped) throw e;
@@ -448,7 +465,7 @@ async function formPedidoReparto(ped, ctx, despues, fijo = null, enSalida = null
     filas.forEach(x => { if (x.fijo) return; x.ref = precioHoy(cat.producto(x.producto_id) || x);   // con el descuento de este cliente
       x.base = x.bon?.tipo === 'pct' ? r2(x.ref * (1 - x.bon.v / 100)) : x.bon?.tipo === 'precio' ? x.bon.v : x.ref; });
     pintarFilas();
-    try { suyos = (await llamar('reparto_cliente', { p_cliente_id: c.id })).recorridos; } catch { suyos = []; }
+    try { suyos = (await pedir('reparto_cliente', { p_cliente_id: c.id })).recorridos; } catch { suyos = []; }
     pintarRec();
   }, ctx.yo.rol === 'admin');
   $('#pr-buscar', m.el).oninput = () => {
@@ -602,6 +619,8 @@ const clavePedidos = () => `kioscos.reparto.pedidos.${negocio}`;      // pedidos
 const claveVentas = () => `kioscos.reparto.ventas.${negocio}`;        // ventas en la calle hechas sin señal
 const claveClientes = () => `kioscos.reparto.clientes.${negocio}`;    // para elegir el cliente sin señal
 const claveRecorridos = () => `kioscos.reparto.recorridos.${negocio}`;
+const claveFoto = () => `kioscos.reparto.foto.${negocio}`;              // la pantalla de Reparto, para verla sin señal
+const claveRechazos = () => `kioscos.reparto.rechazos.${negocio}`;      // lo que la base no aceptó al subirlo (para revisarlo)
 const leer = (k, def) => { try { return JSON.parse(localStorage.getItem(k) || 'null') ?? def; } catch { return def; } };
 const escribir = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch { /* sin lugar */ } };
 
@@ -627,6 +646,76 @@ function ventasEnCola(s) {
   for (const x of colaVentas()) if (x.salida === s.id && !ya.has(x.clave)) s.vehiculo.ventas.push({ ...x.venta, pendiente: true });
   return s;
 }
+// lo que se marcó y se vendió en este celular y todavía no subió, encima de una hoja de ruta (la de la base o la guardada)
+function conLoLocal(s) {
+  ventasEnCola(s);
+  const enCola = new Map(cola().map(x => [x.parada, x.datos]));
+  for (const pa of s.paradas) if (enCola.has(pa.id)) aplicar(pa, enCola.get(pa.id));
+  return s;
+}
+const tieneCola = s => cola().some(x => s.paradas.some(p => p.id === x.parada)) || colaVentas().some(x => x.salida === s.id);
+
+// ---------- Sin señal ----------
+// El celular sabe que no tiene señal (modo avión) o un pedido a la base ya falló por la conexión (sinconexion.js prueba cada
+// 20 s si volvió): no se espera a la base, se usa lo guardado.
+let forzarRed = false;   // "Reintentar": probar la base aunque parezca que no hay señal
+const sinSenalYa = () => sinRed() || sc.estaSinConexion();
+const pedir = (f, args) => sinSenalYa() ? Promise.reject(new ErrorBase('Sin conexión a internet', 'red')) : llamar(f, args);
+
+// Con señal, todo lo que el repartidor necesita queda guardado en el celular: la pantalla de Reparto (recorridos, hojas de
+// ruta, pedidos), cada hoja de ruta abierta completa (paradas, carga del vehículo, ventas en la calle), los clientes (con su
+// descuento) y los envases. Se hace al entrar con señal (app.js) y cada 5 minutos con la app abierta, y al abrir Reparto.
+let fotoCada = null, fotoClientes = 0, sacando = null;
+export function prepararReparto(ctx) {
+  if (!(ctx.negocio.modulos || []).includes('reparto')) return;
+  iniciarCola(ctx);
+  clearInterval(fotoCada);
+  fotoCada = setInterval(() => sacarFoto(ctx).catch(() => {}), 5 * 60 * 1000);
+  sacarFoto(ctx).catch(() => {});
+}
+function sacarFoto(ctx, ya) {
+  if (sacando || sinSenalYa()) return sacando || Promise.resolve();
+  sacando = (async () => {
+    const [lista, sal, pedidos] = ya || await Promise.all([llamar('recorridos'), llamar('salidas'), llamar('pedidos_reparto')]);
+    escribir(claveFoto(), { cuando: new Date().toISOString(), lista, sal, pedidos });
+    escribir(claveRecorridos(), lista);
+    const abiertas = sal.salidas.filter(x => x.estado === 'abierta').slice(0, 30), ids = new Set(abiertas.map(x => x.id));
+    // las guardadas que ya no están abiertas (se rindieron o anularon en otro aparato), si no tienen nada sin subir
+    for (const g of salidasGuardadas()) if (!ids.has(g.id) && !tieneCola(g)) escribir(claveSalida(g.id), null);
+    for (const x of abiertas) guardarSalida(await llamar('salida', { p_id: x.id }));
+    if (Date.now() - fotoClientes > 30 * 60 * 1000) {   // la lista de clientes es más pesada: cada media hora
+      escribir(claveClientes(), (await llamar('clientes')).filter(c => c.activo !== false));
+      fotoClientes = Date.now();
+    }
+    await cargarParaVender(ctx);
+  })().catch(e => { if (e?.codigo === 'red') sc.marcarSinConexion(); }).finally(() => { sacando = null; });
+  return sacando;
+}
+// La foto con lo hecho en este celular encima: cada hoja de ruta abierta con sus paradas marcadas y ventas sin subir, y las
+// hojas que se abrieron en este celular después de la foto.
+function fotoConLoLocal() {
+  const f = leer(claveFoto(), null);
+  if (!f?.sal) return null;
+  const guardadas = new Map(salidasGuardadas().map(g => [g.id, conLoLocal(g)]));
+  const resumen = (x, g) => {
+    const ventas = (g.vehiculo?.ventas || []).filter(v => !v.anulada);
+    const ent = [...g.paradas.filter(p => p.estado === 'entregado'), ...ventas];
+    return { ...x, paradas: g.paradas.length, pendientes: g.paradas.filter(p => p.estado === 'pendiente').length, ventas_calle: ventas.length,
+      efectivo: r2(ent.reduce((a, p) => a + +p.efectivo, 0)) };
+  };
+  const salidas = f.sal.salidas.map(x => guardadas.has(x.id) ? resumen(x, guardadas.get(x.id)) : x);
+  for (const g of guardadas.values()) if (!salidas.some(x => x.id === g.id)) salidas.unshift(resumen({ id: g.id, fecha: g.fecha, estado: 'abierta',
+    recorrido: g.recorrido, repartidor: g.repartidor, envio: !g.recorrido, con_carga: !!g.vehiculo, creado: g.creado }, g));
+  return { ...f, sal: { ...f.sal, salidas } };
+}
+function avisoFoto(cuando) {
+  const d = new Date(cuando), hoy = d.toDateString() === new Date().toDateString();
+  const hora = d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  return `<p class="aviso rp-sin-senal">📶 <b>Sin señal.</b> Lo que ves es de ${hoy ? 'hoy' : d.toLocaleDateString('es-AR')} a las ${hora} (la última vez que hubo señal).
+    Podés vender en la calle, marcar paradas y anotar pedidos: se suben solos cuando vuelve. Lo demás necesita señal.
+    <button class="btn chico" id="rp-reintentar">Reintentar</button></p>`;
+}
+
 let subiendo = false, alSubir = null, refresco = null;
 function iniciarCola(ctx) {
   if (negocio === ctx.negocio.id) return;
@@ -635,9 +724,16 @@ function iniciarCola(ctx) {
   setInterval(() => { if (cola().length || colaPedidos().length || colaVentas().length) subirCola(); }, 30000);
   subirCola();
 }
-function encolar(paradaId, datos) {
-  escribir(claveCola(), [...cola().filter(x => x.parada !== paradaId), { parada: paradaId, datos, cuando: new Date().toISOString() }]);
+function encolar(paradaId, datos, cliente) {
+  escribir(claveCola(), [...cola().filter(x => x.parada !== paradaId), { parada: paradaId, datos, cliente, cuando: new Date().toISOString() }]);
   return subirCola();
+}
+// Lo que la base no aceptó (por ejemplo, la hoja de ruta ya se rindió desde otro aparato): no se pierde, queda en el celular
+// para que alguien lo vea y lo anote a mano (Reparto → "Ver").
+const rechazos = () => leer(claveRechazos(), []);
+function rechazar(que, error, datos) {
+  escribir(claveRechazos(), [...rechazos(), { que, error, datos, cuando: new Date().toISOString() }]);
+  aviso(`No se pudo subir ${que}: ${error}`);
 }
 async function subirCola() {
   if (subiendo) return;
@@ -647,7 +743,7 @@ async function subirCola() {
       try { await llamar('marcar_parada', { p_id: x.parada, p: x.datos }); }
       catch (e) {
         if (e.codigo === 'red' || e.codigo === 'sesion') break;   // sin señal (o hay que volver a entrar): queda para después
-        aviso(`No se pudo guardar una parada: ${e.message}`);
+        rechazar(`la parada de ${x.cliente || 'un cliente'} (${ESTADO[x.datos.estado]?.[1] || x.datos.estado})`, e.message, x);
       }
       escribir(claveCola(), cola().filter(y => !(y.parada === x.parada && y.cuando === x.cuando)));
     }
@@ -655,7 +751,7 @@ async function subirCola() {
       try { const r = await llamar('guardar_pedido_reparto', { p: x.datos }); aviso(`Se subió el pedido de ${x.cliente}: N.º ${r.numero}`, 'ok'); }
       catch (e) {
         if (e.codigo === 'red' || e.codigo === 'sesion') break;
-        aviso(`No se pudo subir el pedido de ${x.cliente}: ${e.message}`);
+        rechazar(`el pedido de ${x.cliente} (${plata(x.total)})`, e.message, x);
       }
       escribir(clavePedidos(), colaPedidos().filter(y => y.clave !== x.clave));
     }
@@ -663,7 +759,7 @@ async function subirCola() {
       try { guardarSalida(ventasEnCola(await llamar('vender_en_calle', { p_salida_id: x.salida, p: x.datos }))); }
       catch (e) {
         if (e.codigo === 'red' || e.codigo === 'sesion') break;
-        aviso(`No se pudo subir una venta en la calle (${x.venta.cliente || 'consumidor final'}, ${plata(x.venta.importe)}): ${e.message}`);
+        rechazar(`la venta en la calle a ${x.venta.cliente || 'consumidor final'} (${plata(x.venta.importe)}, ${new Date(x.venta.creado).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })} hs)`, e.message, x);
       }
       escribir(claveVentas(), colaVentas().filter(y => y.clave !== x.clave));
     }
@@ -674,9 +770,29 @@ function pintarCola(el) {
   const n = cola().length, ps = colaPedidos(), vs = colaVentas().length;
   const que = [n ? `${n} parada${n === 1 ? '' : 's'} marcada${n === 1 ? '' : 's'}` : '', ps.length ? `${ps.length} pedido${ps.length === 1 ? '' : 's'} (${esc(ps.map(x => x.cliente).join(', '))})` : '',
     vs ? `${vs} venta${vs === 1 ? '' : 's'} en la calle` : ''].filter(Boolean).join(' y ');
-  el.innerHTML = que ? `<p class="aviso rp-sin-senal">📶 ${que} sin señal: se suben solos cuando vuelve.
-    <button class="btn chico" id="rp-subir">Subir ahora</button></p>` : '';
+  const rs = rechazos();
+  el.innerHTML = (que ? `<p class="aviso rp-sin-senal">📶 ${que} sin señal: se suben solos cuando vuelve.
+    <button class="btn chico" id="rp-subir">Subir ahora</button></p>` : '')
+    + (rs.length ? `<p class="aviso mal">⚠️ ${rs.length === 1 ? '1 cosa hecha en este celular no se pudo subir' : `${rs.length} cosas hechas en este celular no se pudieron subir`}: hay que anotarla${rs.length === 1 ? '' : 's'} a mano.
+    <button class="btn chico" id="rp-rechazos">Ver</button></p>` : '');
   if (que) $('#rp-subir', el).onclick = () => subirCola();
+  if (rs.length) $('#rp-rechazos', el).onclick = () => verRechazos(() => pintarCola(el));
+}
+function verRechazos(despues) {
+  const rs = rechazos();
+  const m = modal('No se pudieron subir', `<p class="muted">Se hicieron en este celular, pero la base no las aceptó (por ejemplo, porque la hoja de ruta ya
+      se rindió desde otro aparato). No se registraron: anotalas a mano (la plata y la mercadería) y después sacalas de esta lista.</p>
+    <div class="rp-lista">${rs.map((x, k) => `<div class="rp-tarjeta"><div><b>${esc(x.que)}</b></div>
+      <div class="muted chico">${new Date(x.cuando).toLocaleString('es-AR', { hourCycle: 'h23' })}</div><div class="mal chico">${esc(x.error)}</div>
+      <div class="fila"><button class="btn chico" data-sacar-rechazo="${k}">Ya lo anoté: sacar</button></div></div>`).join('')}</div>
+    <div class="fila fin"><button class="btn" data-cerrar>Cerrar</button></div>`, { ancho: true });
+  $$('[data-sacar-rechazo]', m.el).forEach(b => b.onclick = async () => {
+    const x = rs[+b.dataset.sacarRechazo];
+    if (!await confirmar('Sacar de la lista', `¿Ya anotaste ${x.que}? Se saca de este celular y no se puede recuperar.`, 'Sacar')) return;
+    escribir(claveRechazos(), rechazos().filter(y => y.cuando !== x.cuando || y.que !== x.que));
+    m.cerrar(); despues?.();
+    if (rechazos().length) verRechazos(despues);
+  });
 }
 
 // Para los PDF de la hoja de ruta: cada renglón con su bulto y código (del catálogo) y la condición frente al IVA del cliente
@@ -765,12 +881,13 @@ const ESTADO = { pendiente: ['⏳', 'Pendiente'], entregado: ['✅', 'Entregado'
 async function hojaDeRuta(vista, ctx, id, volver) {
   let s;
   await cargarParaVender(ctx).catch(() => {});   // envases: qué producto va en qué envase
-  try { s = await llamar('salida', { p_id: id }); guardarSalida(s); }
-  catch (e) { if (e.codigo !== 'red') throw e; s = leer(claveSalida(id), null); if (!s) throw new Error('Sin señal y esta hoja de ruta no está guardada en el celular'); }
-  ventasEnCola(s);
-  // lo marcado que todavía no subió, encima de lo que vino de la base
-  const enCola = new Map(cola().map(x => [x.parada, x.datos]));
-  for (const pa of s.paradas) if (enCola.has(pa.id)) aplicar(pa, enCola.get(pa.id));
+  try { s = await pedir('salida', { p_id: id }); guardarSalida(s); }
+  catch (e) {
+    if (e.codigo !== 'red') throw e;
+    sc.marcarSinConexion();
+    s = leer(claveSalida(id), null); if (!s) throw new Error('Sin señal y esta hoja de ruta no está guardada en el celular');
+  }
+  conLoLocal(s);   // lo marcado y vendido que todavía no subió, encima de lo que vino de la base
   const tot = () => {
     const ent = [...s.paradas.filter(p => p.estado === 'entregado'), ...(s.vehiculo?.ventas || []).filter(v => !v.anulada)];
     return { hechas: s.paradas.filter(p => p.estado !== 'pendiente').length, efectivo: r2(ent.reduce((a, p) => a + +p.efectivo, 0)),
@@ -848,8 +965,8 @@ async function hojaDeRuta(vista, ctx, id, volver) {
   // marca la parada en pantalla y en el celular al instante, y la sube (o queda en la cola hasta que haya señal)
   const marcar = (pa, datos) => {
     aplicar(pa, datos); guardarSalida(s); pintar();
-    encolar(pa.id, datos);
-    if (datos.estado !== 'pendiente') posicion().then(u => { if (u) encolar(pa.id, { ...datos, ubicacion: u }); });
+    encolar(pa.id, datos, pa.cliente);
+    if (datos.estado !== 'pendiente') posicion().then(u => { if (u) encolar(pa.id, { ...datos, ubicacion: u }, pa.cliente); });
   };
   // la ubicación del cliente: la del celular, estando en la puerta
   const ubicar = async pa => {

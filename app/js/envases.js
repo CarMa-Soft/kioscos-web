@@ -205,15 +205,20 @@ async function moverEnvases(cliente, e, despues) {
 
 // ---------- En Vender ----------
 
-// Lo que Vender necesita: los tipos (precios y forma) y qué producto va en qué envase. Queda en memoria: si se corta internet,
-// Vender sigue con lo último que bajó.
+// Lo que Vender necesita: los tipos (precios y forma) y qué producto va en qué envase. Queda en memoria y en el aparato
+// (kioscos.envases.<negocio>): si se corta internet, Vender y la hoja de ruta siguen con lo último que bajó, aunque la app se
+// haya abierto sin señal.
 let datosVenta = null;
 export async function cargarParaVender(ctx) {
   if (!(ctx.negocio.modulos || []).includes('envases')) return (datosVenta = null);
+  const clave = 'kioscos.envases.' + ctx.negocio.id;
   try {
     const [e, mapa] = await Promise.all([llamar('envases'), llamar('productos_con_envase')]);
     datosVenta = { tipos: e.tipos, mapa };
-  } catch { /* sin internet: queda lo último que bajó (o nada) */ }
+    try { localStorage.setItem(clave, JSON.stringify(datosVenta)); } catch { /* sin lugar */ }
+  } catch {   // sin internet: lo último que bajó (en memoria o en el aparato)
+    if (!datosVenta) try { datosVenta = JSON.parse(localStorage.getItem(clave) || 'null'); } catch { /* nada */ }
+  }
   return datosVenta;
 }
 

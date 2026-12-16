@@ -87,6 +87,7 @@ export function traducir(error) {
 
 // Llama a una función de Supabase (supabase/functions), como la lectura de facturas con IA. Responde { error, hint } si falla.
 export async function funcion(nombre, cuerpo) {
+  cortarSinRed();
   let r;
   try { r = await conLimite(sb.functions.invoke(nombre, { body: cuerpo }), ESPERA_FUNCIONES_MS + 5000); } catch (e) { throw traducir(e); }
   if (r.error) {
@@ -123,8 +124,14 @@ export async function llamarComoDueno(email, clave, funcion, args = {}) {
   } finally { aparte.auth.signOut({ scope: 'local' }).catch(() => {}); }
 }
 
+// El aparato sabe que no tiene señal (modo avión, sin datos): se corta enseguida. Si no, la renovación de la sesión de
+// Supabase insiste unos 30 s antes de darse por vencida y cada pantalla queda "Cargando…" ese rato.
+export const sinRed = () => typeof navigator !== 'undefined' && navigator.onLine === false;
+const cortarSinRed = () => { if (sinRed()) throw new ErrorBase('Sin conexión a internet', 'red'); };
+
 // Llama a una función de la base (las operaciones que tocan varias tablas son funciones SQL atómicas)
 export async function llamar(funcion, args = {}) {
+  cortarSinRed();
   let r;
   try { r = await conLimite(sb.rpc(funcion, args)); } catch (e) { throw traducir(e); }
   if (r.error) throw traducir(r.error);

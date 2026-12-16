@@ -20,7 +20,7 @@ import { pantallaPedidos } from './pedidos.js';
 import { pantallaProveedores } from './proveedores.js';
 import { pantallaRemitos } from './remitos.js';
 import { pantallaEnvases } from './envases.js';
-import { pantallaReparto } from './reparto.js';
+import { pantallaReparto, prepararReparto } from './reparto.js';
 import { VERSION } from './version.js';
 import { recorridoPrimeraVez } from './recorrido.js';
 import { atajoDe, textoAtajo, esAtajo } from './teclado.js';
@@ -416,6 +416,7 @@ async function mostrarSeccion() {
   if (!s) { s = SECCIONES[0]; history.replaceState(null, '', s.ruta); }
   $$('nav a').forEach(a => a.classList.toggle('activa', a.dataset.ruta === s.ruta));
   $('#seccion-actual').textContent = s.nombre;
+  try { localStorage.setItem(CLAVE_SECCION, s.ruta); } catch { /* sin lugar */ }
   const desdeElMenu = quedarEnMenu;
   quedarEnMenu = false;
   if (!desdeElMenu) abrirMenu(false);
@@ -494,6 +495,7 @@ async function iniciar() {
   const ok = await correr(async () => { await cat.cargar(datos.negocio.id); return true; });
   if (!ok) return quitarBienvenida();
   sc.prepararCaja();   // para poder abrir Vender sin internet más tarde
+  prepararReparto({ negocio: datos.negocio, yo: datos.yo });   // y el reparto (hojas de ruta, pedidos, clientes), si lo tiene
   refresco = setInterval(() => cat.actualizar().catch(() => {}), 60 * 1000);
   // la primera vez que entra el dueño, el recorrido de bienvenida (un momento después, con la pantalla ya armada)
   setTimeout(() => recorridoPrimeraVez(datos), 700);
@@ -507,9 +509,11 @@ async function iniciar() {
   await mostrarSeccion();
 }
 let abierta = false;   // ya se mostró la primera pantalla desde que se abrió la app
+const CLAVE_SECCION = 'kioscos.seccion';   // la última sección que se usó en este aparato (para abrir sin internet)
 
 // La app abierta sin internet: el último usuario de este aparato, el catálogo guardado y Vender (que cobra y guarda las
 // ventas en el aparato: sinconexion.js). Cuando vuelve la señal, las ventas se suben solas. false si no hay con qué.
+// Si la última sección que se usó en este aparato fue Reparto (el celular del repartidor), abre en Reparto, con lo guardado.
 function arrancarSinConexion(guardado) {
   if (!guardado?.yo || !cat.cargarGuardado(guardado.negocio.id)) return false;
   datos = guardado;
@@ -517,9 +521,13 @@ function arrancarSinConexion(guardado) {
   armarMarco();
   sc.iniciar(datos.negocio.id, datos.yo, datos.usuarios);
   sc.marcarSinConexion();
+  prepararReparto({ negocio: datos.negocio, yo: datos.yo });   // sube lo marcado sin señal cuando vuelva
   refresco = setInterval(() => cat.actualizar().catch(() => {}), 60 * 1000);
   abierta = true;
-  if (location.hash !== '#/vender') location.replace('#/vender'); else mostrarSeccion();
+  let ultima = null;
+  try { ultima = localStorage.getItem(CLAVE_SECCION); } catch { /* nada */ }
+  const destino = ultima === '#/reparto' && SECCIONES.some(x => x.ruta === ultima && seVe(x, datos.yo)) ? ultima : '#/vender';
+  if (location.hash !== destino) location.replace(destino); else mostrarSeccion();
   return true;
 }
 
