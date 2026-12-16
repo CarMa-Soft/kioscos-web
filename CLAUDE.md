@@ -299,8 +299,7 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
 - **https://carma-soft.github.io/kioscos-web/prueba/** publica la versión del **PR abierto** (el último que se actualizó; si no hay, la de
   main), con una cinta naranja "VERSIÓN DE PRUEBA". Se prueba ahí, **con el Negocio de prueba**, antes de decir "Unilo": los negocios
   siguen en la raíz con main. `pages.yml` siempre corre en main (el entorno github-pages solo deja main) y trae el PR con git;
-  `prueba-pr.yml` lo dispara cuando un PR se abre, cambia o se cierra (`gh workflow run pages.yml -f pr=N`). Solo PR hacia `main`:
-  los de la rama `factura-electronica` usan otra base y no se publican ahí. Con varios PR abiertos,
+  `prueba-pr.yml` lo dispara cuando un PR se abre, cambia o se cierra (`gh workflow run pages.yml -f pr=N`). Solo PR hacia `main`. Con varios PR abiertos,
   se elige cuál con "Run workflow" en "Publicar la app" y el número.
 - **Ojo:** /prueba/ usa la **misma base**: lo nuevo de una migración recién existe al unir. Las pantallas que dependen de ella se prueban
   con el backend falso (local) y, ya unidas, en el Negocio de prueba. No abrir /prueba/ en la PC de un negocio (comparte la sesión del navegador).
@@ -939,25 +938,12 @@ Solapa de Reportes con el mismo período: la plata que entró y salió, por grup
   de ruta abierta se vuelve a leer cada 45 s (con señal y sin ventana abierta, respetando la cola) y lo nuevo se resalta (🆕) y se avisa:
   en pantalla, vibración y, si se dio permiso ("🔔 Avisarme"), notificación del celular (por el service worker).
 
-## Factura electrónica (ARCA): entorno de pruebas
-- Se desarrolla en la rama larga `factura-electronica`; cada etapa va en su rama y su PR **hacia `factura-electronica`**
-  (`gh pr create --base factura-electronica`). Ya se pasó a `main` **apagada**: ningún negocio tiene el módulo y solo habla con ARCA de
-  homologación, así que **no hay que prendérselo a un negocio real** hasta la etapa de producción. Lo nuevo se prueba en la rama larga y pasa a
-  `main` con un PR desde otra rama (la rama del PR se borra al unir).
-- **Migraciones:** las de la factura llegan hasta `20270213150000`: toda migración nueva, de cualquiera, lleva una fecha posterior a la última de `main`
-  (si no, `base.yml` corta).
-- **Base de pruebas aparte:** proyecto "Kioscos pruebas FE" (organización "CarMa-Soft pruebas", ref `poysfeiygmujelhbckcj`).
-  Secreto `SUPABASE_DB_URL_PRUEBAS` y variable `SUPABASE_REF_PRUEBAS` en GitHub Actions.
-- `pruebas.yml` corre en una base temporal (ver "Pruebas"), también para los PR hacia `factura-electronica`.
-  `base.yml` y `funciones.yml` corren solo desde `main`.
-- `base-pruebas.yml` y `funciones-pruebas.yml`: al unir a `factura-electronica`, aplican las migraciones y publican las
-  funciones en el proyecto de pruebas (controlan que no sea el de producción). Las funciones se publican con
-  `SUPABASE_ACCESS_TOKEN_PRUEBAS`: un token limitado a ese proyecto (Edge Functions), que vence: renovarlo.
-- **Probar en el navegador:** `node tools/servidor-pruebas.js` → http://localhost:5181, con `.env.pruebas` en la raíz
-  (`SUPABASE_URL` y la clave publishable `SUPABASE_KEY` del proyecto de pruebas; está en `.gitignore`). Arma `config.js` y la
-  CSP con la base de pruebas y muestra una cinta naranja "BASE DE PRUEBAS". No arranca si apunta a producción.
-- Los PR hacia `factura-electronica` **no** se publican en /prueba/ (`prueba-pr.yml` solo dispara con los PR hacia `main`):
-  /prueba/ usa la base de producción.
+## Factura electrónica (ARCA): cómo se trabaja
+- Se trabaja **sobre `main` y el proyecto de siempre**, como el resto de la app: cada cambio en su rama y su PR hacia `main`. (Hasta
+  diciembre de 2026 se hizo en la rama larga `factura-electronica`, con un proyecto de Supabase aparte, "Kioscos pruebas FE"; se dejó.)
+- Está **apagada**: ningún negocio tiene el módulo y solo habla con ARCA de homologación, así que **no hay que prendérselo a un negocio
+  real** hasta la etapa de producción. Se prueba en el **Negocio de prueba** (con el módulo prendido desde el panel) y en /prueba/.
+- `pruebas.yml` la prueba en la base temporal (ver "Pruebas"); `base.yml` y `funciones.yml` la publican al unir a `main`.
 - La CLI de Supabase nunca con `supabase link`: siempre con `--db-url` o `--project-ref` explícitos.
 
 ## Factura electrónica (ARCA)
@@ -974,7 +960,7 @@ Solapa de Reportes con el mismo período: la plata que entró y salió, por grup
   `soap.ts`: WSAA y wsfev1. Pruebas con respuestas simuladas: `deno test --deny-net supabase/functions/_shared`.
 - **La clave privada se genera en el servidor y nunca sale:** se guarda cifrada (AES-256-GCM) con el secreto `ARCA_CLAVE_MAESTRA`
   (32 bytes en Base64, en Supabase → Edge Functions → Secrets), atada al negocio y al certificado. Sin ese secreto no se recupera: hay
-  que pedir otro certificado. El ticket también va cifrado. `ORIGENES_EXTRA` (solo pruebas): orígenes permitidos además de los publicados.
+  que pedir otro certificado. El ticket también va cifrado. `ORIGENES_EXTRA` (opcional): orígenes permitidos además de los publicados (por ejemplo, un servidor local).
 - **Ticket de acceso:** dura 12 horas y se reutiliza; lo pide una sola llamada a la vez (`fe_srv_ticket`: vigente / pedir / esperar) y
   después de un error se esperan 60 segundos. El TRA va sin `source` ni `destination` y con la hora 5 minutos atrás.
 - Renovar: un pedido nuevo no toca el certificado en uso; recién al cargar el nuevo se reemplaza y se descarta el ticket.
@@ -1039,4 +1025,3 @@ Solapa de Reportes con el mismo período: la plata que entró y salió, por grup
   importes hasta lo que queda de cada uno, con el IVA de la factura. Si un ticket cambia después de facturado (`fe_cambiados`) se avisa en Hoy y en la venta hasta que
   se hace la nota o `fe_sin_nota`; una que no salió se cancela (`fe_cancelar_nota`). Acreditada por el total, `fe_liberar` devuelve los tickets a pendientes
   (`liberada`: deja de ser la factura de esas ventas). **Reporte** (`fe_reporte`, dueño): lo vendido por estado y los comprobantes emitidos. Pruebas: `tests/99_fe_tickets_notas.sql`.
-- Una migración que todavía está solo en `factura-electronica` se renombra, si hace falta, con una fecha posterior a las de `main` antes de pasarla (`base-pruebas.yml` usa `--include-all`).
