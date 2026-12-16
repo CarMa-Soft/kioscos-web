@@ -22,7 +22,7 @@ jobs:
     env:
       BASE: postgresql://postgres:postgres@127.0.0.1:54322/postgres
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # Versión fija: con "latest" la acción le pregunta a GitHub cuál es la última y a veces choca con el límite de consultas
       - uses: supabase/setup-cli@v1
