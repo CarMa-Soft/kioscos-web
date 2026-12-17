@@ -70,7 +70,10 @@ export function traducir(error) {
   if (error?.hint === 'promos') return new ErrorBase(msg, 'promos');   // las promociones cambiaron mientras se armaba la venta
   if (error?.code === 'PGRST202') return new ErrorBase('La base no tiene esta función: falta aplicar una actualización de la base', error.code);
   if (error?.code === '23505') return new ErrorBase(/^Ya /.test(msg) ? msg : 'Ya existe un registro con ese dato', error.code);
-  if (/permission denied|row-level security/i.test(msg)) return new ErrorBase('Sin permiso para hacer esto', '42501');
+  // "permission denied" a secas: el pedido llegó sin la sesión de la cuenta (vencida y sin poder renovarse, o cerrada en otra
+  // pestaña): la app habla con la base solo por funciones, que una cuenta iniciada siempre puede llamar. sinCuenta: no es un
+  // "no" de la base a lo que se pidió (reparto.js lo deja en la cola para volver a probar).
+  if (/permission denied|row-level security/i.test(msg)) return Object.assign(new ErrorBase('Sin permiso para hacer esto', '42501'), { sinCuenta: true });
   if (/statement timeout|canceling statement/i.test(msg)) return new ErrorBase(DEMORA, 'red');
   if (/JWT expired|invalid JWT|refresh token/i.test(msg)) return new ErrorBase('Se venció la conexión con la base: recargá la página con el botón ↻ del navegador', 'red');
   if (/value too long/i.test(msg)) return new ErrorBase('Algún texto es demasiado largo', error?.code || '');
@@ -87,6 +90,7 @@ export function traducir(error) {
 
 // Llama a una función de Supabase (supabase/functions), como la lectura de facturas con IA. Responde { error, hint } si falla.
 export async function funcion(nombre, cuerpo) {
+  cortarSinRed();
   let r;
   try { r = await conLimite(sb.functions.invoke(nombre, { body: cuerpo }), ESPERA_FUNCIONES_MS + 5000); } catch (e) { throw traducir(e); }
   if (r.error) {
@@ -123,8 +127,14 @@ export async function llamarComoDueno(email, clave, funcion, args = {}) {
   } finally { aparte.auth.signOut({ scope: 'local' }).catch(() => {}); }
 }
 
+// El aparato sabe que no tiene señal (modo avión, sin datos): se corta enseguida. Si no, la renovación de la sesión de
+// Supabase insiste unos 30 s antes de darse por vencida y cada pantalla queda "Cargando…" ese rato.
+export const sinRed = () => typeof navigator !== 'undefined' && navigator.onLine === false;
+const cortarSinRed = () => { if (sinRed()) throw new ErrorBase('Sin conexión a internet', 'red'); };
+
 // Llama a una función de la base (las operaciones que tocan varias tablas son funciones SQL atómicas)
 export async function llamar(funcion, args = {}) {
+  cortarSinRed();
   let r;
   try { r = await conLimite(sb.rpc(funcion, args)); } catch (e) { throw traducir(e); }
   if (r.error) throw traducir(r.error);

@@ -905,6 +905,23 @@ Solapa de Reportes con el mismo período: la plata que entró y salió, por grup
   teléfono y WhatsApp, lo que debe el cliente y los totales. **Sin señal:** la salida se guarda en el celular
   (`kioscos.reparto.salida.<negocio>.<id>`) y cada parada marcada va a una cola (`kioscos.reparto.cola.<negocio>`, una por parada) que se
   sube sola al volver la señal (evento online y cada 30 s); reintentar no duplica. tests/49.
+- **Reparto sin señal (todo guardado de antemano):** `prepararReparto(ctx)` (reparto.js; lo llama app.js al entrar, con o sin internet)
+  arranca la cola y, con señal, `sacarFoto` guarda en el celular la pantalla de Reparto (`kioscos.reparto.foto.<negocio>`: recorridos,
+  `salidas()`, `pedidos_reparto()` y la hora), **cada hoja de ruta abierta completa** (hasta 30, `salida(id)`; borra las guardadas que ya no
+  están abiertas si no tienen nada sin subir), los clientes (cada 30 min) y los envases (`cargarParaVender`, también en
+  `kioscos.envases.<negocio>`). Se repite cada 5 minutos y al abrir Reparto con señal. Así el repartidor no tiene que abrir nada antes de
+  salir: alcanza con tener la app abierta con señal un momento.
+  Sin señal (`sinSenalYa`: `navigator.onLine` falso o `sc.estaSinConexion()`; no se espera a la base), Reparto se ve **igual que con señal**
+  con la foto (`fotoConLoLocal`: encima, lo marcado y vendido en el celular, y las hojas abiertas después de la foto) y el aviso "Sin señal: lo
+  que ves es de las HH:MM" con Reintentar (`forzarRed`). Los botones que necesitan la base llevan `data-red` y quedan desactivados (salir,
+  envío, rendir, cambiar o cancelar un pedido…). Se puede abrir cada hoja, vender en la calle, marcar paradas y anotar pedidos.
+  **Lo que la base rechaza al subir** (por ejemplo, "Esa hoja de ruta ya se rindió" desde la PC) no se descarta: va a
+  `kioscos.reparto.rechazos.<negocio>` y Reparto avisa "⚠️ N cosas no se pudieron subir" con "Ver" ("Volver a intentar" o anotarlas a mano
+  y sacarlas). No cuentan como rechazo (`paraDespues`: quedan en la cola) los errores de red, de PIN vencido ni un "permission denied" a
+  secas (`sinCuenta` de `traducir`: el pedido llegó sin la sesión de la cuenta, por ejemplo recién vuelta la señal).
+  Si la última sección usada en ese aparato fue Reparto (`kioscos.seccion`), la app abierta sin internet arranca en Reparto, no en Vender.
+  `llamar` y `funcion` (base.js) cortan enseguida con `navigator.onLine === false` (`sinRed`): antes, la renovación de la sesión de Supabase
+  insistía unos 30 s por pedido.
 - **Pedidos ocasionales** (`pedidos_reparto`, "traeme 3 bidones el jueves"; cualquiera, desde Reparto → "+ Pedido" o la ficha del
   cliente): cliente, recorrido (si no se dice, el único del cliente), fecha (tiene que ser un día del recorrido) o el próximo reparto,
   productos y nota. Al salir (`crear_salida` → `pedidos_a_salida`) entran a la hoja de ruta: se suman al pedido fijo del cliente
