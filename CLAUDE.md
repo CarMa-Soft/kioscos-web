@@ -712,7 +712,12 @@ Solapa de Reportes con el mismo período: la plata que entró y salió, por grup
   `precio` y `lista` (lo de la PC en ese momento): la base la registra con esa fecha (no más de 7 días atrás), a nombre de
   quien la hizo, con esas promociones y ese precio de lista (sin controlar `p_promos`), y la marca `ventas.sin_conexion`.
   El producto dado de baja después se acepta; el tope de descuento del empleado se controla igual (al subir pide el PIN
-  del dueño con "Subir ahora"). Sin fiado, encargos ni entregas para después. La clave de siempre evita duplicarla.
+  del dueño con "Subir ahora"). Sin encargos ni entregas para después. La clave de siempre evita duplicarla.
+- **Cuenta corriente sin internet** (base: `20270303120000_cuenta_corriente_sin_conexion`, tests/76): la lista de clientes (deuda, límite,
+  descuento) queda en la PC (`kioscos.clientes.<negocio>`: `sc.recordarClientes` / `clientesGuardados` / `actualizarClientes`, al entrar con
+  internet, al elegir cliente y después de subir). Sin internet "Elegir cliente" usa esa lista (dice de cuándo es la deuda; sin "Nuevo cliente").
+  El límite se mira con la deuda guardada + lo fiado sin subir (`sc.fiadoSinSubir`): si lo pasa, avisa y deja seguir. La base acepta `Fiado` con
+  `p_sin_conexion` (la `Seña`, no), anota el cargo en `cc` con la fecha de la venta y no la frena por el límite (la mercadería ya se llevó).
 - Producto no cargado sin internet (alta rápida de Vender): va como renglón { nombre, importe, nuevo: { nombre, codigo, precio, cantidad } };
   `sc.resolverNuevos` lo crea con alta_desde_caja antes de registrar_venta (al subir, o al cobrar si ya volvió internet) y
   guarda lo creado en la cola; si el código ya existe usa ese producto.

@@ -48,8 +48,8 @@ select pruebas.falla(format($$select public.registrar_venta(gen_random_uuid(), '
   p_sin_conexion => jsonb_build_object('fecha', now() - interval '8 days'))$$, current_setting('prueba.sc_item')), 'fecha', 'de hace más de 7 días');
 select pruebas.falla(format($$select public.registrar_venta(gen_random_uuid(), '%s', '[{"forma": "Efectivo", "base": 1000}]',
   p_sin_conexion => jsonb_build_object('fecha', now() + interval '1 hour'))$$, current_setting('prueba.sc_item')), 'fecha', 'del futuro');
-select pruebas.falla(format($$select public.registrar_venta(gen_random_uuid(), '%s', '[{"forma": "Fiado", "base": 1000}]',
-  p_sin_conexion => jsonb_build_object('fecha', now()))$$, current_setting('prueba.sc_item')), 'fiada', 'fiado');
+select pruebas.falla(format($$select public.registrar_venta(gen_random_uuid(), '%s', '[{"forma": "Seña", "base": 1000}]',
+  p_sin_conexion => jsonb_build_object('fecha', now()))$$, current_setting('prueba.sc_item')), 'seña', 'la seña de un encargo (la cuenta corriente sí: tests/76)');
 select pruebas.falla(format($$select public.registrar_venta(gen_random_uuid(), '%s', '[{"forma": "Efectivo", "base": 1000}]',
   p_entrega => '{"nombre": "Juan"}', p_sin_conexion => jsonb_build_object('fecha', now()))$$, current_setting('prueba.sc_item')), 'entregas', 'entregas para después');
 select pruebas.falla(format($$select public.registrar_venta(gen_random_uuid(), '%s', '[{"forma": "Efectivo", "base": 0.01}]',

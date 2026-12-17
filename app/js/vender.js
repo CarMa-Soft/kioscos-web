@@ -614,10 +614,25 @@ export async function pantallaVender(vista, ctx) {
 
   function elegirCliente(despues) {
     correr(async () => {
-      const lista = (await llamar('clientes')).filter(c => c.activo);
+      // con internet, de la base (y queda guardada en la PC); sin internet, la lista guardada (sinconexion.js)
+      let lista, guardada = null;
+      try {
+        if (sc.estaSinConexion()) throw Object.assign(new Error('Sin conexión'), { codigo: 'red' });
+        lista = (await llamar('clientes')).filter(c => c.activo);
+        sc.recordarClientes(lista);
+      } catch (e) {
+        if (e.codigo !== 'red') throw e;
+        sc.marcarSinConexion();
+        guardada = sc.clientesGuardados();
+        if (!guardada) return aviso('Sin internet, y esta PC todavía no guardó la lista de clientes: se guarda sola cada vez que la app se abre con internet.');
+        lista = guardada.lista;
+      }
+      const cuando = guardada && new Date(guardada.cuando);
       const m = modal('Elegir cliente', `<input class="input" id="buscar-cli" placeholder="Buscar por nombre o teléfono" autocomplete="off" autofocus>
+        ${guardada ? `<p class="aviso">📴 Sin internet: la deuda de cada cliente es la de ${cuando.toDateString() === new Date().toDateString() ? 'hoy' : cuando.toLocaleDateString('es-AR')} a las
+          ${cuando.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })} (la última vez que hubo internet).</p>` : ''}
         <div class="resultados" id="lista-cli"></div>
-        <div class="fila fin"><button class="btn izq" id="nuevo-cli">＋ Nuevo cliente</button><button class="btn" data-cerrar>Cancelar</button></div>`,
+        <div class="fila fin">${guardada ? '' : '<button class="btn izq" id="nuevo-cli">＋ Nuevo cliente</button>'}<button class="btn" data-cerrar>Cancelar</button></div>`,
         { alCerrar: () => { if (!tactil.matches) $('#escaner')?.focus(); } });   // en el celular no (ver enfocar)
       const elegir = c => { ponerCliente(c); despues?.(); m.cerrar(); pintar(); };
       const pintarLista = () => {
@@ -629,7 +644,7 @@ export async function pantallaVender(vista, ctx) {
       };
       $('#buscar-cli', m.el).oninput = pintarLista;
       $('#buscar-cli', m.el).onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('[data-id]', m.el)?.click(); } };
-      $('#nuevo-cli', m.el).onclick = () => {
+      if ($('#nuevo-cli', m.el)) $('#nuevo-cli', m.el).onclick = () => {
         const escrito = $('#buscar-cli', m.el).value.trim();
         formCliente(null, false, c => elegir(c));
         $('#f-cli [name=nombre]').value = escrito;
@@ -848,10 +863,20 @@ export async function pantallaVender(vista, ctx) {
   }
 
   // Sin internet: la venta queda guardada en esta PC tal como se cobró (precios y promociones de este momento) y se sube
-  // después (sinconexion.js). Cuenta corriente, encargos y lo que se entrega después necesitan internet: la venta sigue en pantalla.
-  function guardarSinConexion(args, tt, pc, efectivo, eleccion) {
-    if (tt.pagos.some(p => p.forma === 'Fiado' && p.base > 0) || tt.sena || args.p_encargos.length || args.p_entrega || args.p_items.some(i => i.pendiente)) {
-      return aviso('Sin internet no se puede vender a cuenta corriente, entregar encargos ni dejar productos para entregar después. Cobrala con otra forma de pago, o esperá que vuelva internet.');
+  // después (sinconexion.js). Encargos y lo que se entrega después necesitan internet: la venta sigue en pantalla.
+  // A cuenta corriente sí: el límite se mira con la deuda guardada en la PC más lo fiado sin internet; si lo pasa, se avisa y se
+  // puede seguir (al subirla la base no la frena: la mercadería ya se llevó).
+  async function guardarSinConexion(args, tt, pc, efectivo, eleccion) {
+    if (tt.sena || args.p_encargos.length || args.p_entrega || args.p_items.some(i => i.pendiente)) {
+      return aviso('Sin internet no se puede entregar encargos ni dejar productos para entregar después. Esperá que vuelva internet.');
+    }
+    const fiado = r2(tt.pagos.filter(p => p.forma === 'Fiado' && p.base > 0).reduce((s, p) => s + p.monto, 0));
+    const c = venta.cliente;
+    if (fiado > 0 && +c?.limite > 0) {
+      const deuda = r2((+c.saldo || 0) + sc.fiadoSinSubir(c.id) + fiado);
+      if (deuda > +c.limite + 0.004 && !await confirmar('Límite de cuenta corriente',
+        `${c.nombre} quedaría debiendo ${plata(deuda)} y su límite es ${plata(c.limite)}. Sin internet, la deuda es la de la última vez que hubo conexión. ¿Cargarla igual a la cuenta?`,
+        'Cargar igual')) return;
     }
     const ahora = new Date().toISOString();
     const items = args.p_items.map((it, k) => {
@@ -861,8 +886,8 @@ export async function pantallaVender(vista, ctx) {
     });
     const promosSc = tt.aplicadas.filter(a => a.descuento > 0).map(a => ({ k: a.k, promocion_id: a.promocion_id, descuento: a.descuento }));
     sc.guardarVenta({
-      clave: args.p_clave, fecha: ahora, usuario: ctx.yo.nombre, total: tt.total,
-      resumen: venta.items.map(i => `${cant(i.cantidad)} ${i.nombre}`).join(', ').slice(0, 200),
+      clave: args.p_clave, fecha: ahora, usuario: ctx.yo.nombre, total: tt.total, cliente_id: c?.id ?? null, fiado,
+      resumen: ((fiado > 0 ? `A cuenta de ${c.nombre}: ` : '') + venta.items.map(i => `${cant(i.cantidad)} ${i.nombre}`).join(', ')).slice(0, 200),
       args: { ...args, p_items: items, p_promos: null, p_autorizacion: null, p_encargos: null, p_entrega: null,
         p_sin_conexion: { fecha: ahora, usuario_id: ctx.yo.id, promos: promosSc } },
     });

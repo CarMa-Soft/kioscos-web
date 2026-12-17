@@ -13,6 +13,7 @@ const PRUEBA_MS = 20 * 1000;   // sin internet: cada cuánto se prueba si volvi�
 
 const claveCola = () => 'kioscos.sin-conexion.' + negocio;
 const claveCaja = () => 'kioscos.caja.' + negocio;
+const claveClientes = () => 'kioscos.clientes.' + negocio;
 
 // Al entrar con un usuario (app.js)
 export function iniciar(neg, usuario, lista) {
@@ -38,7 +39,25 @@ export async function prepararCaja() {
     const [caja, promos] = await Promise.all([llamar('estado_caja'), llamar('promociones_vigentes').catch(() => cajaGuardada()?.promos || [])]);
     recordarCaja(caja, promos);
   } catch { /* sin internet: queda la de la última vez */ }
+  actualizarClientes();
 }
+
+// ---------- Los clientes, para vender a cuenta corriente sin internet ----------
+// La lista de clientes (con su deuda, límite y descuento) queda en la PC: al entrar con internet, cada vez que Vender la pide
+// y después de subir ventas guardadas. Sin internet, Vender elige el cliente de acá.
+export function recordarClientes(lista) {
+  if (!negocio) return;
+  try { localStorage.setItem(claveClientes(), JSON.stringify({ cuando: new Date().toISOString(), lista })); } catch { /* sin lugar */ }
+}
+export function clientesGuardados() {
+  if (!negocio) return null;
+  try { return JSON.parse(localStorage.getItem(claveClientes()) || 'null'); } catch { return null; }
+}
+export async function actualizarClientes() {
+  try { recordarClientes((await llamar('clientes')).filter(c => c.activo)); } catch { /* sin internet: quedan los de la última vez */ }
+}
+// Lo fiado sin internet a un cliente que todavía no se subió (para el límite)
+export const fiadoSinSubir = clienteId => pendientes().filter(v => v.cliente_id === clienteId).reduce((s, v) => s + (+v.fiado || 0), 0);
 export function olvidarInicio() { try { localStorage.removeItem(CLAVE_INICIO); } catch { /* nada */ } }
 
 // ---------- La cola de ventas guardadas ----------
@@ -155,7 +174,7 @@ export function subir({ conPin = false } = {}) {
       }
     } finally {
       const quedan = pendientes().length;
-      if (subidas) cat.actualizar().catch(() => {});
+      if (subidas) { cat.actualizar().catch(() => {}); actualizarClientes(); }
       if (subidas) aviso(`Se ${subidas === 1 ? 'subió 1 venta hecha' : `subieron ${subidas} ventas hechas`} sin conexión${quedan ? ` (quedan ${quedan})` : ''}`, 'ok');
       subiendo = null;
       pintarBarra();
