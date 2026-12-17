@@ -1,6 +1,7 @@
 -- =====================================================================
 -- Pruebas: envío rápido y pedidos "para el primero que salga" (módulo reparto). Negocio C.
 -- =====================================================================
+select set_config('prueba.hoy_ar', ((now() at time zone 'America/Argentina/Buenos_Aires')::date)::text, false);   -- el día del negocio (hoy_negocio), no el del servidor
 select public.admin_modulos(current_setting('prueba.neg_c')::uuid, '{reparto}');
 set local role authenticated;
 select pruebas.como('d0000000-0000-4000-8000-0000000000c3', current_setting('prueba.t_carla'));
@@ -36,7 +37,7 @@ select pruebas.ok(public.crear_envio(jsonb_build_object('cliente_id', current_se
 select pruebas.falla($$select public.crear_envio('{}')$$, 'a quién se lo llevás', 'sin cliente ni pedidos');
 
 \echo == Una salida de recorrido toma los "primero que salga" que quedan
-select set_config('prueba.er_sal', public.crear_salida(jsonb_build_object('recorrido_id', current_setting('prueba.er_rec'), 'fecha', current_date + 2)) ->> 'id', false);
+select set_config('prueba.er_sal', public.crear_salida(jsonb_build_object('recorrido_id', current_setting('prueba.er_rec'), 'fecha', current_setting('prueba.hoy_ar')::date + 2)) ->> 'id', false);
 select pruebas.ok(exists (select 1 from jsonb_array_elements(public.salida(current_setting('prueba.er_sal')::bigint) -> 'paradas') x where x ->> 'cliente' = 'Envío Tres'),
   'el pedido de Envío Tres entra en la salida del recorrido');
 

@@ -1,6 +1,7 @@
 -- =====================================================================
 -- Pruebas: ubicación de los clientes y de cada parada marcada (módulo reparto). Negocio C.
 -- =====================================================================
+select set_config('prueba.hoy_ar', ((now() at time zone 'America/Argentina/Buenos_Aires')::date)::text, false);   -- el día del negocio (hoy_negocio), no el del servidor
 select public.admin_modulos(current_setting('prueba.neg_c')::uuid, '{reparto}');
 set local role authenticated;
 select pruebas.como('d0000000-0000-4000-8000-0000000000c3', current_setting('prueba.t_cami'));
@@ -18,7 +19,7 @@ select pruebas.falla(format($$select public.ubicar_cliente(%s, 0, 0)$$, current_
 \echo == Dónde se marcó la parada
 select set_config('prueba.ub_rec', (select r ->> 'id' from jsonb_array_elements(public.recorridos()) r
   where exists (select 1 from jsonb_array_elements(public.recorrido((r ->> 'id')::bigint) -> 'clientes') x where x ->> 'id' = current_setting('prueba.ub_cli')) limit 1), false);
-select set_config('prueba.ub_sal', public.crear_salida(jsonb_build_object('recorrido_id', current_setting('prueba.ub_rec'), 'fecha', current_date + 1)) ->> 'id', false);
+select set_config('prueba.ub_sal', public.crear_salida(jsonb_build_object('recorrido_id', current_setting('prueba.ub_rec'), 'fecha', current_setting('prueba.hoy_ar')::date + 1)) ->> 'id', false);
 select set_config('prueba.ub_par', (select x ->> 'id' from jsonb_array_elements(public.salida(current_setting('prueba.ub_sal')::bigint) -> 'paradas') x
   where x ->> 'cliente_id' = current_setting('prueba.ub_cli')), false);
 select public.marcar_parada(current_setting('prueba.ub_par')::bigint, '{"estado": "no_estaba", "ubicacion": {"lat": -31.42, "lng": -64.19, "precision": 12.6}}');
