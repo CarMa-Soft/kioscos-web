@@ -56,6 +56,9 @@ export function clientesGuardados() {
 export async function actualizarClientes() {
   try { recordarClientes((await llamar('clientes')).filter(c => c.activo)); } catch { /* sin internet: quedan los de la última vez */ }
 }
+// Lo que se llevaron de un producto en las ventas guardadas sin subir (el stock del catálogo todavía no lo descuenta)
+export const llevadoSinSubir = productoId => pendientes().reduce((s, v) => s + (v.args?.p_items || [])
+  .filter(i => i.producto_id === productoId).reduce((t, i) => t + (+i.cantidad || 0) - (+i.pendiente || 0), 0), 0);
 // Lo fiado sin internet a un cliente que todavía no se subió (para el límite)
 export const fiadoSinSubir = clienteId => pendientes().filter(v => v.cliente_id === clienteId).reduce((s, v) => s + (+v.fiado || 0), 0);
 export function olvidarInicio() { try { localStorage.removeItem(CLAVE_INICIO); } catch { /* nada */ } }

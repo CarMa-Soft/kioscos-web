@@ -51,7 +51,7 @@ select pruebas.falla(format($$select public.registrar_venta(gen_random_uuid(), '
 select pruebas.falla(format($$select public.registrar_venta(gen_random_uuid(), '%s', '[{"forma": "Seña", "base": 1000}]',
   p_sin_conexion => jsonb_build_object('fecha', now()))$$, current_setting('prueba.sc_item')), 'seña', 'la seña de un encargo (la cuenta corriente sí: tests/76)');
 select pruebas.falla(format($$select public.registrar_venta(gen_random_uuid(), '%s', '[{"forma": "Efectivo", "base": 1000}]',
-  p_entrega => '{"nombre": "Juan"}', p_sin_conexion => jsonb_build_object('fecha', now()))$$, current_setting('prueba.sc_item')), 'entregas', 'entregas para después');
+  p_encargos => '[1]', p_sin_conexion => jsonb_build_object('fecha', now()))$$, current_setting('prueba.sc_item')), 'encargos', 'entregar encargos (las entregas para después sí: tests/76)');
 select pruebas.falla(format($$select public.registrar_venta(gen_random_uuid(), '%s', '[{"forma": "Efectivo", "base": 0.01}]',
   p_sin_conexion => jsonb_build_object('fecha', now(), 'promos', jsonb_build_array(jsonb_build_object('k', 2, 'promocion_id', %s, 'descuento', 999.99))))$$,
   current_setting('prueba.sc_item'), current_setting('prueba.sc_2x1')), 'no existe', 'promoción en un renglón que no está');

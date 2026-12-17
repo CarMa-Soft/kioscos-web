@@ -699,7 +699,8 @@ export async function pantallaVender(vista, ctx) {
     venta.items.forEach((i, k) => {
       if (!i.producto_id) return;
       const p = cat.producto(i.producto_id); if (!p || p.a_revisar) return;   // creado en caja: el stock todavía no se contó
-      const disp = Math.max(0, +p.stock - (usado[i.producto_id] || 0)), c = +i.cantidad;
+      // sin subir: lo que se llevó en ventas guardadas sin internet todavía no está descontado del stock del catálogo
+      const disp = Math.max(0, +p.stock - sc.llevadoSinSubir(i.producto_id) - (usado[i.producto_id] || 0)), c = +i.cantidad;
       usado[i.producto_id] = (usado[i.producto_id] || 0) + c;
       if (c > disp + 0.0005) cortos.push({ k, nombre: i.nombre, c, disp, kg: p.por_peso ? ' kg' : '' });
     });
@@ -707,6 +708,7 @@ export async function pantallaVender(vista, ctx) {
     return new Promise(listo => {
       let res = null;
       const m = modal('No alcanza el stock', `<form class="form ancho" id="f-faltan">
+        ${sc.estaSinConexion() ? '<p class="aviso">📴 Sin internet: el stock es el de la última vez que hubo conexión, menos lo vendido sin internet. Si no estás seguro, fijate en el estante.</p>' : ''}
         ${cortos.map(x => `<div class="faltante"><div><b>${esc(x.nombre)}</b>: vendés ${cant(x.c)}${x.kg}, hay ${cant(x.disp)}${x.kg} en stock.</div>
           <label class="check"><input type="radio" name="m${x.k}" value="pend" checked> ${x.disp > 0 ? `Se lleva ${cant(x.disp)}${x.kg} ahora y ` : 'No se lleva nada ahora: '}quedan
             <b>${cant(x.c - x.disp)}${x.kg} para entregar</b> cuando llegue la mercadería</label>
@@ -863,13 +865,11 @@ export async function pantallaVender(vista, ctx) {
   }
 
   // Sin internet: la venta queda guardada en esta PC tal como se cobró (precios y promociones de este momento) y se sube
-  // después (sinconexion.js). Encargos y lo que se entrega después necesitan internet: la venta sigue en pantalla.
+  // después (sinconexion.js), también con lo que queda para entregar después. Los encargos necesitan internet: la venta sigue en pantalla.
   // A cuenta corriente sí: el límite se mira con la deuda guardada en la PC más lo fiado sin internet; si lo pasa, se avisa y se
   // puede seguir (al subirla la base no la frena: la mercadería ya se llevó).
   async function guardarSinConexion(args, tt, pc, efectivo, eleccion) {
-    if (tt.sena || args.p_encargos.length || args.p_entrega || args.p_items.some(i => i.pendiente)) {
-      return aviso('Sin internet no se puede entregar encargos ni dejar productos para entregar después. Esperá que vuelva internet.');
-    }
+    if (tt.sena || args.p_encargos.length) return aviso('Sin internet no se puede entregar encargos. Esperá que vuelva internet.');
     const fiado = r2(tt.pagos.filter(p => p.forma === 'Fiado' && p.base > 0).reduce((s, p) => s + p.monto, 0));
     const c = venta.cliente;
     if (fiado > 0 && +c?.limite > 0) {
@@ -887,8 +887,9 @@ export async function pantallaVender(vista, ctx) {
     const promosSc = tt.aplicadas.filter(a => a.descuento > 0).map(a => ({ k: a.k, promocion_id: a.promocion_id, descuento: a.descuento }));
     sc.guardarVenta({
       clave: args.p_clave, fecha: ahora, usuario: ctx.yo.nombre, total: tt.total, cliente_id: c?.id ?? null, fiado,
-      resumen: ((fiado > 0 ? `A cuenta de ${c.nombre}: ` : '') + venta.items.map(i => `${cant(i.cantidad)} ${i.nombre}`).join(', ')).slice(0, 200),
-      args: { ...args, p_items: items, p_promos: null, p_autorizacion: null, p_encargos: null, p_entrega: null,
+      resumen: ((fiado > 0 ? `A cuenta de ${c.nombre}: ` : '') + venta.items.map((i, k) => `${cant(i.cantidad)} ${i.nombre}${args.p_items[k].pendiente
+        ? ` (${cant(args.p_items[k].pendiente)} para entregar)` : ''}`).join(', ')).slice(0, 200),
+      args: { ...args, p_items: items, p_promos: null, p_autorizacion: null, p_encargos: null,
         p_sin_conexion: { fecha: ahora, usuario_id: ctx.yo.id, promos: promosSc } },
     });
     // el ticket, armado acá (sin número: lo pone la base al subirla)
@@ -896,7 +897,9 @@ export async function pantallaVender(vista, ctx) {
       descuento_promos: tt.promo, paga_con: pc > 0 ? pc : null,
       items: venta.items.map((i, k) => { const pr = promoDe(tt.aplicadas, k); return { nombre: i.nombre, cantidad: i.producto_id ? i.cantidad : 1, por_peso: i.por_peso,
         precio: i.producto_id ? precioDe(i) : i.importe, importe: r2(importe(i) - (pr?.descuento || 0)), promo: pr?.descuento || 0, promo_nombre: pr?.nombre }; }),
-      pagos: tt.pagos.filter(p => p.base > 0).map(p => ({ forma: p.forma, monto: p.monto, recargo: p.recargo, pct_recargo: pct(p.forma) })) };
+      pagos: tt.pagos.filter(p => p.base > 0).map(p => ({ forma: p.forma, monto: p.monto, recargo: p.recargo, pct_recargo: pct(p.forma) })),
+      pendientes: venta.items.flatMap((i, k) => args.p_items[k].pendiente ? [{ nombre: i.nombre, cantidad: args.p_items[k].pendiente,
+        a_nombre: args.p_entrega?.nombre || c?.nombre }] : []) };
     venta = vacia(); pintar(); enfocar();
     ventaLista({ total: tt.total }, pc > 0 && efectivo ? pc - efectivo : 0, true);
     if (eleccion === 'imprimir') imprimir(ticketVenta(ticket, ctx.config));

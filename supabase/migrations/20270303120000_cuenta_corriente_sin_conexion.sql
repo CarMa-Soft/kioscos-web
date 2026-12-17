@@ -1,10 +1,13 @@
--- Cuenta corriente en las ventas sin conexión (Vender cobra a cuenta sin internet, con los clientes guardados en la PC).
+-- Cuenta corriente y entregas para después en las ventas sin conexión (Vender cobra a cuenta sin internet, con los clientes
+-- guardados en la PC, y puede dejar parte de lo vendido para entregar después).
 --   - registrar_venta con p_sin_conexion acepta la forma 'Fiado' (la seña de un encargo sigue sin poder usarse sin conexión).
 --   - El cargo en la cuenta del cliente lleva la fecha de la venta (sin conexión: cuando se hizo), como la caja: el vencimiento
 --     se cuenta desde ese día. Con conexión, la fecha es la de ahora, como antes.
 --   - El límite no frena una venta sin conexión al subirla: la mercadería ya se entregó; Vender avisó al cobrar con la deuda
 --     guardada en la PC (la de la última vez que hubo internet) y dejó seguir.
--- registrar_venta, desde su última versión (20270225120000_mayorista_base.sql), con esos tres cambios. La firma no cambia:
+--   - Acepta lo pendiente de entrega (p_entrega y `pendiente` por renglón): lo que el cajero dijo que se llevó sale del stock y
+--     el resto queda en entregas_pendientes, con la fecha de la venta. Los encargos siguen sin poder entregarse sin conexión.
+-- registrar_venta, desde su última versión (20270225120000_mayorista_base.sql), con esos cambios. La firma no cambia:
 -- quedan los permisos que tenía.
 
 create or replace function public.registrar_venta(p_clave uuid, p_items jsonb, p_pagos jsonb, p_paga_con numeric default null,
@@ -42,7 +45,7 @@ begin
   end if;
   t := public.requiere_turno();
   -- venta hecha sin conexión que se sube después: con la fecha y hora en que se hizo y a nombre de quien la hizo. Los precios
-  -- y las promociones son los que tenía la PC en ese momento (lo que se cobró). Sin fiado, encargos ni entregas para después.
+  -- y las promociones son los que tenía la PC en ese momento (lo que se cobró). Sin encargos.
   if v_off then
     begin v_fecha := (p_sin_conexion ->> 'fecha')::timestamptz; exception when others then v_fecha := null; end;
     if v_fecha is null or v_fecha > now() + interval '10 minutes' or v_fecha < now() - interval '7 days' then
@@ -51,8 +54,8 @@ begin
     v_fecha := least(v_fecha, now());
     v_ou := nullif(p_sin_conexion ->> 'usuario_id', '')::bigint;
     if v_ou is not null and exists (select 1 from public.usuarios where id = v_ou and negocio_id = v_neg) then v_u := v_ou; end if;
-    if jsonb_typeof(p_encargos) = 'array' and jsonb_array_length(p_encargos) > 0 or jsonb_typeof(p_entrega) = 'object' then
-      raise exception 'Una venta sin conexión no puede tener encargos ni entregas para después' using errcode = '22023';
+    if jsonb_typeof(p_encargos) = 'array' and jsonb_array_length(p_encargos) > 0 then
+      raise exception 'Una venta sin conexión no puede entregar encargos' using errcode = '22023';
     end if;
   end if;
   -- formas de pago de la venta (sin la seña): para las promociones que valen solo con ciertas formas
@@ -133,11 +136,10 @@ begin
       -- lo que no hay en stock y se entrega después: se cobra igual, pero del stock sale solo lo que se lleva ahora
       v_pend := round(coalesce(public.num(it, 'pendiente', 'Pendiente de entrega'), 0), 3);
       if v_pend < 0 or v_pend > v_cant then raise exception 'Lo pendiente de entrega de "%" no puede pasar lo vendido', p.nombre using errcode = '22023'; end if;
-      if v_pend > 0 and v_off then raise exception 'Una venta sin conexión no puede tener entregas para después' using errcode = '22023'; end if;
       if v_pend > 0 then
         if v_ent_nombre is null then raise exception 'Falta a nombre de quién queda lo que se entrega después' using errcode = '22023'; end if;
-        insert into public.entregas_pendientes (negocio_id, venta_id, venta_item_id, producto_id, nombre, cantidad, cliente_id, a_nombre, telefono, usuario_id)
-          values (v_neg, v.id, v_item, p.id, p.nombre, v_pend, c.id, v_ent_nombre, v_ent_tel, v_u);
+        insert into public.entregas_pendientes (negocio_id, venta_id, venta_item_id, producto_id, nombre, cantidad, cliente_id, a_nombre, telefono, usuario_id, creado)
+          values (v_neg, v.id, v_item, p.id, p.nombre, v_pend, c.id, v_ent_nombre, v_ent_tel, v_u, v_fecha);
       end if;
       update public.productos set stock = stock - (v_cant - v_pend) where id = p.id;
       -- la salida queda en la ficha de stock, con la fecha de la venta (la de la PC, si se vendió sin conexión)
