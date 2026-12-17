@@ -70,7 +70,10 @@ export function traducir(error) {
   if (error?.hint === 'promos') return new ErrorBase(msg, 'promos');   // las promociones cambiaron mientras se armaba la venta
   if (error?.code === 'PGRST202') return new ErrorBase('La base no tiene esta función: falta aplicar una actualización de la base', error.code);
   if (error?.code === '23505') return new ErrorBase(/^Ya /.test(msg) ? msg : 'Ya existe un registro con ese dato', error.code);
-  if (/permission denied|row-level security/i.test(msg)) return new ErrorBase('Sin permiso para hacer esto', '42501');
+  // "permission denied" a secas: el pedido llegó sin la sesión de la cuenta (vencida y sin poder renovarse, o cerrada en otra
+  // pestaña): la app habla con la base solo por funciones, que una cuenta iniciada siempre puede llamar. sinCuenta: no es un
+  // "no" de la base a lo que se pidió (reparto.js lo deja en la cola para volver a probar).
+  if (/permission denied|row-level security/i.test(msg)) return Object.assign(new ErrorBase('Sin permiso para hacer esto', '42501'), { sinCuenta: true });
   if (/statement timeout|canceling statement/i.test(msg)) return new ErrorBase(DEMORA, 'red');
   if (/JWT expired|invalid JWT|refresh token/i.test(msg)) return new ErrorBase('Se venció la conexión con la base: recargá la página con el botón ↻ del navegador', 'red');
   if (/value too long/i.test(msg)) return new ErrorBase('Algún texto es demasiado largo', error?.code || '');

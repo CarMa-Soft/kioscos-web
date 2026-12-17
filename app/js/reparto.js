@@ -735,6 +735,25 @@ function rechazar(que, error, datos) {
   escribir(claveRechazos(), [...rechazos(), { que, error, datos, cuando: new Date().toISOString() }]);
   aviso(`No se pudo subir ${que}: ${error}`);
 }
+// Errores que no son un "no" de la base a lo que se manda: queda en la cola y se vuelve a probar. Sin señal, el usuario con PIN
+// vencido (volver a entrar) o el pedido llegó sin la sesión de la cuenta (por ejemplo, recién vuelta la señal).
+let avisoCuenta = 0;
+function paraDespues(e) {
+  if (e.sinCuenta && Date.now() - avisoCuenta > 5 * 60 * 1000) {
+    avisoCuenta = Date.now();
+    aviso('No se pudo subir lo hecho sin señal: la conexión con la base no está lista. Se vuelve a probar sola; si sigue, recargá la página con ↻');
+  }
+  return e.codigo === 'red' || e.codigo === 'sesion' || !!e.sinCuenta;
+}
+// "Volver a intentar" desde la lista de lo que no se pudo subir: vuelve a su cola
+function reintentarRechazo(x) {
+  const d = x.datos;
+  if (d.parada) escribir(claveCola(), [...cola().filter(y => y.parada !== d.parada), d]);
+  else if (d.venta) escribir(claveVentas(), [...colaVentas().filter(y => y.clave !== d.clave), d]);
+  else escribir(clavePedidos(), [...colaPedidos().filter(y => y.clave !== d.clave), d]);
+  escribir(claveRechazos(), rechazos().filter(y => y.cuando !== x.cuando || y.que !== x.que));
+  return subirCola();
+}
 async function subirCola() {
   if (subiendo) return;
   subiendo = true;
@@ -742,7 +761,7 @@ async function subirCola() {
     for (const x of cola()) {
       try { await llamar('marcar_parada', { p_id: x.parada, p: x.datos }); }
       catch (e) {
-        if (e.codigo === 'red' || e.codigo === 'sesion') break;   // sin señal (o hay que volver a entrar): queda para después
+        if (paraDespues(e)) break;   // sin señal (o hay que volver a entrar): queda para después
         rechazar(`la parada de ${x.cliente || 'un cliente'} (${ESTADO[x.datos.estado]?.[1] || x.datos.estado})`, e.message, x);
       }
       escribir(claveCola(), cola().filter(y => !(y.parada === x.parada && y.cuando === x.cuando)));
@@ -750,7 +769,7 @@ async function subirCola() {
     for (const x of colaPedidos()) {   // los pedidos anotados sin señal (con su clave: reintentar no los duplica)
       try { const r = await llamar('guardar_pedido_reparto', { p: x.datos }); aviso(`Se subió el pedido de ${x.cliente}: N.º ${r.numero}`, 'ok'); }
       catch (e) {
-        if (e.codigo === 'red' || e.codigo === 'sesion') break;
+        if (paraDespues(e)) break;
         rechazar(`el pedido de ${x.cliente} (${plata(x.total)})`, e.message, x);
       }
       escribir(clavePedidos(), colaPedidos().filter(y => y.clave !== x.clave));
@@ -758,7 +777,7 @@ async function subirCola() {
     for (const x of colaVentas()) {   // las ventas en la calle (con su clave: reintentar no las duplica)
       try { guardarSalida(ventasEnCola(await llamar('vender_en_calle', { p_salida_id: x.salida, p: x.datos }))); }
       catch (e) {
-        if (e.codigo === 'red' || e.codigo === 'sesion') break;
+        if (paraDespues(e)) break;
         rechazar(`la venta en la calle a ${x.venta.cliente || 'consumidor final'} (${plata(x.venta.importe)}, ${new Date(x.venta.creado).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })} hs)`, e.message, x);
       }
       escribir(claveVentas(), colaVentas().filter(y => y.clave !== x.clave));
@@ -784,8 +803,13 @@ function verRechazos(despues) {
       se rindió desde otro aparato). No se registraron: anotalas a mano (la plata y la mercadería) y después sacalas de esta lista.</p>
     <div class="rp-lista">${rs.map((x, k) => `<div class="rp-tarjeta"><div><b>${esc(x.que)}</b></div>
       <div class="muted chico">${new Date(x.cuando).toLocaleString('es-AR', { hourCycle: 'h23' })}</div><div class="mal chico">${esc(x.error)}</div>
-      <div class="fila"><button class="btn chico" data-sacar-rechazo="${k}">Ya lo anoté: sacar</button></div></div>`).join('')}</div>
+      <div class="fila"><button class="btn chico primario" data-reintentar-rechazo="${k}">Volver a intentar</button><button class="btn chico" data-sacar-rechazo="${k}">Ya lo anoté: sacar</button></div></div>`).join('')}</div>
     <div class="fila fin"><button class="btn" data-cerrar>Cerrar</button></div>`, { ancho: true });
+  $$('[data-reintentar-rechazo]', m.el).forEach(b => b.onclick = async () => {
+    m.cerrar();
+    await reintentarRechazo(rs[+b.dataset.reintentarRechazo]);
+    if (rechazos().length) verRechazos(despues); else { aviso('Listo: se volvió a mandar', 'ok'); despues?.(); }
+  });
   $$('[data-sacar-rechazo]', m.el).forEach(b => b.onclick = async () => {
     const x = rs[+b.dataset.sacarRechazo];
     if (!await confirmar('Sacar de la lista', `¿Ya anotaste ${x.que}? Se saca de este celular y no se puede recuperar.`, 'Sacar')) return;

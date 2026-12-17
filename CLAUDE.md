@@ -908,7 +908,9 @@ Solapa de Reportes con el mismo período: la plata que entró y salió, por grup
   que ves es de las HH:MM" con Reintentar (`forzarRed`). Los botones que necesitan la base llevan `data-red` y quedan desactivados (salir,
   envío, rendir, cambiar o cancelar un pedido…). Se puede abrir cada hoja, vender en la calle, marcar paradas y anotar pedidos.
   **Lo que la base rechaza al subir** (por ejemplo, "Esa hoja de ruta ya se rindió" desde la PC) no se descarta: va a
-  `kioscos.reparto.rechazos.<negocio>` y Reparto avisa "⚠️ N cosas no se pudieron subir" con "Ver" (anotarlas a mano y sacarlas).
+  `kioscos.reparto.rechazos.<negocio>` y Reparto avisa "⚠️ N cosas no se pudieron subir" con "Ver" ("Volver a intentar" o anotarlas a mano
+  y sacarlas). No cuentan como rechazo (`paraDespues`: quedan en la cola) los errores de red, de PIN vencido ni un "permission denied" a
+  secas (`sinCuenta` de `traducir`: el pedido llegó sin la sesión de la cuenta, por ejemplo recién vuelta la señal).
   Si la última sección usada en ese aparato fue Reparto (`kioscos.seccion`), la app abierta sin internet arranca en Reparto, no en Vender.
   `llamar` y `funcion` (base.js) cortan enseguida con `navigator.onLine === false` (`sinRed`): antes, la renovación de la sesión de Supabase
   insistía unos 30 s por pedido.
