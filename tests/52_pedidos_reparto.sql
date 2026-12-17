@@ -1,6 +1,7 @@
 -- =====================================================================
 -- Pruebas: pedidos ocasionales del reparto. Negocio C.
 -- =====================================================================
+select set_config('prueba.hoy_ar', ((now() at time zone 'America/Argentina/Buenos_Aires')::date)::text, false);   -- el día del negocio (hoy_negocio), no el del servidor
 select public.admin_modulos(current_setting('prueba.neg_c')::uuid, '{reparto}');
 set local role authenticated;
 select pruebas.como('d0000000-0000-4000-8000-0000000000c3', current_setting('prueba.t_carla'));
@@ -21,11 +22,11 @@ select pruebas.ok((public.pedidos_reparto(current_setting('prueba.pr_fijo')::big
 select pruebas.falla(format($$select public.guardar_pedido_reparto(jsonb_build_object('cliente_id', %s, 'items', jsonb_build_array(jsonb_build_object('producto_id', %s, 'cantidad', 1))))$$,
   current_setting('prueba.pr_nuevo'), current_setting('prueba.pr_agua')), 'Elegí en qué recorrido', 'un cliente sin recorrido: hay que elegirlo');
 select set_config('prueba.pr2', public.guardar_pedido_reparto(jsonb_build_object('cliente_id', current_setting('prueba.pr_nuevo'), 'recorrido_id', current_setting('prueba.pr_rec'),
-  'fecha', current_date, 'items', jsonb_build_array(jsonb_build_object('producto_id', current_setting('prueba.pr_agua'), 'cantidad', 4)))) ->> 'id', false);
-select pruebas.falla(format($$select public.guardar_pedido_reparto(jsonb_build_object('cliente_id', %s, 'recorrido_id', %s, 'fecha', current_date - 1,
+  'fecha', current_setting('prueba.hoy_ar')::date, 'items', jsonb_build_array(jsonb_build_object('producto_id', current_setting('prueba.pr_agua'), 'cantidad', 4)))) ->> 'id', false);
+select pruebas.falla(format($$select public.guardar_pedido_reparto(jsonb_build_object('cliente_id', %s, 'recorrido_id', %s, 'fecha', current_setting('prueba.hoy_ar')::date - 1,
   'items', jsonb_build_array(jsonb_build_object('producto_id', %s, 'cantidad', 1))))$$, current_setting('prueba.pr_nuevo'), current_setting('prueba.pr_rec'), current_setting('prueba.pr_agua')),
   'ya pasó', 'una fecha pasada');
-select pruebas.falla(format($$select public.guardar_pedido_reparto(jsonb_build_object('cliente_id', %s, 'recorrido_id', %s, 'fecha', current_date + (8 - extract(isodow from current_date)::int) %% 7 + 1,
+select pruebas.falla(format($$select public.guardar_pedido_reparto(jsonb_build_object('cliente_id', %s, 'recorrido_id', %s, 'fecha', current_setting('prueba.hoy_ar')::date + (8 - extract(isodow from current_setting('prueba.hoy_ar')::date)::int) %% 7 + 1,
   'items', jsonb_build_array(jsonb_build_object('producto_id', %s, 'cantidad', 1))))$$, current_setting('prueba.pr_nuevo'), current_setting('prueba.pr_rec2'), current_setting('prueba.pr_agua')),
   'no sale ese día', 'un día que el recorrido no sale');
 select pruebas.falla(format($$select public.guardar_pedido_reparto(jsonb_build_object('cliente_id', %s, 'items', '[]'))$$, current_setting('prueba.pr_fijo')), 'qué lleva', 'sin productos');
