@@ -8,7 +8,7 @@ import { botonCamara, campoEscaner, seguirLector } from './escaner.js';
 import { avisarListas } from './entregas.js';
 import { productoNoEncontrado } from './alta-producto.js';
 import { formProveedor, vencimientosModal } from './proveedores.js';
-import { pantallaFactura, hayCargaFactura } from './facturas.js';
+import { pantallaFactura, hayCargaFactura, completarConFactura } from './facturas.js';
 import { corregirRecepcion, htmlDiferencias } from './recepcion.js';
 import { verPedidoEnviado } from './pedidos.js';
 
@@ -274,6 +274,7 @@ function agregarFactura(c, ctx) {
     const m = modal(`Agregar factura · compra a ${c.proveedor || 'sin proveedor'}`, `<form class="form ancho" id="f-fac">
       <p class="muted">Poné las cantidades y los costos como están en la factura: se comparan con lo que entró. <b>El stock no cambia.</b></p>
       ${c.recepcion ? htmlDiferencias(c.recepcion) : ''}
+      ${c.proveedor_id ? '<div><button type="button" class="btn" id="con-foto">📄 Leerla con una foto o PDF</button> <span class="muted chico">o cargala a mano:</span></div>' : ''}
       ${c.recepcion?.no_cargados?.length ? '<p class="chico">Eso sí llegó: antes de cargar la factura, sumalo con <b>Corregir lo recibido</b>.</p>' : ''}
       <div class="fila"><label class="crece">Número de factura<input class="input" name="comprobante" required autofocus placeholder="ej: A 0003-00012345"></label>
         <label class="crece">Fecha de la factura<input class="input" type="date" name="fecha_factura" value="${hoyDia()}"></label>
@@ -291,6 +292,11 @@ function agregarFactura(c, ctx) {
           <p class="chico">Queda pendiente hasta que llegue la nota de crédito; mientras tanto se debe la factura completa. Si la factura tiene IVA aparte, sumalo al importe.</p>`
         : '<b>Te facturan más de lo que entró.</b> Para anotar el reclamo, primero asigná el proveedor con <b>Corregir lo recibido</b>.'}</div>
       <div class="fila fin"><button type="button" class="btn" data-cerrar>Cancelar</button><button class="btn primario">Guardar factura</button></div></form>`, { ancho: true });
+    if ($('#con-foto', m.el)) $('#con-foto', m.el).onclick = () => {
+      if (hayCargaFactura()) aviso('Primero terminá o descartá la factura que estabas revisando', 'info'); else completarConFactura(c);
+      m.cerrar(); enFactura = true;
+      if (location.hash === '#/compras') ctx.recargar(); else ctx.ir('#/compras');
+    };
     let venceAMano = false, montoAMano = false, motivoAMano = false;
     $('[name=vencimiento]', m.el).onchange = () => { venceAMano = true; };
     $('[name=fecha_factura]', m.el).onchange = e => { if (!venceAMano && e.target.value) $('[name=vencimiento]', m.el).value = sumarDias(e.target.value, plazo); };

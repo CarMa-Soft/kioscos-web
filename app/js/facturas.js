@@ -1,10 +1,12 @@
 // Cargar una compra desde la factura (solo dueño), como en la app local: se elige el PDF o las fotos, los lee la IA
 // (función de Supabase "leer-factura"), la base reconoce el proveedor y los productos (preparar_factura), se revisa cada
 // renglón (qué producto es, cuántas unidades de venta trae, costo y precio) y se guarda (registrar_compra_factura).
+// Si la mercadería ya entró (una compra con factura pendiente, por ejemplo una recepción), la factura completa esa compra: no suma
+// el stock otra vez y compara lo facturado con lo que entró (completar_compra_factura).
 // También sirve un archivo .json ya leído (formato "Factura leída" en CLAUDE.md).
 import { llamar, funcion } from './base.js';
 import * as cat from './catalogo.js';
-import { $, $$, esc, plata, cant, dia, hoyDia, sumarDias, numero, aviso, correr, modal, confirmar, cargaSinGuardar } from './ui.js';
+import { $, $$, esc, plata, cant, dia, fecha, hoyDia, sumarDias, numero, aviso, correr, modal, confirmar, cargaSinGuardar } from './ui.js';
 import { avisarListas } from './entregas.js';
 
 const r2 = n => Math.round((+n || 0) * 100) / 100;
@@ -12,6 +14,8 @@ const r3 = n => Math.round((+n || 0) * 1000) / 1000;
 const UNIDADES = new Set(['bulto', 'unidad', 'kg']);
 let carga = null;   // la factura que se está revisando (sobrevive a cambiar de sección)
 export const hayCargaFactura = () => !!carga;
+let destino = null;   // la compra que se quiere completar, si se entró desde su detalle: { id, proveedor_id, proveedor }
+export const completarConFactura = c => { destino = { id: c.id, proveedor_id: c.proveedor_id, proveedor: c.proveedor }; };
 cargaSinGuardar(hayCargaFactura);
 
 // Unidades de venta que trae cada unidad facturada, según la descripción ("X 36 UNIDADES", "18 UN X 20 GR", "X 6U", "TRIPACK")
@@ -69,12 +73,14 @@ const enBase64 = blob => new Promise((ok, mal) => {
 
 // Arma la revisión: lo que la base reconoce (proveedor, productos, unidades) y lo que se puede cambiar
 async function iniciar(f, proveedor_id = null, lectura = null) {
-  const [prep, cata, provs, caja] = await Promise.all([llamar('preparar_factura', { p: { factura: f, proveedor_id } }),
-    llamar('catalogo'), llamar('proveedores'), llamar('estado_caja')]);
   const prev = carga?.f === f ? carga : null;
+  if (!prev && destino) proveedor_id = destino.proveedor_id;
+  const [prep, cata, provs, caja, compras] = await Promise.all([llamar('preparar_factura', { p: { factura: f, proveedor_id } }),
+    llamar('catalogo'), llamar('proveedores'), llamar('estado_caja'), llamar('compras')]);
   carga = {
     f, prep, lectura: lectura ?? prev?.lectura ?? null,
     prods: new Map(cata.productos.map(p => [p.id, p])), productos: cata.productos, cats: cata.categorias, provs, formas: caja.formas_pago, turno: !!caja.turno,
+    pendientes: compras.filter(x => x.factura_pendiente && !x.anulada), compraSel: '', compra: null, reclamo: { si: true, monto: null, motivo: null },
     proveedor_id: prep.proveedor ? String(prep.proveedor.id) : 'nuevo',
     cuit: prev?.cuit ?? (f.proveedor?.cuit || ''),
     comprobante: prev?.comprobante ?? (f.comprobante || ''),
@@ -84,13 +90,55 @@ async function iniciar(f, proveedor_id = null, lectura = null) {
     pagar_caja: prev?.pagar_caja ?? false, forma: prev?.forma ?? 'Efectivo',
     lineas: f.items.map((it, i) => {
       const p = prep.lineas[i], ant = prev?.lineas[i];
-      if (ant && !p.producto_id) return { ...ant, sugerencias: p.sugerencias };
+      if (ant && !p.producto_id) return { ...ant, noLlego: false, entro: null, sugerencias: p.sugerencias };
       const unidades = p.unidades ?? (it.unidad === 'kg' ? 1 : it.unidad === 'bulto' && +it.unidades_por_bulto > 0 ? +it.unidades_por_bulto : unidadesDeDescripcion(it.descripcion) ?? 1);
       return { producto_id: p.producto_id ? String(p.producto_id) : '', recordado: !!p.producto_id, sugerencias: p.sugerencias,
         nuevo: null, unidades: String(+unidades), precio: null, alicuota: it.alicuota_iva != null ? +it.alicuota_iva : 21 };
     }),
   };
+  if (!prev && destino && candidatas().some(x => x.id === destino.id)) await elegirCompra(String(destino.id));
 }
+
+// ---------- La mercadería ya entró: la factura completa esa compra ----------
+const candidatas = () => carga.pendientes.filter(x => String(x.proveedor_id) === carga.proveedor_id);
+async function elegirCompra(sel) {
+  const c = carga;
+  c.compra = +sel ? await llamar('compra', { p_id: +sel }) : null;
+  c.compraSel = sel; c.reclamo = { si: true, monto: null, motivo: null };
+  c.lineas.forEach(l => { l.noLlego = false; l.entro = null; });
+  if (c.compra) c.pagar_caja = false;
+}
+// Lo que no estaba cargado en Productos solo se puede sumar a una recepción (y si no tiene devoluciones)
+const puedeSumar = () => !!carga.compra?.recepcion && !carga.compra.devoluciones.length;
+const enCompra = l => carga.compra && l.producto_id ? carga.compra.items.filter(i => i.producto_id === +l.producto_id) : [];
+// Cuántos entraron de un renglón que no está en la compra: lo que se escribió o, si coincide el código, lo que anotó quien recibió
+function entraron(it, l) {
+  if (l.noLlego || !puedeSumar() || enCompra(l).length) return 0;
+  if (l.producto_id && carga.lineas.find(x => !x.noLlego && x.producto_id === l.producto_id) !== l) return 0;   // el mismo producto en otro renglón: se cuenta una vez
+  if (l.entro != null) return l.entro === '' ? 0 : numero(l.entro);
+  const x = it.codigo_barras && (carga.compra.recepcion.no_cargados || []).find(n => n.codigo && String(n.codigo) === String(it.codigo_barras));
+  return x ? +x.cantidad : 0;
+}
+// Lo facturado contra lo que entró: por producto (puede venir en varios renglones), lo que se cobra de más y lo que no está en la factura
+function comparar() {
+  const c = carga, porProducto = new Map(), motivos = []; let demas = 0;
+  c.f.items.forEach((it, i) => {
+    const l = c.lineas[i], k = calcular(it, l);
+    if (l.noLlego) { demas += k.bruto; motivos.push(`${cant(k.ingresan)} ${it.descripcion} que no llegó`); return; }
+    if (!l.producto_id && !l.nuevo) return;
+    const id = l.producto_id || 'nuevo' + i;
+    const x = porProducto.get(id) || { nombre: l.nuevo?.nombre || c.prods.get(+l.producto_id)?.nombre || it.descripcion, renglon: i, facturado: 0, bruto: 0, entro: enCompra(l).reduce((s, y) => s + +y.cantidad, 0) };
+    x.facturado += k.ingresan; x.bruto += k.bruto; x.entro += entraron(it, l) || 0;
+    porProducto.set(id, x);
+  });
+  for (const x of porProducto.values()) {
+    x.dif = r3(x.facturado - x.entro);
+    if (x.dif > 0) { demas += x.bruto * x.dif / x.facturado; motivos.push(`${cant(x.dif)} ${x.nombre} ${x.entro ? 'de más' : 'que no llegó'}`); }
+  }
+  return { porRenglon: new Map([...porProducto.values()].map(x => [x.renglon, x])), demas: r2(demas), motivo: motivos.join(', ').slice(0, 300),
+    sinFacturar: c.compra.items.filter(i => !porProducto.has(String(i.producto_id))) };
+}
+const falta = l => !l.producto_id && !l.nuevo && !l.noLlego;
 
 // Cuentas de un renglón: unidades de venta que entran, costo por unidad y precio propuesto
 // Si el IVA y las percepciones van al costo: para un monotributista son costo; un responsable inscripto los descuenta.
@@ -114,7 +162,9 @@ function calcular(it, l) {
   const pInt = netoTotal > 0 ? (+f.impuestos_internos || 0) / netoTotal : 0;
   const costo = r2(neto * (1 + (carga.sumarIva ? alicuotaDe(it, l) / 100 : 0) + pPerc + pInt));
   const sugerido = +it.precio_sugerido > 0 ? +it.precio_sugerido : null;
-  return { ingresan, costo, propuesto: sugerido ?? redondear(costo * (1 + carga.prep.margen / 100), carga.prep.redondeo), sugerido };
+  // lo que se paga por el renglón, siempre con IVA y percepciones (para el reclamo, vayan o no al costo)
+  const bruto = +it.importe * ajuste * (1 + alicuotaDe(it, l) / 100 + (netoTotal > 0 ? (+f.percepciones || 0) / netoTotal : 0) + pInt);
+  return { ingresan, costo, bruto, propuesto: sugerido ?? redondear(costo * (1 + carga.prep.margen / 100), carga.prep.redondeo), sugerido };
 }
 const vencePropuesto = () => {
   const plazo = carga.provs.find(p => String(p.id) === carga.proveedor_id)?.plazo;
@@ -185,17 +235,18 @@ export async function pantallaFactura(vista, ctx, alSalir) {
         Tarda entre 10 y 40 segundos y cuesta unos centavos de dólar. También sirve un archivo .json ya leído.</p></div>
       <div class="acciones"><label class="btn">📄 Elegir PDF o fotos<input type="file" id="archivo" accept=".pdf,application/pdf,image/*,.json,application/json" multiple hidden></label>
         <button class="btn primario" id="celu">📱 Desde el celular</button></div></div>
+      ${destino && !c ? `<p class="p-aviso">Va a completar la compra a <b>${esc(destino.proveedor)}</b> que ya se recibió: no suma el stock otra vez.</p>` : ''}
       <p id="leyendo" hidden></p></div>
     ${c?.lectura ? `<div class="recuadro-blanco fila"><span class="etiqueta info">Leída con IA</span>
         <span class="muted chico">${c.lectura.segundos ? c.lectura.segundos + ' s · ' : ''}US$ ${(+c.lectura.uso?.costo_usd || 0).toFixed(3)} · revisá cada renglón antes de guardar</span>
         ${c.lectura.verUrl ? '<button class="btn chico" id="ver">Ver la factura</button>' : ''}
         ${c.f.observaciones ? `<p class="crece"><b>La IA avisa:</b> ${esc(c.f.observaciones)}</p>` : ''}</div>` : ''}
     <div id="cuerpo">${c ? '' : '<p class="muted vacio">Elegí la factura para empezar.</p>'}</div>`;
-  $('#volver').onclick = alSalir;
+  $('#volver').onclick = () => { if (!carga) destino = null; alSalir(); };
   $('#celu').onclick = () => correr(() => desdeCelular(() => pantallaFactura(vista, ctx, alSalir)));
   if ($('#ver')) $('#ver').onclick = () => window.open(c.lectura.verUrl, '_blank');
   if ($('#descartar')) $('#descartar').onclick = async () => {
-    if (await confirmar('Descartar', '¿Descartar esta factura sin guardar la compra?', 'Descartar')) { carga = null; pantallaFactura(vista, ctx, alSalir); }
+    if (await confirmar('Descartar', '¿Descartar esta factura sin guardar la compra?', 'Descartar')) { carga = null; destino = null; pantallaFactura(vista, ctx, alSalir); }
   };
   $('#archivo').onchange = e => {
     const lista = [...e.target.files], input = e.target, estado = $('#leyendo');
@@ -238,11 +289,22 @@ function pintar(vista, ctx, alSalir) {
   const ivaRenglones = r2(f.items.reduce((s, it, i) => s + +it.importe * ajusteNeto * alicuotaDe(it, c.lineas[i]) / 100, 0));
   const okIva = !(+f.iva > 0) || Math.abs(ivaRenglones - +f.iva) <= Math.max(1, +f.iva * 0.005);
   const malas = f.items.filter(it => !lineaCierra(it)).length;
-  const sinProducto = c.lineas.filter(l => !l.producto_id && !l.nuevo).length;
+  const sinProducto = c.lineas.filter(falta).length;
+  const lista = candidatas(), comp = c.compra ? comparar() : null;
   const chip = (b, txt) => `<span class="etiqueta ${b ? 'bien' : 'alerta'}">${b ? '✓' : '✗'} ${txt}</span>`;
   const cuitMal = c.proveedor_id === 'nuevo' && !cuitOk(c.cuit);
   const unidadTxt = it => it.unidad === 'kg' ? 'kg' : it.unidad === 'bulto' ? `bulto${+it.cantidad === 1 ? '' : 's'}` : `unidad${+it.cantidad === 1 ? '' : 'es'}`;
   const plazo = c.provs.find(p => String(p.id) === c.proveedor_id)?.plazo;
+  // completando una compra: cuánto entró de cada producto y la diferencia con lo facturado (una vez por producto)
+  const celdaEntro = i => {
+    const l = c.lineas[i], x = comp.porRenglon.get(i);
+    if (l.noLlego || falta(l)) return '';
+    const deLaCompra = enCompra(l).length > 0;
+    if (!x) return '<div class="muted chico">se suma con el otro renglón del mismo producto</div>';
+    const entro = deLaCompra ? `<div class="chico">Facturan ${cant(x.facturado)} · entró ${cant(x.entro)}</div>`
+      : puedeSumar() ? `<label class="chico">Entró<input class="input cant" data-entro="${i}" value="${esc(l.entro ?? (entraron(f.items[i], l) || ''))}" inputmode="decimal" placeholder="0"></label>` : '<div class="chico">no está en la compra</div>';
+    return entro + (x.dif > 0 ? `<span class="etiqueta alerta">${cant(x.dif)} de más</span>` : x.dif < 0 ? `<span class="etiqueta info">${cant(-x.dif)} sin facturar</span>` : '<span class="etiqueta bien">coincide</span>');
+  };
   box.innerHTML = `<div class="recuadro-blanco form ancho">
       <div class="fila"><label class="crece">Proveedor<select class="input" id="f-prov">
           <option value="nuevo" ${c.proveedor_id === 'nuevo' ? 'selected' : ''}>＋ Nuevo: ${esc(f.proveedor?.nombre || 'proveedor de la factura')}</option>
@@ -262,14 +324,21 @@ function pintar(vista, ctx, alSalir) {
         ${+f.descuento_global ? `<span class="etiqueta">Descuento global ${plata(f.descuento_global)}</span>` : ''}
         ${+f.otros_cargos ? `<span class="etiqueta">Otros cargos ${plata(f.otros_cargos)}</span>` : ''}
         ${chip(!sinProducto, sinProducto ? `${sinProducto} renglón(es) sin producto` : 'Todos los renglones tienen producto')}</div></div>
-    <div class="tabla-caja"><table class="tabla factura"><thead><tr><th>En la factura</th><th>Producto</th><th class="num">Unidades de venta</th><th class="num">Entran</th><th class="num">Costo c/u</th><th class="num">Precio de venta</th></tr></thead>
+    ${lista.length ? `<div class="recuadro-blanco form ancho"><label><b>¿Esta mercadería ya entró?</b><select class="input" id="f-compra"><option value="">Elegí…</option>
+        ${lista.map(x => `<option value="${x.id}" ${String(x.id) === c.compraSel ? 'selected' : ''}>Sí: ${x.recepcion ? 'la recepción' : 'la compra'} del ${fecha(x.fecha)}${x.remito ? `, remito ${esc(x.remito)}` : ''} (${x.items} producto${x.items === 1 ? '' : 's'})</option>`).join('')}
+        <option value="no" ${c.compraSel === 'no' ? 'selected' : ''}>No: entra ahora, se suma al stock</option></select></label>
+      ${comp ? `<p class="muted chico">La factura completa esa compra. <b>El stock no se suma otra vez.</b></p>
+        ${comp.sinFacturar.length ? `<div class="p-aviso"><b>Entró y no está en la factura:</b> ${comp.sinFacturar.map(i => `${cant(i.cantidad)} ${esc(i.nombre)}`).join(', ')}</div>` : ''}
+        ${c.compra.recepcion?.no_cargados?.length ? `<div class="p-aviso"><b>Llegó y no estaba cargado en Productos:</b> ${c.compra.recepcion.no_cargados.map(x => `${cant(x.cantidad)} ${esc(x.nombre)}`).join(', ')}. En su renglón, elegí el producto (o "Es un producto nuevo") y poné cuántos entraron.</div>` : ''}` : ''}</div>` : ''}
+    ${!comp && c.pendientes.some(x => !x.proveedor_id) ? '<p class="p-aviso">Hay mercadería recibida <b>sin proveedor asignado</b>. Si es la de esta factura, no la guardes todavía: primero asignale el proveedor en Compras, con <b>Corregir lo recibido</b>, para no sumar el stock dos veces.</p>' : ''}
+    <div class="tabla-caja"><table class="tabla factura"><thead><tr><th>En la factura</th><th>Producto</th><th class="num">Unidades de venta</th><th class="num">${comp ? 'Facturado' : 'Entran'}</th><th class="num">Costo c/u</th><th class="num">Precio de venta</th></tr></thead>
       <tbody>${f.items.map((it, i) => {
         const l = c.lineas[i], p = l.producto_id && c.prods.get(+l.producto_id), k = calcular(it, l);
         const subio = p && k.costo > +p.costo + 0.5;
-        return `<tr class="${l.producto_id || l.nuevo ? '' : 'sin-producto'}"><td><div class="muted chico mono"><span class="nro">${i + 1}</span> ${esc(it.codigo || '')}${it.codigo_barras && it.codigo_barras !== it.codigo ? ` · EAN ${esc(it.codigo_barras)}` : ''}</div><b>${esc(it.descripcion)}</b>
+        return `<tr class="${falta(l) ? 'sin-producto' : ''}"><td><div class="muted chico mono"><span class="nro">${i + 1}</span> ${esc(it.codigo || '')}${it.codigo_barras && it.codigo_barras !== it.codigo ? ` · EAN ${esc(it.codigo_barras)}` : ''}</div><b>${esc(it.descripcion)}</b>
             <div class="muted chico">${cant(it.cantidad)} ${unidadTxt(it)} · ${plata(it.importe)}${+it.bonificacion ? ` · bonif. ${cant(it.bonificacion)}%` : ''}
               ${lineaCierra(it) ? '' : ' <span class="etiqueta alerta">no cierra</span>'}</div></td>
-          <td>${l.nuevo ? `<div class="muted chico">Producto nuevo · <button class="link" data-no-nuevo="${i}">elegir otro</button></div>
+          <td>${l.noLlego ? `<span class="etiqueta alerta">no llegó</span> <button class="link" data-si-llego="${i}">cambiar</button>` : l.nuevo ? `<div class="muted chico">Producto nuevo · <button class="link" data-no-nuevo="${i}">elegir otro</button></div>
               <input class="input" data-nn="${i}" value="${esc(l.nuevo.nombre)}">
               <div class="fila"><select class="input crece" data-nc="${i}"><option value="">Sin categoría</option>${c.cats.map(x => `<option value="${x.id}" ${String(x.id) === String(l.nuevo.categoria_id) ? 'selected' : ''}>${esc(x.nombre)}</option>`).join('')}</select>
                 <label class="check"><input type="checkbox" data-np="${i}" ${l.nuevo.por_peso ? 'checked' : ''}> por kg</label></div>`
@@ -277,7 +346,7 @@ function pintar(vista, ctx, alSalir) {
               <div class="muted chico">stock ${cant(p.stock)} · costo ${plata(p.costo)} · <button class="link" data-cambiar="${i}">cambiar</button></div>`
             : `<select class="input" data-elegir="${i}"><option value="">¿Qué producto es?</option>
                 ${l.sugerencias.map(s => `<option value="${s.id}">${esc(s.nombre)}</option>`).join('')}
-                <option value="buscar">Buscar otro producto…</option><option value="nuevo">＋ Es un producto nuevo</option></select>`}</td>
+                <option value="buscar">Buscar otro producto…</option>${comp && !puedeSumar() ? '' : '<option value="nuevo">＋ Es un producto nuevo</option>'}${comp ? '<option value="no">No llegó: me lo facturan igual</option>' : ''}</select>`}${comp ? celdaEntro(i) : ''}</td>
           <td class="num">${it.unidad === 'kg' ? '<span class="muted chico">por kg</span>'
             : `<input class="input cant" data-u="${i}" value="${esc(l.unidades)}" inputmode="decimal"><div class="muted chico">por ${it.unidad === 'bulto' ? 'bulto' : 'unidad'} facturada</div>`}</td>
           <td class="num">${cant(k.ingresan)}</td>
@@ -291,15 +360,27 @@ function pintar(vista, ctx, alSalir) {
     <div class="recuadro-blanco form ancho"><div class="fila">
       <label class="check" title="En las facturas A los precios vienen sin IVA. Para un monotributista el IVA es costo; un responsable inscripto lo descuenta"><input type="checkbox" id="f-iva" ${c.sumarIva ? 'checked' : ''}> Sumar el IVA al costo</label>
       ${+f.percepciones ? `<label class="check" title="Para un monotributista las percepciones son costo; un responsable inscripto las descuenta"><input type="checkbox" id="f-perc" ${c.sumarPerc ? 'checked' : ''}> Sumar las percepciones al costo (${plata(f.percepciones)})</label>` : ''}
-      <label class="check"><input type="checkbox" id="f-caja" ${c.pagar_caja ? 'checked' : ''} ${c.turno ? '' : 'disabled'}> Se pagó con la caja${c.turno ? '' : ' (la caja está cerrada)'}
+      <label class="check" ${comp ? 'hidden' : ''}><input type="checkbox" id="f-caja" ${c.pagar_caja ? 'checked' : ''} ${c.turno ? '' : 'disabled'}> Se pagó con la caja${c.turno ? '' : ' (la caja está cerrada)'}
         <span class="muted chico">(si no, queda en la cuenta del proveedor)</span></label>
       <select class="input" id="f-forma" ${c.pagar_caja ? '' : 'hidden'}>${c.formas.map(x => `<option ${x === c.forma ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></div>
+      ${comp?.demas > 0 ? `<div class="p-aviso"><label class="check"><input type="checkbox" id="rc-si" ${c.reclamo.si ? 'checked' : ''}> <b>Anotar un reclamo al proveedor</b></label>
+        <div class="fila"><label>Importe<input class="input corto" id="rc-monto" inputmode="decimal" value="${esc(c.reclamo.monto ?? String(comp.demas).replace('.', ','))}"></label>
+          <label class="crece">Qué se reclama<input class="input" id="rc-motivo" maxlength="300" value="${esc(c.reclamo.motivo ?? comp.motivo)}"></label></div>
+        <p class="chico">Es lo que facturan y no entró, con IVA. Queda pendiente hasta que llegue la nota de crédito; mientras tanto se debe la factura completa.</p></div>` : ''}
       <div class="fila entre"><span class="total-etq">Total de la factura</span><span class="total chico-total">${plata(f.total ?? neto)}</span></div>
-      <div class="fila fin"><button class="btn primario grande" id="f-guardar">Guardar compra</button></div></div>`;
+      <div class="fila fin"><button class="btn primario grande" id="f-guardar">${comp ? 'Guardar factura' : 'Guardar compra'}</button></div></div>`;
 
   const repintar = () => pintar(vista, ctx, alSalir);
   $('#f-prov').onchange = e => correr(async () => { await iniciar(f, e.target.value === 'nuevo' ? null : +e.target.value); if (e.target.value === 'nuevo') carga.proveedor_id = 'nuevo'; repintar(); });
   if ($('#f-cuit')) $('#f-cuit').onchange = e => { c.cuit = e.target.value.trim(); repintar(); };
+  if ($('#f-compra')) $('#f-compra').onchange = e => correr(async () => { await elegirCompra(e.target.value); repintar(); });
+  $$('[data-entro]', box).forEach(inp => { inp.onfocus = () => inp.select(); inp.onchange = () => { c.lineas[+inp.dataset.entro].entro = inp.value.trim(); repintar(); }; });
+  $$('[data-si-llego]', box).forEach(b => b.onclick = () => { c.lineas[+b.dataset.siLlego].noLlego = false; repintar(); });
+  if ($('#rc-si')) {
+    $('#rc-si').onchange = e => { c.reclamo.si = e.target.checked; };
+    $('#rc-monto').oninput = e => { c.reclamo.monto = e.target.value; };
+    $('#rc-motivo').oninput = e => { c.reclamo.motivo = e.target.value; };
+  }
   $('#f-comp').oninput = e => { c.comprobante = e.target.value; };
   $('#f-fecha').onchange = e => { c.fecha_factura = e.target.value; repintar(); };
   $('#f-vence').onchange = e => { c.vencimiento = e.target.value; };
@@ -311,6 +392,7 @@ function pintar(vista, ctx, alSalir) {
   $$('[data-elegir]', box).forEach(s => s.onchange = () => {
     const i = +s.dataset.elegir, l = c.lineas[i];
     if (s.value === 'nuevo') { l.nuevo = { nombre: nombreLindo(f.items[i].descripcion), categoria_id: '', por_peso: f.items[i].unidad === 'kg' }; l.producto_id = ''; return repintar(); }
+    if (s.value === 'no') { l.noLlego = true; return repintar(); }
     if (s.value === 'buscar') { s.value = ''; return elegirProducto(f.items[i].descripcion, p => { l.producto_id = String(p.id); l.recordado = false; repintar(); }); }
     l.producto_id = s.value; l.recordado = false; repintar();
   });
@@ -347,22 +429,26 @@ function pintar(vista, ctx, alSalir) {
 function guardar(ctx, alSalir) {
   correr(async () => {
     const c = carga, f = c.f;
-    const faltan = c.lineas.map((l, i) => !l.producto_id && !l.nuevo ? i + 1 : null).filter(Boolean);
+    const faltan = c.lineas.map((l, i) => falta(l) ? i + 1 : null).filter(Boolean);
+    if (candidatas().length && !c.compraSel) { $('#f-compra').focus(); return aviso('Elegí si esta mercadería ya entró o entra ahora'); }
     if (faltan.length) return aviso(`Falta elegir qué producto es en ${faltan.length === 1 ? 'el renglón' : 'los renglones'} ${faltan.join(', ')}`);
     if (c.lineas.some(l => l.nuevo && !l.nuevo.nombre)) return aviso('Falta el nombre de un producto nuevo');
     if (c.lineas.some((l, i) => f.items[i].unidad !== 'kg' && !(numero(l.unidades) > 0))) return aviso('Revisá las unidades de venta: tienen que ser mayores a 0');
     if (c.proveedor_id === 'nuevo' && !cuitOk(c.cuit)) return aviso('El CUIT del proveedor no es válido: corregilo (o dejalo vacío) antes de guardar');
     const lineas = f.items.map((it, i) => {
       const l = c.lineas[i], k = calcular(it, l);
+      if (l.noLlego) return { no_llego: true, descripcion: it.descripcion, cantidad: k.ingresan, costo: k.costo };
       const precio = l.precio != null && l.precio !== '' ? numero(l.precio) : (l.nuevo ? k.propuesto : '');
       if (precio !== '' && !(precio > 0)) throw new Error(`Revisá el precio de venta del renglón ${i + 1}`);
       return {
         producto_id: l.producto_id ? +l.producto_id : null,
         nuevo: l.nuevo ? { nombre: l.nuevo.nombre, categoria_id: l.nuevo.categoria_id ? +l.nuevo.categoria_id : null, por_peso: l.nuevo.por_peso, precio } : null,
         codigo: it.codigo || '', codigo_barras: it.codigo_barras || null, descripcion: it.descripcion,
-        unidades: it.unidad === 'kg' ? 1 : numero(l.unidades), cantidad: k.ingresan, costo: k.costo, precio_nuevo: precio,
+        unidades: it.unidad === 'kg' ? 1 : numero(l.unidades), cantidad: k.ingresan, costo: k.costo, precio_nuevo: precio, ...(c.compra ? { entro: entraron(it, l) } : {}),
       };
     });
+    const notas = `Cargada desde la factura del ${f.fecha ? dia(f.fecha) : '—'} · neto ${plata(f.subtotal)} + IVA ${plata(f.iva)} + percepciones ${plata(f.percepciones)}${+f.impuestos_internos ? ' + impuestos internos ' + plata(f.impuestos_internos) : ''}${c.sumarIva ? ' · costos con IVA' : ' · costos sin IVA'}${+f.percepciones ? (c.sumarPerc ? ' y con percepciones' : ' y sin percepciones') : ''}`;
+    if (c.compra) return completar(ctx, alSalir, lineas, notas);
     const nuevos = lineas.filter(l => l.nuevo).length;
     if (!await confirmar('Guardar compra', `Se suman al stock ${lineas.length} producto${lineas.length === 1 ? '' : 's'}${nuevos ? `, ${nuevos} nuevo${nuevos === 1 ? '' : 's'}` : ''}, y se recuerda cómo viene cada uno de este proveedor para la próxima factura.`, 'Guardar')) return;
     const r = await llamar('registrar_compra_factura', { p: {
@@ -370,12 +456,32 @@ function guardar(ctx, alSalir) {
       proveedor_nuevo: c.proveedor_id === 'nuevo' ? { nombre: f.proveedor?.nombre || 'Proveedor sin nombre', cuit: c.cuit } : null,
       comprobante: c.comprobante, total: f.total ?? null, pagar_caja: c.pagar_caja, forma: c.forma, lineas,
       fecha_factura: c.fecha_factura, vencimiento: c.vencimiento || vencePropuesto(),
-      notas: `Cargada desde la factura del ${f.fecha ? dia(f.fecha) : '—'} · neto ${plata(f.subtotal)} + IVA ${plata(f.iva)} + percepciones ${plata(f.percepciones)}${+f.impuestos_internos ? ' + impuestos internos ' + plata(f.impuestos_internos) : ''}${c.sumarIva ? ' · costos con IVA' : ' · costos sin IVA'}${+f.percepciones ? (c.sumarPerc ? ' y con percepciones' : ' y sin percepciones') : ''}`,
+      notas,
     } });
-    carga = null;
+    carga = null; destino = null;
     aviso(`Compra guardada${r.creados ? ` · ${r.creados} producto${r.creados === 1 ? '' : 's'} nuevo${r.creados === 1 ? '' : 's'}` : ''}`, 'ok');
     await cat.actualizar();
     alSalir();
     avisarListas(r.productos || []).catch(() => {});
   });
+}
+
+// La factura completa una compra que ya entró: el stock no cambia, salvo lo que llegó y no estaba cargado en Productos
+async function completar(ctx, alSalir, lineas, notas) {
+  const c = carga, f = c.f, comp = comparar();
+  if (!c.comprobante.trim()) { $('#f-comp').focus(); return aviso('Poné el número de la factura'); }
+  if (lineas.some(l => l.entro != null && !(l.entro >= 0))) return aviso('Revisá cuántos entraron');
+  const sinEntrar = lineas.findIndex(l => l.nuevo && !(l.entro > 0));
+  if (sinEntrar >= 0) return aviso(`Renglón ${sinEntrar + 1}: poné cuántos entraron, o elegí "No llegó"`);
+  const suman = lineas.filter(l => l.entro > 0).length, anotados = c.compra.recepcion?.no_cargados?.length || 0;
+  const reclama = comp.demas > 0 && c.reclamo.si, monto = reclama ? numero(c.reclamo.monto ?? String(comp.demas).replace('.', ',')) : 0;
+  if (reclama && !(monto > 0)) return aviso('Revisá el importe del reclamo');
+  if (!await confirmar('Guardar factura', `Completa la compra que ya entró: el stock no se suma otra vez${suman ? `, salvo ${suman === 1 ? 'el producto que faltaba' : `los ${suman} productos que faltaban`} cargar` : ''}.${comp.demas > 0 && !reclama ? ' Facturan de más y no se anota ningún reclamo.' : ''}`, 'Guardar')) return;
+  const r = await llamar('completar_compra_factura', { p: { compra_id: c.compra.id, comprobante: c.comprobante, total: f.total ?? null, fecha_factura: c.fecha_factura,
+    vencimiento: c.vencimiento || vencePropuesto(), notas, lineas, resueltos: anotados > 0 && suman >= anotados, ...(reclama ? { reclamo: { monto, motivo: c.reclamo.motivo ?? comp.motivo } } : {}) } });
+  carga = null; destino = null;
+  aviso(`Factura cargada${reclama ? ` · reclamo anotado: ${plata(monto)}` : ''}`, 'ok');
+  await cat.actualizar();
+  alSalir();
+  avisarListas(r.productos || []).catch(() => {});
 }
