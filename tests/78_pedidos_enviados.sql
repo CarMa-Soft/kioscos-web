@@ -7,10 +7,12 @@ create function pruebas.a_pedir(p_id text) returns numeric language sql as $$
 set local role authenticated;
 select pruebas.como('d0000000-0000-4000-8000-0000000000c3', current_setting('prueba.t_carla'));
 select public.guardar_config('recibe_empleado', 'true');
-select set_config('prueba.pe_a', public.guardar_producto(jsonb_build_object('nombre', 'Arroz pedido', 'precio', 200, 'costo', 100, 'stock_min', 10, 'proveedor_id', current_setting('prueba.re_prov'))) ->> 'id', false);
-select set_config('prueba.pe_b', public.guardar_producto(jsonb_build_object('nombre', 'Fideos pedido', 'precio', 80, 'costo', 50, 'stock_min', 5, 'proveedor_id', current_setting('prueba.re_prov'))) ->> 'id', false);
+select set_config('prueba.pe_a', public.guardar_producto(jsonb_build_object('nombre', 'Arroz pedido', 'precio', 200, 'costo', 100, 'stock_min', 10)) ->> 'id', false);
+select set_config('prueba.pe_b', public.guardar_producto(jsonb_build_object('nombre', 'Fideos pedido', 'precio', 80, 'costo', 50, 'stock_min', 5)) ->> 'id', false);
 select set_config('prueba.pe_c', public.guardar_producto('{"nombre": "Sal no pedida", "precio": 30, "costo": 10}') ->> 'id', false);
 select set_config('prueba.pe_otro', public.guardar_proveedor('{"nombre": "Otro que no es"}') ->> 'id', false);
+select public.pedido_proveedor(current_setting('prueba.pe_a')::bigint, current_setting('prueba.re_prov')::bigint);
+select public.pedido_proveedor(current_setting('prueba.pe_b')::bigint, current_setting('prueba.re_prov')::bigint);
 
 \echo == Marcar el pedido como enviado
 select pruebas.ok(pruebas.a_pedir(current_setting('prueba.pe_a')) = 20, 'antes de pedir, lo propone (hasta el doble del mínimo)');
