@@ -412,6 +412,10 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
 - **Reclamos** (`reclamos_compra`, uno pendiente por compra): `guardar_reclamo` lo anota sin tocar la cuenta; `resolver_reclamo` con la nota de
   crédito agrega un `ajuste` negativo con `compra_id` (y `recortar_aplicaciones`: si ya estaba pagada, queda a favor), o con 0 lo cierra sin acreditar;
   `reabrir_reclamo` lo deshace. En Compras, el filtro "Reclamos" aparece si hay alguno pendiente. El total de la compra y los reportes no descuentan la nota.
+- **Factura leída sobre una compra que ya entró** (base 79, tests/80): en `facturas.js`, si el proveedor tiene compras con factura pendiente hay que
+  contestar "¿Esta mercadería ya entró?" para guardar. Con una elegida llama a `completar_compra_factura(p)` (no a `registrar_compra_factura`): junta los renglones
+  del mismo producto, lo que no está en la factura queda `facturado` 0, `no_llego` va a `factura_extra`, `entro` (llegó y no estaba en Productos) se suma con
+  `corregir_recepcion`, y termina en `cargar_factura_compra`. `producto_de_factura` (interna) reconoce o crea el producto en las dos cargas.
 - Pendiente: vencimientos de la mercadería, solo si hace falta.
 
 ## Pedidos a proveedores

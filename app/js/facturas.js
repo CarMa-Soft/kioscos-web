@@ -300,9 +300,9 @@ function pintar(vista, ctx, alSalir) {
     const l = c.lineas[i], x = comp.porRenglon.get(i);
     if (l.noLlego || falta(l)) return '';
     const deLaCompra = enCompra(l).length > 0;
-    if (!x) return '<div class="muted chico">mismo producto</div>';
-    const entro = deLaCompra ? `<div class="muted chico">entró ${cant(x.entro)}</div>`
-      : puedeSumar() ? `<label class="chico">Entró<input class="input cant" data-entro="${i}" value="${esc(l.entro ?? (entraron(f.items[i], l) || ''))}" inputmode="decimal" placeholder="0"></label>` : '<div class="muted chico">no está en la compra</div>';
+    if (!x) return '<div class="muted chico">se suma con el otro renglón del mismo producto</div>';
+    const entro = deLaCompra ? `<div class="chico">Facturan ${cant(x.facturado)} · entró ${cant(x.entro)}</div>`
+      : puedeSumar() ? `<label class="chico">Entró<input class="input cant" data-entro="${i}" value="${esc(l.entro ?? (entraron(f.items[i], l) || ''))}" inputmode="decimal" placeholder="0"></label>` : '<div class="chico">no está en la compra</div>';
     return entro + (x.dif > 0 ? `<span class="etiqueta alerta">${cant(x.dif)} de más</span>` : x.dif < 0 ? `<span class="etiqueta info">${cant(-x.dif)} sin facturar</span>` : '<span class="etiqueta bien">coincide</span>');
   };
   box.innerHTML = `<div class="recuadro-blanco form ancho">
@@ -346,10 +346,10 @@ function pintar(vista, ctx, alSalir) {
               <div class="muted chico">stock ${cant(p.stock)} · costo ${plata(p.costo)} · <button class="link" data-cambiar="${i}">cambiar</button></div>`
             : `<select class="input" data-elegir="${i}"><option value="">¿Qué producto es?</option>
                 ${l.sugerencias.map(s => `<option value="${s.id}">${esc(s.nombre)}</option>`).join('')}
-                <option value="buscar">Buscar otro producto…</option>${comp && !puedeSumar() ? '' : '<option value="nuevo">＋ Es un producto nuevo</option>'}${comp ? '<option value="no">No llegó: me lo facturan igual</option>' : ''}</select>`}</td>
+                <option value="buscar">Buscar otro producto…</option>${comp && !puedeSumar() ? '' : '<option value="nuevo">＋ Es un producto nuevo</option>'}${comp ? '<option value="no">No llegó: me lo facturan igual</option>' : ''}</select>`}${comp ? celdaEntro(i) : ''}</td>
           <td class="num">${it.unidad === 'kg' ? '<span class="muted chico">por kg</span>'
             : `<input class="input cant" data-u="${i}" value="${esc(l.unidades)}" inputmode="decimal"><div class="muted chico">por ${it.unidad === 'bulto' ? 'bulto' : 'unidad'} facturada</div>`}</td>
-          <td class="num">${cant(k.ingresan)}${comp ? celdaEntro(i) : ''}</td>
+          <td class="num">${cant(k.ingresan)}</td>
           <td class="num">${plata(k.costo)}${p && Math.abs(k.costo - p.costo) > 0.5 ? `<div class="muted chico">antes ${plata(p.costo)}</div>` : ''}
             <div><select class="input chico-sel" data-iva="${i}" title="Alícuota de IVA de este renglón">${ALICUOTAS.map(a => `<option value="${a}" ${a === alicuotaDe(it, l) ? 'selected' : ''}>IVA ${String(a).replace('.', ',')}%</option>`).join('')}</select></div></td>
           <td class="num"><input class="input corto" data-pr="${i}" value="${esc(l.precio ?? (l.nuevo ? k.propuesto : ''))}" inputmode="decimal" placeholder="${p ? (p.margen != null ? 'auto' : 'sin cambio') : ''}">
