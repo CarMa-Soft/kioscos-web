@@ -1,9 +1,9 @@
 // Pedidos a proveedores (solo dueño): los productos con stock bajo o sin stock, reunidos por proveedor (pedidos() en la base).
 // Se cambia la cantidad, el proveedor (queda como el habitual del producto) o se quita (pasa a "Pendientes de pedir").
-// Cada pedido se exporta a PDF, a Excel o se manda por WhatsApp. No se marca como recibido: al cargar la compra, lo que
-// llegó y supera el mínimo sale solo del pedido.
+// Cada pedido se exporta a PDF, a Excel o se manda por WhatsApp. Al marcarlo como enviado queda guardado lo que tiene que
+// llegar (enviar_pedido): eso está en camino y no se vuelve a proponer. Lo recibido sale de las compras vinculadas.
 import { llamar } from './base.js';
-import { $, $$, esc, plata, cant, dia, hoyDia, numero, aviso, correr, telefonoWhatsApp, textoPdf } from './ui.js';
+import { $, $$, esc, plata, cant, dia, hoyDia, numero, aviso, correr, modal, confirmar, tarjeta, fecha, telefonoWhatsApp, textoPdf } from './ui.js';
 
 let conPrecios = false;   // los precios de referencia en el PDF y el Excel (por si se los manda al proveedor)
 
@@ -13,23 +13,26 @@ const unidad = i => i.por_peso ? 'kg' : 'u.';
 const nombreArchivo = (prov) => `Pedido ${prov} ${hoyDia()}`.replace(/[\\/:*?"<>|]/g, '-');
 
 export async function pantallaPedidos(vista, ctx) {
-  const [p, provs] = await Promise.all([llamar('pedidos'), llamar('proveedores')]);
+  const [p, provs, enviados] = await Promise.all([llamar('pedidos'), llamar('proveedores'), llamar('pedidos_enviados')]);
+  const esperando = enviados.filter(e => e.estado === 'abierto'), terminados = enviados.filter(e => e.estado !== 'abierto');
   const grupos = [...p.proveedores.map(g => ({ ...g, items: g.items || [] })),
     ...(p.sin_proveedor.length ? [{ id: null, nombre: 'Sin proveedor', items: p.sin_proveedor }] : [])];
   const total = grupos.reduce((s, g) => s + g.items.length, 0);
   vista.innerHTML = `<div class="cabecera"><h2>Pedidos</h2><div class="acciones">
       <label class="check"><input type="checkbox" id="con-precios" ${conPrecios ? 'checked' : ''}> Precios de referencia en el PDF y el Excel</label></div></div>
-    <p class="muted">Los productos con stock bajo o sin stock, por proveedor. Al cargar la compra, lo que llegó sale solo del pedido.</p>
+    <p class="muted">Los productos con stock bajo o sin stock, por proveedor. Cuando lo mandes, marcalo como enviado: queda guardado lo que tiene que llegar, para compararlo al recibir.</p>
+    ${esperando.length ? `<h3>🚚 Esperando la mercadería</h3><div class="rp-lista">${esperando.map(tarjetaEnviado).join('')}</div><h3>Para pedir</h3>` : ''}
     ${total ? '' : '<div class="recuadro-blanco"><p class="muted vacio">No hay nada para pedir: ningún producto está por debajo de su mínimo ni sin stock.</p></div>'}
     ${grupos.map((g, k) => `<section class="recuadro-blanco pedido ${g.id ? '' : 'sin-prov'}" data-g="${k}">
       <div class="cabecera"><h3>${esc(g.nombre)} <span class="muted">· ${g.items.length} producto${g.items.length === 1 ? '' : 's'} · estimado <b data-total="${k}">${plata(g.items.reduce((s, i) => s + subtotal(i), 0))}</b></span></h3>
         ${g.id ? `<div class="acciones"><button class="btn chico" data-pdf="${k}">PDF</button><button class="btn chico" data-xlsx="${k}">Excel</button>
-          <button class="btn chico primario" data-wa="${k}">WhatsApp</button></div>` : '<span class="etiqueta pendiente">Elegí el proveedor de cada uno</span>'}</div>
+          <button class="btn chico" data-wa="${k}">WhatsApp</button><button class="btn chico primario" data-enviado="${k}">Marcar como enviado</button></div>` : '<span class="etiqueta pendiente">Elegí el proveedor de cada uno</span>'}</div>
       ${tabla(g.items, provs, k)}</section>`).join('')}
     ${p.pendientes.length ? `<section class="recuadro-blanco pedido pendientes"><div class="cabecera"><h3>Pendientes de pedir <span class="muted">· los quitaste de su pedido</span></h3></div>
       <div class="tabla-caja"><table class="tabla"><thead><tr><th>Producto</th><th class="num">Stock</th><th>Proveedor</th><th></th></tr></thead><tbody>
         ${p.pendientes.map(i => `<tr><td>${esc(i.nombre)}</td><td class="num">${estadoStock(i)}</td><td>${esc(i.proveedor || 'Sin proveedor')}</td>
-          <td class="num"><button class="btn chico" data-volver="${i.producto_id}">Volver al pedido</button></td></tr>`).join('')}</tbody></table></div></section>` : ''}`;
+          <td class="num"><button class="btn chico" data-volver="${i.producto_id}">Volver al pedido</button></td></tr>`).join('')}</tbody></table></div></section>` : ''}
+    ${terminados.length ? `<details><summary>Pedidos terminados, últimos 60 días (${terminados.length})</summary><div class="rp-lista">${terminados.map(tarjetaEnviado).join('')}</div></details>` : ''}`;
 
   $('#con-precios').onchange = e => { conPrecios = e.target.checked; };
   // cantidad: se guarda al salir del campo; el subtotal y el total se actualizan sin recargar
@@ -64,9 +67,58 @@ export async function pantallaPedidos(vista, ctx) {
   $$('[data-volver]').forEach(b => b.onclick = () => correr(async () => {
     await llamar('pedido_pendiente', { p_producto_id: +b.dataset.volver, p_pendiente: false }); ctx.recargar();
   }));
-  $$('[data-wa]').forEach(b => b.onclick = () => whatsapp(grupos[+b.dataset.wa], p.negocio));
+  $$('[data-wa]').forEach(b => b.onclick = () => { const g = grupos[+b.dataset.wa]; whatsapp(g, p.negocio); marcarEnviado(g, ctx, true); });
+  $$('[data-enviado]').forEach(b => b.onclick = () => marcarEnviado(grupos[+b.dataset.enviado], ctx));
+  $$('.rp-tarjeta[data-ped]', vista).forEach(t => tarjeta(t, () => verPedidoEnviado(+t.dataset.ped, ctx)));
   $$('[data-pdf]').forEach(b => b.onclick = () => correr(() => pdf(grupos[+b.dataset.pdf], p.negocio)));
   $$('[data-xlsx]').forEach(b => b.onclick = () => correr(() => excel(grupos[+b.dataset.xlsx], p.negocio)));
+}
+
+// ---------- Los enviados ----------
+const cuantos = n => `${n} producto${n === 1 ? '' : 's'}`;
+const ESTADOS = { completo: ['bien', 'llegó todo'], cerrado: ['', 'cerrado con faltantes'], anulado: ['', 'anulado'] };
+const etiquetaEnviado = e => { const [c, t] = ESTADOS[e.estado] || (e.compras.length ? ['pendiente', 'llegó una parte'] : ['info', 'en camino']); return `<span class="etiqueta ${c}">${t}</span>`; };
+const tarjetaEnviado = e => { const faltan = e.items.filter(i => +i.falta > 0).length;
+  return `<div class="rp-tarjeta" data-ped="${e.id}"><div class="rp-cab"><span class="rp-nombre">${esc(e.proveedor)}</span>${etiquetaEnviado(e)}</div>
+    <div class="muted chico">Pedido N.º ${e.numero} · ${fecha(e.fecha)}</div>
+    <div class="chico">${cuantos(e.items.length)}${e.estado === 'abierto' && e.compras.length ? ` · falta de ${faltan}` : ''}</div></div>`; };
+
+async function marcarEnviado(g, ctx, porWhatsApp = false) {
+  const clave = crypto.randomUUID();
+  if (!await confirmar('Marcar como enviado', `${porWhatsApp ? '¿Lo mandaste? ' : ''}Queda guardado el pedido a ${g.nombre} (${cuantos(g.items.length)}), para compararlo cuando llegue. Mientras esté en camino, no se vuelve a proponer.`, 'Marcar como enviado')) return;
+  correr(async () => {
+    const e = await llamar('enviar_pedido', { p: { clave, proveedor_id: g.id, items: g.items.map(i => ({ producto_id: i.producto_id, cantidad: +i.cantidad })) } });
+    aviso(`Pedido N.º ${e.numero} guardado`, 'ok'); ctx.recargar();
+  });
+}
+
+// Lo pedido, lo recibido y lo que falta (también desde el detalle de una compra)
+export function verPedidoEnviado(id, ctx) {
+  correr(async () => {
+    const e = await llamar('pedido_enviado', { p_id: id });
+    const terminado = e.estado === 'cerrado' || e.estado === 'anulado';
+    const m = modal(`Pedido N.º ${e.numero} a ${e.proveedor}`, `<p class="muted">${fecha(e.fecha)} · ${esc(e.usuario)} ${etiquetaEnviado(e)}${terminado ? ` ${fecha(e.estado_fecha)} · ${esc(e.estado_por)}` : ''}</p>
+      <div class="tabla-caja"><table class="tabla"><thead><tr><th>Producto</th><th class="num">Pedido</th><th class="num">Recibido</th><th class="num">Falta</th></tr></thead><tbody>
+        ${e.items.map(i => `<tr><td>${esc(i.nombre)}</td><td class="num">${cant(i.cantidad)}${i.por_peso ? ' kg' : ''}</td><td class="num">${cant(i.recibido)}${+i.recibido > +i.cantidad ? `<div class="aviso-chico">${cant(+i.recibido - +i.cantidad)} de más</div>` : ''}</td>
+          <td class="num">${+i.falta > 0 ? `<b>${cant(i.falta)}</b>` : '—'}</td></tr>`).join('')}</tbody></table></div>
+      ${e.sin_pedir.length ? `<div class="p-aviso"><b>Vino sin pedirlo</b>: ${e.sin_pedir.map(x => `${cant(x.cantidad)} ${esc(x.nombre)}`).join(', ')}</div>` : ''}
+      ${e.compras.length ? `<p class="chico"><b>Llegó en:</b> ${e.compras.map(c => `${fecha(c.fecha)}${c.remito || c.comprobante ? ` (${esc(c.remito ? 'remito ' + c.remito : c.comprobante)})` : ''}`).join(' · ')}</p>` : ''}
+      ${e.estado === 'abierto' ? '<p class="muted chico">Si lo que falta no va a venir, cerralo: lo que haga falta vuelve a aparecer para pedir.</p>' : ''}
+      <div class="fila fin">${e.estado === 'abierto' && !e.compras.length ? '<button class="btn peligro izq" id="pe-anular">Anular pedido</button>' : ''}
+        <button class="btn" id="pe-pdf">PDF</button>${e.estado === 'abierto' ? '<button class="btn" id="pe-wa">WhatsApp</button><button class="btn" id="pe-cerrar">Cerrar pedido</button>' : ''}
+        ${terminado ? '<button class="btn" id="pe-abrir">Volver a esperarlo</button>' : ''}
+        <button class="btn primario" data-cerrar>Listo</button></div>`, { ancho: true });
+    const g = { nombre: e.proveedor, telefono: e.telefono, items: e.items.map(i => ({ ...i, ultimo_costo: i.costo })) };
+    const cambiar = (boton, estado, titulo, texto) => { const b = $(boton, m.el); if (b) b.onclick = async () => {
+      if (texto && !await confirmar(titulo, texto, titulo)) return;
+      correr(async () => { await llamar('estado_pedido_enviado', { p_id: e.id, p_estado: estado }); m.cerrar(); aviso('Listo', 'ok'); ctx.recargar(); });
+    }; };
+    cambiar('#pe-anular', 'anulado', 'Anular pedido', 'Deja de esperarse y sus productos vuelven a aparecer para pedir. Si ya lo mandaste, avisale al proveedor.');
+    cambiar('#pe-cerrar', 'cerrado', 'Cerrar pedido', 'Lo que falta deja de esperarse. Lo que haga falta vuelve a aparecer para pedir.');
+    cambiar('#pe-abrir', 'abierto');
+    $('#pe-pdf', m.el).onclick = () => correr(() => pdf(g, ctx.negocio.nombre, new Date(e.fecha).toLocaleDateString('sv-SE')));
+    if ($('#pe-wa', m.el)) $('#pe-wa', m.el).onclick = () => whatsapp(g, ctx.negocio.nombre);
+  });
 }
 
 const estadoStock = i => `${cant(i.stock)}${i.por_peso ? ' kg' : ''}${+i.stock_min > 0 ? `<div class="muted chico">mínimo ${cant(i.stock_min)}</div>` : ''}
@@ -76,7 +128,8 @@ function tabla(items, provs, k) {
   return `<div class="tabla-caja"><table class="tabla"><thead><tr><th>Producto</th><th class="num">Stock</th><th class="num">A pedir</th>
       <th class="num">Último precio</th><th class="num">Subtotal</th><th>Proveedor</th><th></th></tr></thead><tbody>
     ${items.map((i, n) => `<tr><td><b>${esc(i.nombre)}</b>${i.codigo_proveedor || i.codigo ? `<div class="muted chico mono">${i.codigo_proveedor ? `cód. prov. ${esc(i.codigo_proveedor)}` : esc(i.codigo)}</div>` : ''}
-      ${+i.para_entregar > 0 ? `<div class="para-entregar">📦 Para entregar: ${esc(i.entregas || cant(i.para_entregar))}</div>` : ''}</td>
+      ${+i.para_entregar > 0 ? `<div class="para-entregar">📦 Para entregar: ${esc(i.entregas || cant(i.para_entregar))}</div>` : ''}
+      ${+i.en_camino > 0 ? `<div class="muted chico">🚚 Ya en camino: ${cant(i.en_camino)}</div>` : ''}</td>
       <td class="num">${estadoStock(i)}</td>
       <td class="num"><input class="input cant" data-cant="${k}-${n}" value="${cant(i.cantidad)}" inputmode="decimal" title="Vacío = la propuesta (${cant(i.propuesta)})">
         <div class="muted chico">${unidad(i)}</div></td>
@@ -105,14 +158,14 @@ function filas(g) {
   return { cab, cuerpo, total: g.items.reduce((s, i) => s + subtotal(i), 0) };
 }
 
-async function pdf(g, negocio) {
+async function pdf(g, negocio, delDia = hoyDia()) {
   const [{ jsPDF }, { autoTable }] = await Promise.all([import('https://cdn.jsdelivr.net/npm/jspdf@4.2.1/+esm'),
     import('https://cdn.jsdelivr.net/npm/jspdf-autotable@5.0.9/+esm')]);
   const { cab, cuerpo, total } = filas(g);
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   let d = 0;   // lo que se alargaron los renglones de arriba (un proveedor de nombre largo pasa al renglón de abajo)
   doc.setFontSize(16); d += textoPdf(doc, `Pedido a ${g.nombre}`, 14, 18);
-  doc.setFontSize(10); d += textoPdf(doc, `${negocio} · ${dia(hoyDia())}`, 14, 25 + d);
+  doc.setFontSize(10); d += textoPdf(doc, `${negocio} · ${dia(delDia)}`, 14, 25 + d);
   autoTable(doc, {
     startY: 31 + d, head: [cab],
     body: cuerpo.map(f => f.map((v, c) => c === 0 ? cant(v) : c >= 4 ? plata(v) : v)),

@@ -87,10 +87,10 @@ const TEMAS = [
 
   // ---------- Compras y proveedores (dueño)
   { s: 'Compras y proveedores', t: 'Recibir mercadería (contar lo que llegó)', x: `<b>📥 Recibir mercadería</b>:
-    <ol><li>Elegí el proveedor y poné el número de remito, si trae.</li>
+    <ol><li>Elegí el proveedor, de qué pedido es (si hay alguno esperando) y poné el número de remito, si trae.</li>
     <li>Escaneá o buscá cada producto y contá lo que llegó. Para los bultos cerrados, usá el botón del renglón o escribí <b>2b</b>.</li>
     <li>Lo que vino mal, en <b>Roto</b>: queda anotado y no entra al stock.</li>
-    <li><b>Revisar y confirmar</b>: entra al stock.</li></ol>
+    <li><b>Revisar y confirmar</b>: si es de un pedido, muestra lo que falta y lo que vino de más. Al confirmar entra al stock.</li></ol>
     Lo que contás queda guardado en ese aparato hasta confirmar. Los empleados la ven si el dueño lo permite.` },
   { s: 'Compras y proveedores', a: true, t: 'Que los empleados reciban mercadería, y corregir lo que contaron', x: 'Se permite en <b>Ajustes → Recepción de mercadería</b>. No ven costos. Lo recibido queda en <b>Compras</b> como factura pendiente, con lo roto y lo que falta cargar en Productos. Al abrirla, <b>Corregir lo recibido</b> cambia las cantidades y ajusta el stock; <b>Agregar factura</b> pone los costos. Con la factura cargada ya no se corrige.' },
   { s: 'Compras y proveedores', a: true, t: 'Cargar una compra a mano', x: `Compras → <b>Cargar compra</b>: proveedor, comprobante, productos con cantidad y costo. Suma el stock y actualiza costos (y precios, si tienen margen automático).
@@ -100,6 +100,7 @@ const TEMAS = [
   { s: 'Compras y proveedores', a: true, t: 'Pagarle a un proveedor', x: 'En <b>Proveedores</b>, abrí el proveedor y <b>Pagar</b> (de la caja o aparte). Ves lo que debés, qué vence y qué compras cubre cada pago.' },
   { s: 'Compras y proveedores', a: true, t: 'Ver los movimientos de la cuenta de un proveedor por fechas', x: 'En <b>Proveedores</b>, abrí el proveedor: <b>📋 Ver movimientos</b> baja hasta la lista. Ahí elegí el período (hoy, 7 días, este mes, mes pasado, 90 días, este año, todo) o <b>Elegir fechas</b>. Abajo ves el <b>saldo anterior</b> al período y los totales de compras y pagos. <b>📄 PDF</b> los baja en un PDF (con la tilde, con los productos de cada compra; los anulados figuran como "(anulado)"), para cruzarlo con el resumen del proveedor.' },
   { s: 'Compras y proveedores', a: true, t: 'Armar un pedido al proveedor', x: '<b>Pedidos</b> junta, por proveedor, lo que está por debajo del mínimo o sin stock, más lo que se debe entregar y lo encargado. Ajustá cantidades y mandalo por <b>WhatsApp</b>, <b>PDF</b> o <b>Excel</b>. Al cargar la compra, lo que llegó sale solo del pedido.' },
+  { s: 'Compras y proveedores', a: true, t: 'Seguir un pedido enviado: qué llegó y qué falta', x: 'En <b>Pedidos</b>, cuando lo mandes tocá <b>Marcar como enviado</b>: queda en <b>Esperando la mercadería</b> y no se vuelve a proponer. Al recibir se elige de qué pedido es (o que vino sin pedido) y, al terminar de contar, se ve lo que faltó y lo que vino de más. Lo que falta sigue esperándose; si no va a venir, abrilo y tocá <b>Cerrar pedido</b>. Si no se eligió el pedido al recibir, se vincula desde el detalle de la compra, en <b>Compras</b>.' },
   { s: 'Compras y proveedores', a: true, t: 'Devolverle mercadería a un proveedor', x: 'En Compras, abrí la compra y <b>Devolver al proveedor</b> (parte o toda): sale el stock y la plata va a la cuenta del proveedor, o entra a la caja si te la devolvió.' },
 
   // ---------- Reportes, usuarios y ajustes

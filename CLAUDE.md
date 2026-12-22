@@ -404,7 +404,9 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
 - **El dueño** la ve en Compras (📥 recepción, con rotos, falta cargar) y, mientras falte la factura y no haya devoluciones, "Corregir lo recibido"
   (`corregir_recepcion`: `items` es cómo queda entera; ajusta stock y cuenta por la diferencia, guarda lo que se había contado y permite asignar el proveedor).
 - Lo que se está contando queda en el aparato (localStorage `kioscos.recepcion.<negocio>.<usuario>`) hasta confirmar; confirmar necesita internet.
-- Pendiente: etapa 2, comparar con el pedido al proveedor (mostrar lo pedido recién después de contar); etapa 3, comparar con la factura; vencimientos, solo si hace falta.
+- **Contra el pedido** (base 77, tests/78): si ese proveedor tiene pedidos esperando, hay que elegir cuál es o "Ninguno: vino sin pedido".
+  `recepciones()` dice qué pedidos hay, sin cantidades; `comparar_pedido` las da (sin costos) y la pantalla la llama recién al terminar de contar.
+- Pendiente: etapa 3, comparar con la factura; vencimientos, solo si hace falta.
 
 ## Pedidos a proveedores
 - Sección "Pedidos" (después de Compras, solo dueño, `pedidos.js`). `pedidos()` arma un pedido por proveedor con los
@@ -414,7 +416,12 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
 - `pedido_items` guarda solo lo que se cambió: `cantidad` (`pedido_cantidad`, null = la propuesta) y `pendiente`
   (`pedido_pendiente`: quitado del pedido → "Pendientes de pedir", de donde vuelve con un botón). `pedido_proveedor` deja al
   proveedor elegido como habitual del producto. Al cargar una compra, un trigger en `compra_items` borra lo guardado de esos
-  productos; `pedidos()` limpia lo de productos que ya no hace falta pedir. No hay "recibido".
+  productos; `pedidos()` limpia lo de productos que ya no hace falta pedir.
+- **Pedidos enviados** (base 77, tests/78): "Marcar como enviado" (`enviar_pedido`, con `clave`) guarda el pedido en `pedidos_compra` /
+  `pedido_compra_items`. `compras.pedido_id` vincula una compra o recepción (opcional, del mismo proveedor; `vincular_pedido` desde Compras).
+  Lo recibido **no se guarda**: `renglones_pedido_compra` lo calcula de las compras vinculadas no anuladas (lo roto no cuenta). Estados: abierto,
+  completo (calculado), cerrado (lo que falta no viene) y anulado (solo si no llegó nada): `estado_pedido_enviado`.
+- Lo que falta de los abiertos está `en_camino` y `pedidos()` lo suma al stock: no se propone de nuevo.
 - Exportar cada pedido: PDF (jsPDF + jspdf-autotable de jsDelivr), Excel (.xlsx armado a mano y comprimido con fflate: la
   librería write-excel-file usa workers, que la política de seguridad bloquearía) y WhatsApp (`wa.me` con el teléfono del
   proveedor pasado a 549…; si no tiene, se elige el contacto). Los precios de referencia van en el PDF y el Excel solo si se tilda.
