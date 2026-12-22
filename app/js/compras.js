@@ -9,6 +9,7 @@ import { avisarListas } from './entregas.js';
 import { productoNoEncontrado } from './alta-producto.js';
 import { formProveedor, vencimientosModal } from './proveedores.js';
 import { pantallaFactura, hayCargaFactura } from './facturas.js';
+import { corregirRecepcion, htmlDiferencias } from './recepcion.js';
 
 const r2 = n => Math.round((+n || 0) * 100) / 100;
 // Si el IVA y las percepciones van al costo (lo mismo que en Cargar desde factura, y recordado en la misma PC):
@@ -72,7 +73,7 @@ export async function pantallaCompras(vista, ctx) {
     $$('[data-f]').forEach(b => b.onclick = () => { soloPendientes = b.dataset.f === 'p'; pintar(); });
     $('#tabla').innerHTML = `${lista.length ? `<thead><tr><th>Fecha factura</th><th>Proveedor</th><th>Comprobante</th><th class="num">Productos</th><th class="num">Total</th><th>Pago</th></tr></thead><tbody>
       ${lista.map(c => `<tr class="clic ${c.anulada ? 'anulada' : ''}" data-id="${c.id}"><td>${c.fecha_factura ? dia(c.fecha_factura) : `${fecha(c.fecha)}<div class="muted chico">${c.factura_pendiente ? 'sin factura' : 'registrada'}</div>`}</td>
-        <td>${esc(c.proveedor || '—')}</td>
+        <td>${esc(c.proveedor || c.recepcion?.proveedor || '—')}${marcasRecepcion(c)}</td>
         <td>${c.factura_pendiente && !c.anulada ? `<span class="etiqueta pendiente">Factura pendiente</span>${c.remito ? `<div class="muted chico">Remito ${esc(c.remito)}</div>` : ''}` : esc(c.comprobante)}</td>
         <td class="num">${c.items}</td><td class="num">${+c.devuelto && !c.anulada ? `${plata(c.total - c.devuelto)}<div class="aviso-chico"><s>${plata(c.total)}</s> · devuelto ${plata(c.devuelto)}</div>` : plata(c.total)}</td>
         <td>${c.anulada ? '<span class="etiqueta">anulada</span>' : c.pagada_caja ? `De la caja (${esc(c.forma)})` : c.proveedor ? `<span class="muted">A cuenta</span>${c.vencimiento ? `<div class="muted chico">vence ${dia(c.vencimiento)}</div>` : ''}` : '<span class="muted">Aparte</span>'}</td></tr>`).join('')}</tbody>`
@@ -95,19 +96,25 @@ export async function pantallaCompras(vista, ctx) {
 // Día local (AAAA-MM-DD) de una fecha con hora
 const hoyDiaDe = iso => { const d = new Date(iso); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
+// Recibida en el depósito: lo que el dueño tiene que mirar
+const marcasRecepcion = c => !c.recepcion || c.anulada ? '' : `<div class="chico"><span class="etiqueta info">📥 recepción</span>${c.recepcion.rotos?.length ? ' <span class="etiqueta alerta">con rotos</span>' : ''}${c.recepcion.no_cargados?.length ? ' <span class="etiqueta pendiente">falta cargar un producto</span>' : ''}</div>`;
+
 // Detalle de una compra. Lo usan Compras y la ficha del proveedor (que pasa un ctx cuyo recargar vuelve a armar la ficha).
 export function verCompra(id, ctx) {
   correr(async () => {
     const c = await llamar('compra', { p_id: id });
-    const pendiente = c.factura_pendiente && !c.anulada;
+    const pendiente = c.factura_pendiente && !c.anulada, rec = c.recepcion;
     const m = modal(`Compra${c.proveedor ? ' a ' + c.proveedor : ''}`, `<dl class="kv">
         ${c.fecha_factura ? `<dt>Fecha de la factura</dt><dd>${dia(c.fecha_factura)}</dd>` : ''}
         ${c.vencimiento && !c.pagada_caja ? `<dt>Vence</dt><dd>${dia(c.vencimiento)}${pendiente ? ' <span class="muted chico">(estimado con el plazo)</span>' : ''}</dd>` : ''}
-        <dt>Registrada</dt><dd>${fecha(c.fecha)} · ${esc(c.usuario)}</dd>
+        <dt>${c.recepcion ? 'Recibida' : 'Registrada'}</dt><dd>${fecha(c.fecha)} · ${esc(c.usuario)}</dd>
         ${pendiente ? '<dt>Factura</dt><dd><span class="etiqueta pendiente">Factura pendiente</span></dd>' : ''}
         ${c.comprobante ? `<dt>Comprobante</dt><dd>${esc(c.comprobante)}</dd>` : ''}${c.remito ? `<dt>Remito</dt><dd>${esc(c.remito)}</dd>` : ''}
         ${c.factura_fecha ? `<dt>Factura cargada</dt><dd>${fecha(c.factura_fecha)} · ${esc(c.factura_por)}</dd>` : ''}
-        ${c.anulada ? `<dt>Anulada</dt><dd class="mal">${fecha(c.anulada_fecha)} · ${esc(c.anulada_por)}</dd>` : ''}</dl>
+        ${c.anulada ? `<dt>Anulada</dt><dd class="mal">${fecha(c.anulada_fecha)} · ${esc(c.anulada_por)}</dd>` : ''}
+        ${rec?.proveedor ? `<dt>Lo trajo</dt><dd>${esc(rec.proveedor)}</dd>` : ''}
+        ${rec?.corregida ? `<dt>Corregida</dt><dd>${fecha(rec.corregida.fecha)} · ${esc(rec.corregida.usuario)}<div class="muted chico">Se había contado: ${rec.corregida.contado.map(x => `${cant(x.cantidad)} ${esc(x.nombre)}`).join(', ') || 'nada'}</div></dd>` : ''}</dl>
+      ${rec ? htmlDiferencias(rec) : ''}${rec && pendiente ? '<p class="muted chico">Los costos son estimados (los últimos que se conocen) hasta que cargues la factura.</p>' : ''}
       <div class="tabla-caja"><table class="tabla"><thead><tr><th>Producto</th><th class="num">Cant.</th><th class="num">Costo</th><th class="num">Precio nuevo</th><th class="num">Importe</th></tr></thead><tbody>
         ${c.items.map(i => `<tr><td>${esc(i.nombre)}</td><td class="num">${cant(i.cantidad)}${+i.devuelto ? `<div class="aviso-chico">devuelto ${cant(i.devuelto)}</div>` : ''}</td>
           <td class="num">${plata(i.costo)}${+i.costo_anterior !== +i.costo ? `<div class="muted chico">antes ${plata(i.costo_anterior)}</div>` : ''}</td>
@@ -122,8 +129,10 @@ export function verCompra(id, ctx) {
         <td>${d.forma === 'Cuenta' ? 'a su cuenta' : d.forma === 'Sin reintegro' ? 'sin reintegro' : 'devolvió ' + esc(d.forma)}</td><td class="num">${plata(d.total)}</td></tr>`).join('')}</tbody></table>` : ''}
       <div class="fila fin">${c.anulada ? '' : '<button class="btn peligro izq" id="anular">Anular compra</button>'}
         ${!c.anulada && c.items.some(i => +i.cantidad - +i.devuelto > 0.0005) ? '<button class="btn" id="devolver">Devolver al proveedor</button>' : ''}
+        ${pendiente && rec && !c.devoluciones.length ? '<button class="btn" id="corregir">Corregir lo recibido</button>' : ''}
         ${pendiente ? '<button class="btn primario" id="factura">Agregar factura</button>' : ''}<button class="btn ${pendiente ? '' : 'primario'}" data-cerrar>Cerrar</button></div>`, { ancho: true });
     if ($('#factura', m.el)) $('#factura', m.el).onclick = () => { m.cerrar(); agregarFactura(c, ctx); };
+    if ($('#corregir', m.el)) $('#corregir', m.el).onclick = () => { m.cerrar(); corregirRecepcion(c, ctx); };
     if ($('#devolver', m.el)) $('#devolver', m.el).onclick = () => { m.cerrar(); devolverAlProveedor(c, ctx); };
     if ($('#anular', m.el)) $('#anular', m.el).onclick = async () => {
       if (!await confirmar('Anular compra', `${+c.devuelto ? 'Ya tuvo devoluciones: se anula solo lo que quedó. ' : ''}Sale del stock lo que entró${c.pagada_caja ? ' y vuelve a la caja del turno abierto lo que se pagó con ella' : ''}${c.proveedor && !c.pagada_caja ? ' y se saca de la cuenta del proveedor' : ''}. Los costos y precios de los productos no cambian.`, 'Anular')) return;
@@ -186,10 +195,11 @@ function agregarFactura(c, ctx) {
     const plazo = provs.find(p => p.id === c.proveedor_id)?.plazo || 0;
     const m = modal(`Agregar factura · compra a ${c.proveedor || 'sin proveedor'}`, `<form class="form ancho" id="f-fac">
       <p class="muted">La mercadería ya sumó al stock cuando se cargó la compra: acá va el número de la factura y, si vino con otros precios, los costos. <b>El stock no cambia.</b></p>
+      ${c.recepcion ? `<p class="chico">Compará las cantidades con las de la factura: es lo que se contó al recibir.</p>${htmlDiferencias(c.recepcion)}${c.recepcion.rotos?.length ? '<p class="chico">Si te facturan lo roto, pedí la nota de crédito.</p>' : ''}` : ''}
       <div class="fila"><label class="crece">Número de factura<input class="input" name="comprobante" required autofocus placeholder="ej: A 0003-00012345"></label>
         <label class="crece">Fecha de la factura<input class="input" type="date" name="fecha_factura" value="${hoyDia()}"></label>
         <label class="crece">Vence<input class="input" type="date" name="vencimiento" value="${sumarDias(hoyDia(), plazo)}"></label></div>
-      <div class="tabla-caja"><table class="tabla"><thead><tr><th>Producto</th><th class="num">Cant.</th><th class="num">Costo del remito</th><th class="num">Costo de la factura</th><th class="num">Precio nuevo</th></tr></thead><tbody>
+      <div class="tabla-caja"><table class="tabla"><thead><tr><th>Producto</th><th class="num">Cant.</th><th class="num">${c.recepcion ? 'Costo estimado' : 'Costo del remito'}</th><th class="num">Costo de la factura</th><th class="num">Precio nuevo</th></tr></thead><tbody>
         ${c.items.map((i, k) => `<tr><td>${esc(i.nombre)}</td><td class="num">${cant(i.cantidad)}</td><td class="num">${plata(i.costo)}</td>
           <td class="num"><input class="input corto" data-costo="${k}" value="${i.costo}" inputmode="decimal"></td>
           <td class="num"><input class="input corto" data-precio="${k}" inputmode="decimal" placeholder="no cambia"></td></tr>`).join('')}</tbody></table></div>

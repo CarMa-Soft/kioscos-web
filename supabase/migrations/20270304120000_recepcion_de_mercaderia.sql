@@ -45,7 +45,7 @@ begin
   perform public.requiere_recibir();
   return jsonb_build_object(
     'proveedores', coalesce((select jsonb_agg(jsonb_build_object('id', p.id, 'nombre', p.nombre) order by lower(p.nombre))
-                             from public.proveedores p where p.negocio_id = v_neg and p.activo), '[]'::jsonb),
+                             from public.proveedores p where p.negocio_id = v_neg), '[]'::jsonb),
     'recepciones', coalesce((select jsonb_agg(public.recepcion_json(x.id) order by x.id desc)
                              from (select id from public.compras where negocio_id = v_neg and recepcion is not null and fecha > now() - interval '30 days'
                                    order by id desc limit 60) x), '[]'::jsonb));

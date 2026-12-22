@@ -5,6 +5,7 @@ import { llamar } from './base.js';
 import { $, $$, esc, numero, aviso, correr } from './ui.js';
 import { imprimir, ticketVenta } from './impresion.js';
 import { pantallaFacturaConfig } from './factura_config.js';
+import { empleadoRecibe } from './recepcion.js';
 
 // Los módulos que puede tener un negocio (negocios.modulos; los activa CarMa-Soft, acá solo se muestran)
 const MODULOS = { reparto: 'Reparto: recorridos, pedidos fijos y rendición de los repartidores', envases: 'Envases retornables: comodato, depósito o venta',
@@ -63,6 +64,10 @@ export async function pantallaAjustes(vista, ctx) {
       <p class="muted chico">Si un empleado rebaja más que esto (sumando los precios cambiados y el descuento general), la venta necesita el PIN de un dueño. El dueño no tiene tope.</p>
       <div class="fila"><button class="btn primario">Guardar</button></div>
     </form>
+    <div class="form ancho recuadro-blanco"><h3>Recepción de mercadería</h3>
+      <label class="check"><input type="checkbox" id="recibe-empleado" ${empleadoRecibe(ctx.config, ctx.negocio) ? 'checked' : ''}> Los empleados pueden recibir mercadería</label>
+      <p class="muted chico">Cuentan lo que llega y entra al stock. No ven costos ni la cuenta del proveedor. Lo recibido queda en Compras, con la factura pendiente.</p>
+    </div>
     <form class="form ancho recuadro-blanco" id="f-caja">
       <div id="balanza-box" ${(ctx.negocio.modulos || []).includes('balanza') ? '' : 'hidden'}><h3>Balanza</h3>
       <p class="muted">Las etiquetas de la balanza (EAN-13) traen el código de balanza (PLU) del producto y el peso o el importe.
@@ -116,6 +121,10 @@ export async function pantallaAjustes(vista, ctx) {
   };
   $('#logo-quitar').onclick = () => guardarLogo('');
   pintarLogo();
+  $('#recibe-empleado').onchange = e => { const si = e.target.checked; correr(async () => {
+    try { await llamar('guardar_config', { p_clave: 'recibe_empleado', p_valor: si }); } catch (x) { e.target.checked = !si; throw x; }
+    ctx.config.recibe_empleado = si; aviso('Guardado', 'ok');
+  }); };
   $('#f-negocio').onsubmit = e => {
     e.preventDefault();
     const f = new FormData(e.target);
