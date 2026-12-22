@@ -10,6 +10,7 @@ import { productoNoEncontrado } from './alta-producto.js';
 import { formProveedor, vencimientosModal } from './proveedores.js';
 import { pantallaFactura, hayCargaFactura } from './facturas.js';
 import { corregirRecepcion, htmlDiferencias } from './recepcion.js';
+import { verPedidoEnviado } from './pedidos.js';
 
 const r2 = n => Math.round((+n || 0) * 100) / 100;
 // Si el IVA y las percepciones van al costo (lo mismo que en Cargar desde factura, y recordado en la misma PC):
@@ -110,6 +111,7 @@ export function verCompra(id, ctx) {
         <dt>${c.recepcion ? 'Recibida' : 'Registrada'}</dt><dd>${fecha(c.fecha)} · ${esc(c.usuario)}</dd>
         ${pendiente ? '<dt>Factura</dt><dd><span class="etiqueta pendiente">Factura pendiente</span></dd>' : ''}
         ${c.comprobante ? `<dt>Comprobante</dt><dd>${esc(c.comprobante)}</dd>` : ''}${c.remito ? `<dt>Remito</dt><dd>${esc(c.remito)}</dd>` : ''}
+        ${c.proveedor_id && !c.anulada ? `<dt>Pedido</dt><dd>${c.pedido ? `<button class="link" id="ver-pedido">N.º ${c.pedido.numero}</button> · <button class="link" id="vincular">Cambiar</button>` : 'Sin pedido · <button class="link" id="vincular">Vincular a un pedido</button>'}</dd>` : ''}
         ${c.factura_fecha ? `<dt>Factura cargada</dt><dd>${fecha(c.factura_fecha)} · ${esc(c.factura_por)}</dd>` : ''}
         ${c.anulada ? `<dt>Anulada</dt><dd class="mal">${fecha(c.anulada_fecha)} · ${esc(c.anulada_por)}</dd>` : ''}
         ${rec?.proveedor ? `<dt>Lo trajo</dt><dd>${esc(rec.proveedor)}</dd>` : ''}
@@ -131,12 +133,32 @@ export function verCompra(id, ctx) {
         ${!c.anulada && c.items.some(i => +i.cantidad - +i.devuelto > 0.0005) ? '<button class="btn" id="devolver">Devolver al proveedor</button>' : ''}
         ${pendiente && rec && !c.devoluciones.length ? '<button class="btn" id="corregir">Corregir lo recibido</button>' : ''}
         ${pendiente ? '<button class="btn primario" id="factura">Agregar factura</button>' : ''}<button class="btn ${pendiente ? '' : 'primario'}" data-cerrar>Cerrar</button></div>`, { ancho: true });
+    if ($('#ver-pedido', m.el)) $('#ver-pedido', m.el).onclick = () => { m.cerrar(); verPedidoEnviado(c.pedido.id, ctx); };
+    if ($('#vincular', m.el)) $('#vincular', m.el).onclick = () => vincularPedido(c, ctx, m);
     if ($('#factura', m.el)) $('#factura', m.el).onclick = () => { m.cerrar(); agregarFactura(c, ctx); };
     if ($('#corregir', m.el)) $('#corregir', m.el).onclick = () => { m.cerrar(); corregirRecepcion(c, ctx); };
     if ($('#devolver', m.el)) $('#devolver', m.el).onclick = () => { m.cerrar(); devolverAlProveedor(c, ctx); };
     if ($('#anular', m.el)) $('#anular', m.el).onclick = async () => {
       if (!await confirmar('Anular compra', `${+c.devuelto ? 'Ya tuvo devoluciones: se anula solo lo que quedó. ' : ''}Sale del stock lo que entró${c.pagada_caja ? ' y vuelve a la caja del turno abierto lo que se pagó con ella' : ''}${c.proveedor && !c.pagada_caja ? ' y se saca de la cuenta del proveedor' : ''}. Los costos y precios de los productos no cambian.`, 'Anular')) return;
       correr(async () => { await llamar('anular_compra', { p_id: c.id }); m.cerrar(); aviso('Compra anulada', 'ok'); await cat.actualizar(); ctx.recargar(); });
+    };
+  });
+}
+
+// De qué pedido es la compra (si no se eligió al recibir), o sacarle el vínculo. No cambia el stock ni la cuenta.
+function vincularPedido(c, ctx, anterior) {
+  correr(async () => {
+    const abiertos = (await llamar('pedidos_enviados')).filter(p => p.proveedor_id === c.proveedor_id && p.estado === 'abierto' && p.id !== c.pedido?.id);
+    if (!abiertos.length && !c.pedido) return aviso(`No hay pedidos a ${c.proveedor} esperando mercadería`, 'info');
+    anterior.cerrar();
+    const m = modal('¿De qué pedido es?', `<form class="form" id="f-vp"><p class="muted">Lo que entró con esta compra se descuenta de lo que falta del pedido. El stock no cambia.</p>
+      <label>Pedido<select class="input" name="pedido">${abiertos.map(p => `<option value="${p.id}">N.º ${p.numero} · ${fecha(p.fecha)} · ${p.items.length} producto${p.items.length === 1 ? '' : 's'}</option>`).join('')}
+        ${c.pedido ? `<option value="">Ninguno (sacar el N.º ${c.pedido.numero})</option>` : ''}</select></label>
+      <div class="fila fin"><button type="button" class="btn" data-cerrar>Cancelar</button><button class="btn primario">Guardar</button></div></form>`);
+    $('#f-vp', m.el).onsubmit = e => {
+      e.preventDefault();
+      const id = +new FormData(e.target).get('pedido') || null;
+      correr(async () => { await llamar('vincular_pedido', { p_compra_id: c.id, p_pedido_id: id }); m.cerrar(); aviso(id ? 'Compra vinculada al pedido' : 'La compra quedó sin pedido', 'ok'); ctx.recargar(); });
     };
   });
 }

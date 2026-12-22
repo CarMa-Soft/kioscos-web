@@ -2,6 +2,8 @@
 -- Pruebas: pedidos a proveedores enviados y su vínculo con lo que llega. Negocio C: Carla (dueña) y Cami (empleada).
 -- Usa el proveedor de tests/77 (prueba.re_prov).
 -- =====================================================================
+create function pruebas.a_pedir(p_id text) returns numeric language sql as $$
+  select (i ->> 'cantidad')::numeric from jsonb_array_elements(public.pedidos() -> 'proveedores') g, jsonb_array_elements(g -> 'items') i where i ->> 'producto_id' = p_id $$;
 set local role authenticated;
 select pruebas.como('d0000000-0000-4000-8000-0000000000c3', current_setting('prueba.t_carla'));
 select public.guardar_config('recibe_empleado', 'true');
@@ -9,8 +11,6 @@ select set_config('prueba.pe_a', public.guardar_producto(jsonb_build_object('nom
 select set_config('prueba.pe_b', public.guardar_producto(jsonb_build_object('nombre', 'Fideos pedido', 'precio', 80, 'costo', 50, 'stock_min', 5, 'proveedor_id', current_setting('prueba.re_prov'))) ->> 'id', false);
 select set_config('prueba.pe_c', public.guardar_producto('{"nombre": "Sal no pedida", "precio": 30, "costo": 10}') ->> 'id', false);
 select set_config('prueba.pe_otro', public.guardar_proveedor('{"nombre": "Otro que no es"}') ->> 'id', false);
-create function pruebas.a_pedir(p_id text) returns numeric language sql as $$
-  select (i ->> 'cantidad')::numeric from jsonb_array_elements(public.pedidos() -> 'proveedores') g, jsonb_array_elements(g -> 'items') i where i ->> 'producto_id' = p_id $$;
 
 \echo == Marcar el pedido como enviado
 select pruebas.ok(pruebas.a_pedir(current_setting('prueba.pe_a')) = 20, 'antes de pedir, lo propone (hasta el doble del mínimo)');

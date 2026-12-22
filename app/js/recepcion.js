@@ -29,7 +29,7 @@ let cargando = false;
 
 export async function pantallaRecepcion(vista, ctx) {
   const datos = await llamar('recepciones');
-  if (cargando) return formRecepcion(vista, ctx, datos.proveedores);
+  if (cargando) return formRecepcion(vista, ctx, datos.proveedores, datos.pedidos || []);
   const d = leer(ctx), lista = datos.recepciones;
   vista.innerHTML = `<div class="cabecera"><h2>Recibir mercadería</h2><div class="acciones">
       <button class="btn primario" id="empezar">📥 ${conAlgo(d) ? 'Seguir con la que empezaste' : 'Recibir mercadería'}</button></div></div>
@@ -37,7 +37,7 @@ export async function pantallaRecepcion(vista, ctx) {
     <h3>Últimos 30 días</h3>
     ${lista.length ? `<div class="rp-lista">${lista.map(r => `<div class="rp-tarjeta" data-id="${r.id}">
         <div class="rp-cab"><span class="rp-nombre">${esc(r.proveedor)}</span>${etiquetas(r)}</div>
-        <div class="muted chico">${fecha(r.fecha)} · ${esc(r.usuario)}${r.remito ? ` · remito ${esc(r.remito)}` : ''}</div>
+        <div class="muted chico">${fecha(r.fecha)} · ${esc(r.usuario)}${r.remito ? ` · remito ${esc(r.remito)}` : ''}${r.pedido ? ` · pedido N.º ${r.pedido}` : ''}</div>
         <div class="chico">${cuantos(r.items.length, 'producto', 'productos')}</div></div>`).join('')}</div>`
       : '<p class="muted">Todavía no se recibió nada.</p>'}`;
   $('#empezar').onclick = () => { cargando = true; ctx.recargar(); };
@@ -56,7 +56,7 @@ export const htmlDiferencias = ({ rotos = [], no_cargados = [] }) => `
   ${no_cargados.length ? `<div class="p-aviso"><b>Llegó y no está cargado en Productos</b> (no entró al stock): ${no_cargados.map(x => `${cant(x.cantidad)} ${esc(x.nombre)}${x.codigo ? ` <span class="mono">${esc(x.codigo)}</span>` : ''}`).join(', ')}</div>` : ''}`;
 
 function verRecepcion(r) {
-  modal(`Recepción de ${r.proveedor}`, `<p class="muted">${fecha(r.fecha)} · ${esc(r.usuario)}${r.remito ? ` · remito ${esc(r.remito)}` : ''}</p>
+  modal(`Recepción de ${r.proveedor}`, `<p class="muted">${fecha(r.fecha)} · ${esc(r.usuario)}${r.remito ? ` · remito ${esc(r.remito)}` : ''}${r.pedido ? ` · pedido N.º ${r.pedido}` : ''}</p>
     ${r.anulada ? '<p class="mal">Anulada</p>' : ''}
     ${r.items.length ? `<div class="tabla-caja"><table class="tabla"><thead><tr><th>Producto</th><th class="num">Entró</th></tr></thead><tbody>
       ${r.items.map(i => `<tr><td>${esc(i.nombre)}</td><td class="num">${texto(i.cantidad, i.producto_id)}</td></tr>`).join('')}</tbody></table></div>` : ''}
@@ -66,18 +66,28 @@ function verRecepcion(r) {
 }
 
 // ---------- Contar lo que llega ----------
-async function formRecepcion(vista, ctx, proveedores) {
+async function formRecepcion(vista, ctx, proveedores, pedidos) {
   await cat.actualizar().catch(() => {});
-  const d = leer(ctx) || { clave: crypto.randomUUID(), proveedor_id: '', proveedor: '', remito: '', notas: '', items: [], no_cargados: [] };
+  const d = leer(ctx) || { clave: crypto.randomUUID(), proveedor_id: '', pedido_id: '', proveedor: '', remito: '', notas: '', items: [], no_cargados: [] };
   d.items = d.items.filter(i => cat.producto(i.producto_id));
   if (d.proveedor_id && !proveedores.some(p => p.id === +d.proveedor_id)) d.proveedor_id = '';
   const salvar = () => guardar(ctx, d);
+  // Los pedidos que se esperan de ese proveedor: se elige cuál es (o ninguno). Las cantidades recién se ven al terminar de contar.
+  const pedidosDe = () => pedidos.filter(p => p.proveedor_id === +d.proveedor_id);
+  if (!pedidosDe().length || (d.pedido_id !== 'no' && !pedidosDe().some(p => p.id === +d.pedido_id))) d.pedido_id = '';
+  const pintarPedidos = () => {
+    const l = pedidosDe();
+    $('#pedido-box').hidden = !l.length;
+    $('#pedido').innerHTML = `<option value="">Elegí…</option>${l.map(p => `<option value="${p.id}">Pedido N.º ${p.numero} · ${fecha(p.fecha)}</option>`).join('')}<option value="no">Ninguno: vino sin pedido</option>`;
+    $('#pedido').value = d.pedido_id;
+  };
   vista.innerHTML = `<div class="cabecera"><h2>Recibir mercadería</h2><div class="acciones"><button class="btn" id="descartar">Descartar</button><button class="btn" id="volver">Volver</button></div></div>
     <div class="recuadro-blanco form ancho"><div class="fila">
       <label class="crece">Proveedor<select class="input" id="prov"><option value="">Elegí el proveedor…</option>
         ${proveedores.map(p => `<option value="${p.id}" ${+d.proveedor_id === p.id ? 'selected' : ''}>${esc(p.nombre)}</option>`).join('')}
         <option value="otro" ${d.proveedor_id === 'otro' ? 'selected' : ''}>No está en la lista…</option></select></label>
       <label class="crece" id="otro-box" ${d.proveedor_id === 'otro' ? '' : 'hidden'}>¿Quién lo trajo?<input class="input" id="otro" maxlength="80" value="${esc(d.proveedor)}" autocomplete="off"></label>
+      <label class="crece" id="pedido-box" hidden>¿De qué pedido es?<select class="input" id="pedido"></select></label>
       <label class="crece">N.º de remito <span class="muted">(si trae)</span><input class="input" id="remito" maxlength="60" value="${esc(d.remito)}" autocomplete="off"></label></div></div>
     <div class="buscador escanear">${campoEscaner('Escaneá o escribí lo que llegó')}<div id="resultados" class="resultados flotan" hidden></div></div>
     <p class="muted chico">Cada lectura suma 1. Para los bultos cerrados, usá el botón del renglón o escribí 2b.</p>
@@ -85,7 +95,9 @@ async function formRecepcion(vista, ctx, proveedores) {
     <div class="recuadro-blanco form ancho">
       <label>Notas <span class="muted">(opcional: si faltó algo del remito, si vino otra cosa…)</span><input class="input" id="notas" maxlength="300" value="${esc(d.notas)}" autocomplete="off"></label>
       <div class="fila fin"><button class="btn primario grande" id="confirmar">Revisar y confirmar</button></div></div>`;
-  $('#prov').onchange = e => { d.proveedor_id = e.target.value; $('#otro-box').hidden = d.proveedor_id !== 'otro'; if (d.proveedor_id === 'otro') $('#otro').focus(); salvar(); };
+  $('#prov').onchange = e => { d.proveedor_id = e.target.value; d.pedido_id = ''; pintarPedidos(); $('#otro-box').hidden = d.proveedor_id !== 'otro'; if (d.proveedor_id === 'otro') $('#otro').focus(); salvar(); };
+  pintarPedidos();
+  $('#pedido').onchange = e => { d.pedido_id = e.target.value; salvar(); };
   for (const [id, campo] of [['otro', 'proveedor'], ['remito', 'remito'], ['notas', 'notas']]) $('#' + id).oninput = e => { d[campo] = e.target.value; salvar(); };
 
   // ---- Escanear o buscar
@@ -178,25 +190,26 @@ async function formRecepcion(vista, ctx, proveedores) {
     if (conAlgo(d) && !await confirmar('Descartar', '¿Descartar lo que contaste? No entra nada al stock.', 'Descartar')) return;
     guardar(ctx, null); cerrar();
   };
+  const sinSenal = e => { throw e.codigo === 'red' ? new Error('Sin señal: lo que contaste quedó guardado en este aparato. Confirmalo cuando vuelva internet.') : e; };
   $('#confirmar').onclick = () => {
     if (!d.proveedor_id) { $('#prov').focus(); return aviso('Elegí el proveedor'); }
     if (d.proveedor_id === 'otro' && !d.proveedor.trim()) { $('#otro').focus(); return aviso('Escribí quién lo trajo'); }
+    if (pedidosDe().length && !d.pedido_id) { $('#pedido').focus(); return aviso('Elegí de qué pedido es, o que vino sin pedido'); }
     if (!conAlgo(d)) return aviso('Todavía no contaste nada');
     const items = d.items.map(i => ({ producto_id: i.producto_id, cantidad: i.cantidad ? numero(i.cantidad) : 0, rotos: i.rotos ? numero(i.rotos) : 0 }));
     const mal = items.find(i => !(i.cantidad >= 0) || !(i.rotos >= 0) || i.cantidad + i.rotos === 0);
     if (mal) { $(`[data-c="${mal.producto_id}"]`)?.focus(); return aviso(`Falta contar "${cat.producto(mal.producto_id).nombre}"`); }
-    const bien = items.filter(i => i.cantidad > 0), rotos = items.filter(i => i.rotos > 0);
+    const bien = items.filter(i => i.cantidad > 0), rotos = items.filter(i => i.rotos > 0), pedidoId = +d.pedido_id || null;
+    correr(async () => {
+    const ped = pedidoId ? await llamar('comparar_pedido', { p_id: pedidoId }).catch(sinSenal) : null;
     const m = modal('¿Está todo?', `<p><b>${esc(d.proveedor_id === 'otro' ? d.proveedor : proveedores.find(p => p.id === +d.proveedor_id).nombre)}</b>${d.remito.trim() ? ` · remito ${esc(d.remito)}` : ' · sin número de remito'}</p>
-      ${bien.length ? `<div class="tabla-caja"><table class="tabla"><thead><tr><th>Entra al stock</th><th class="num">Cantidad</th></tr></thead><tbody>
+      ${ped ? htmlComparacion(ped, bien) : bien.length ? `<div class="tabla-caja"><table class="tabla"><thead><tr><th>Entra al stock</th><th class="num">Cantidad</th></tr></thead><tbody>
         ${bien.map(i => `<tr><td>${esc(cat.producto(i.producto_id).nombre)}</td><td class="num">${texto(i.cantidad, i.producto_id)}</td></tr>`).join('')}</tbody></table></div>` : ''}
       ${htmlDiferencias({ rotos: rotos.map(i => ({ nombre: cat.producto(i.producto_id).nombre, cantidad: i.rotos })), no_cargados: d.no_cargados })}
       <div class="fila fin"><button class="btn" data-cerrar>Seguir contando</button><button class="btn primario" id="ok">Confirmar</button></div>`);
     const mandar = forzar => correr(async () => {
-      const r = await llamar('recibir_mercaderia', { p: { clave: d.clave, proveedor_id: d.proveedor_id === 'otro' ? null : +d.proveedor_id, proveedor: d.proveedor_id === 'otro' ? d.proveedor : null,
-        remito: d.remito, notas: d.notas, items, no_cargados: d.no_cargados, forzar } }).catch(e => {
-        if (e.codigo === 'red') throw new Error('Sin señal: lo que contaste quedó guardado en este aparato. Confirmalo cuando vuelva internet.');
-        throw e;
-      });
+      const r = await llamar('recibir_mercaderia', { p: { clave: d.clave, proveedor_id: d.proveedor_id === 'otro' ? null : +d.proveedor_id, pedido_id: pedidoId, proveedor: d.proveedor_id === 'otro' ? d.proveedor : null,
+        remito: d.remito, notas: d.notas, items, no_cargados: d.no_cargados, forzar } }).catch(sinSenal);
       if (r.repetido) {
         if (await confirmar('Ese remito ya se recibió', `El remito ${d.remito} lo recibió ${r.repetido.usuario} el ${fecha(r.repetido.fecha)}. ¿Es otra entrega y la recibís igual?`, 'Recibir igual')) return mandar(true);
         return;
@@ -207,7 +220,20 @@ async function formRecepcion(vista, ctx, proveedores) {
       avisarListas(bien.map(i => i.producto_id)).catch(() => {});
     });
     $('#ok', m.el).onclick = () => mandar(false);
+    });
   };
+}
+
+// Lo que se esperaba de ese pedido contra lo que se contó
+function htmlComparacion(ped, bien) {
+  const llego = new Map(bien.map(i => [i.producto_id, i.cantidad]));
+  const filas = [...ped.items.map(i => ({ ...i, llego: llego.get(i.producto_id) || 0 })),
+    ...bien.filter(b => !ped.items.some(i => i.producto_id === b.producto_id)).map(b => ({ producto_id: b.producto_id, nombre: cat.producto(b.producto_id).nombre, falta: 0, llego: b.cantidad }))];
+  const dif = f => { const n = r3(f.llego - f.falta); return +f.falta === 0 ? '<span class="etiqueta pendiente">no se esperaba</span>' : n < 0 ? `<span class="etiqueta alerta">faltan ${cant(-n)}</span>` : n > 0 ? `<span class="etiqueta pendiente">${cant(n)} de más</span>` : '<span class="etiqueta bien">bien</span>'; };
+  const faltan = filas.some(f => r3(f.llego - f.falta) < 0);
+  return `<p class="chico">Contra el <b>pedido N.º ${ped.numero}</b>:</p><div class="tabla-caja"><table class="tabla"><thead><tr><th>Producto</th><th class="num">Se esperaba</th><th class="num">Llegó bien</th><th></th></tr></thead><tbody>
+    ${filas.map(f => `<tr><td>${esc(f.nombre)}</td><td class="num">${+f.falta ? cant(f.falta) : '—'}</td><td class="num">${texto(f.llego, f.producto_id)}</td><td>${dif(f)}</td></tr>`).join('')}</tbody></table></div>
+    ${faltan ? '<p class="muted chico">Si algo no coincide, volvé a contarlo. Lo que falta queda esperándose en el pedido.</p>' : ''}`;
 }
 
 // El empleado encuentra algo que no está: es uno que ya está con otro código, o se anota para que lo cargue el dueño
