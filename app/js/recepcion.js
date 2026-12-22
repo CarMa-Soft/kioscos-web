@@ -14,6 +14,7 @@ export const empleadoRecibe = (config, negocio) => config?.recibe_empleado ?? ne
 export const puedeRecibir = (yo, config, negocio) => yo?.rol === 'admin' || empleadoRecibe(config, negocio);
 
 const r3 = n => Math.round((+n || 0) * 1000) / 1000;
+const escrito = n => String(n).replace('.', ',');   // como se escribe en una casilla
 const pareceCodigo = t => /^\d{6,}$/.test(t);
 const sinAcentos = s => String(s ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 const cuantos = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
@@ -97,7 +98,7 @@ async function formRecepcion(vista, ctx, proveedores) {
     let i = d.items.find(x => x.producto_id === p.id);
     if (i) d.items.splice(d.items.indexOf(i), 1); else i = { producto_id: p.id, cantidad: '', rotos: '' };
     d.items.push(i);   // lo último, arriba
-    if (porLector && !p.por_peso) i.cantidad = String(r3((numero(i.cantidad) || 0) + 1));
+    if (porLector && !p.por_peso) i.cantidad = escrito(r3((numero(i.cantidad) || 0) + 1));
     pintar();
     if (porLector && !p.por_peso) escaner.focus(); else $(`[data-c="${p.id}"]`)?.select();
   };
@@ -151,7 +152,7 @@ async function formRecepcion(vista, ctx, proveedores) {
         const v = inp.value.trim();
         if (pareceCodigo(v)) { aviso('Eso parece un código de barras, no una cantidad'); return pintar(); }
         const n = cantidadConBultos(v, cat.producto(+id).bulto);
-        if (v && !(n >= 0)) aviso('Revisá la cantidad'); else i[campo] = v ? String(n) : '';
+        if (v && !(n >= 0)) aviso('Revisá la cantidad'); else i[campo] = v ? escrito(n) : '';
         pintar();
       };
       inp.onkeydown = e => {
@@ -161,7 +162,7 @@ async function formRecepcion(vista, ctx, proveedores) {
         inp.onchange = null;
         if (pareceCodigo(v)) { pintar(); return procesar(v); }
         const n = cantidadConBultos(v, cat.producto(+id).bulto);
-        if (v && !(n >= 0)) aviso('Revisá la cantidad'); else i[campo] = v ? String(n) : '';
+        if (v && !(n >= 0)) aviso('Revisá la cantidad'); else i[campo] = v ? escrito(n) : '';
         pintar(); escaner.focus();
       };
     });
@@ -248,7 +249,7 @@ function noCargado(t, alElegir, alAnotar) {
 export function corregirRecepcion(c, ctx) {
   correr(async () => {
     const [cata, provs] = await Promise.all([llamar('catalogo'), c.proveedor_id ? [] : llamar('proveedores')]);
-    const filas = c.items.map(i => ({ producto_id: i.producto_id, nombre: i.nombre, cantidad: String(+i.cantidad) }));
+    const filas = c.items.map(i => ({ producto_id: i.producto_id, nombre: i.nombre, cantidad: escrito(+i.cantidad) }));
     const faltan = c.recepcion.no_cargados || [];
     const bulto = id => cata.productos.find(p => p.id === id)?.bulto;
     const m = modal('Corregir lo recibido', `<form class="form ancho" id="f-cr">
@@ -264,7 +265,7 @@ export function corregirRecepcion(c, ctx) {
       $('#cr-filas', m.el).innerHTML = `<thead><tr><th>Producto</th><th class="num">Entró</th></tr></thead><tbody>${filas.map((x, k) => `<tr><td>${esc(x.nombre)}${enBultos(numero(x.cantidad), bulto(x.producto_id)) ? `<div class="muted chico">${enBultos(numero(x.cantidad), bulto(x.producto_id))}</div>` : ''}</td>
         <td class="num"><input class="input pf-cant" data-k="${k}" value="${esc(x.cantidad)}" inputmode="decimal"></td></tr>`).join('') || '<tr><td class="muted">No entró ningún producto.</td></tr>'}</tbody>`;
       $$('[data-k]', $('#cr-filas', m.el)).forEach(i => { i.oninput = () => { filas[+i.dataset.k].cantidad = i.value; };
-        i.onchange = () => { const x = filas[+i.dataset.k], n = cantidadConBultos(i.value, bulto(x.producto_id)); if (n >= 0) x.cantidad = String(n); pintar(); }; });
+        i.onchange = () => { const x = filas[+i.dataset.k], n = cantidadConBultos(i.value, bulto(x.producto_id)); if (n >= 0) x.cantidad = escrito(n); pintar(); }; });
     };
     const sumar = p => {
       if (!cata.productos.some(x => x.id === p.id)) cata.productos.push(p);

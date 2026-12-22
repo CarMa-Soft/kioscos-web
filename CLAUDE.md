@@ -391,6 +391,21 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
   controla el límite de 60 por día) y `terminar_subida_celular` (lista, o error para volver a mandar). No hace falta el mismo WiFi.
 - `funciones.yml` publica todas las funciones; `pages.yml` marca la versión en todas las páginas (`app/*.html`).
 
+## Recepción de mercadería (depósito; base 76, tests/77)
+- Sección "📥 Recibir mercadería" (`recepcion.js`, `#/recepcion`): quien recibe elige el proveedor (o escribe quién lo trajo), pone el remito, escanea y
+  cuenta (unidades, bultos o 2b), y marca lo roto. Al confirmar **entra el stock** y queda una **compra con factura pendiente** (`compras.recepcion` no null).
+- **Quién puede:** el dueño siempre; el empleado según la config `recibe_empleado` (Ajustes → Recepción de mercadería; sin elegir, solo en el rubro
+  mayorista). Lo controla `puede_recibir()` / `requiere_recibir()`; en la pantalla, `puedeRecibir` (una sección con `si` en SECCIONES).
+  **El empleado no ve costos:** `recepciones()` y `recibir_mercaderia` devuelven `recepcion_json`, sin costos ni totales.
+- `recibir_mercaderia(p)`: con `clave` (repetida, devuelve la misma). Si ese remito del proveedor ya se recibió devuelve `{repetido}` sin anotar nada
+  (`forzar` lo anota igual). `compras.recepcion`: `rotos` y `no_cargados` (no entran al stock), `proveedor` (escrito a mano) y `corregida`.
+- **Costo estimado:** el último de ese proveedor o el del producto; no cambia el costo del producto. Lo fija `cargar_factura_compra` (que, si no
+  había deuda porque nada tenía costo, la anota recién ahí).
+- **El dueño** la ve en Compras (📥 recepción, con rotos, falta cargar) y, mientras falte la factura y no haya devoluciones, "Corregir lo recibido"
+  (`corregir_recepcion`: `items` es cómo queda entera; ajusta stock y cuenta por la diferencia, guarda lo que se había contado y permite asignar el proveedor).
+- Lo que se está contando queda en el aparato (localStorage `kioscos.recepcion.<negocio>.<usuario>`) hasta confirmar; confirmar necesita internet.
+- Pendiente: etapa 2, comparar con el pedido al proveedor (mostrar lo pedido recién después de contar); etapa 3, comparar con la factura; vencimientos, solo si hace falta.
+
 ## Pedidos a proveedores
 - Sección "Pedidos" (después de Compras, solo dueño, `pedidos.js`). `pedidos()` arma un pedido por proveedor con los
   productos activos con `stock <= greatest(stock_min, 0)`: el proveedor es el habitual del producto o, si no tiene, el de su
