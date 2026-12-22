@@ -24,7 +24,7 @@ cargaSinGuardar(() => borrador?.items.length);
 const vacio = () => ({ proveedor_id: '', comprobante: '', notas: '', total: '', pagar_caja: false, forma: 'Efectivo', items: [],
   sin_iva: false, percepciones: '', internos: '',
   sin_factura: false, fecha_factura: hoyDia(), vencimiento: '', vence_a_mano: false });
-let soloPendientes = false, buscar = '';   // lo elegido se mantiene al ir y volver de la sección
+let soloPendientes = false, soloReclamos = false, buscar = '';   // lo elegido se mantiene al ir y volver de la sección
 let enFactura = false;   // cargando una compra desde la factura
 
 // Íconos (trazos SVG, toman el color del texto). Los estilos son los de Hoy, Caja, Productos, Clientes y Proveedores (clases c-).
@@ -41,7 +41,9 @@ export async function pantallaCompras(vista, ctx) {
   if (enFactura) return pantallaFactura(vista, ctx, () => { enFactura = false; ctx.recargar(); });
   // las compras (las últimas 300 y todas las de factura pendiente) y lo que vence en los próximos 7 días (si falla, esa tarjeta no aparece)
   const [todas, venc] = await Promise.all([llamar('compras'), llamar('vencimientos', { p_hasta: sumarDias(hoyDia(), 7) }).catch(() => null)]);
-  const pendientes = todas.filter(c => c.factura_pendiente && !c.anulada);
+  const pendientes = todas.filter(c => c.factura_pendiente && !c.anulada), reclamos = todas.filter(c => c.reclamo && !c.anulada);
+  if (!reclamos.length) soloReclamos = false;
+  const elegidas = () => (soloReclamos ? reclamos : soloPendientes ? pendientes : todas).filter(coincide);
   // compras de este mes: por la fecha de la factura (o cuándo se registró), sin las anuladas y descontando lo devuelto
   const mes = hoyDia().slice(0, 7), diaDe = c => c.fecha_factura || hoyDiaDe(c.fecha);
   const delMes = todas.filter(c => !c.anulada && diaDe(c).startsWith(mes));
@@ -68,13 +70,14 @@ export async function pantallaCompras(vista, ctx) {
     <div class="tabla-caja c-tabla"><table class="tabla" id="tabla"></table></div>`;
   const coincide = c => { const w = sinAcentos(buscar).split(/\s+/).filter(Boolean), t = sinAcentos(`${c.proveedor || ''} ${c.comprobante || ''} ${c.remito || ''}`); return w.every(x => t.includes(x)); };
   const pintar = () => {
-    const lista = (soloPendientes ? pendientes : todas).filter(coincide);
-    $('#grupos').innerHTML = `<button class="chip ${soloPendientes ? '' : 'elegido'}" data-f="">Todas <span class="c-cuenta">${todas.filter(coincide).length}</span></button>
-      <button class="chip ${soloPendientes ? 'elegido' : ''}" data-f="p">Factura pendiente <span class="c-cuenta">${pendientes.filter(coincide).length}</span></button>`;
-    $$('[data-f]').forEach(b => b.onclick = () => { soloPendientes = b.dataset.f === 'p'; pintar(); });
+    const lista = elegidas();
+    $('#grupos').innerHTML = `<button class="chip ${soloPendientes || soloReclamos ? '' : 'elegido'}" data-f="">Todas <span class="c-cuenta">${todas.filter(coincide).length}</span></button>
+      <button class="chip ${soloPendientes ? 'elegido' : ''}" data-f="p">Factura pendiente <span class="c-cuenta">${pendientes.filter(coincide).length}</span></button>
+      ${reclamos.length ? `<button class="chip ${soloReclamos ? 'elegido' : ''}" data-f="r">Reclamos <span class="c-cuenta">${reclamos.filter(coincide).length}</span></button>` : ''}`;
+    $$('[data-f]').forEach(b => b.onclick = () => { soloPendientes = b.dataset.f === 'p'; soloReclamos = b.dataset.f === 'r'; pintar(); });
     $('#tabla').innerHTML = `${lista.length ? `<thead><tr><th>Fecha factura</th><th>Proveedor</th><th>Comprobante</th><th class="num">Productos</th><th class="num">Total</th><th>Pago</th></tr></thead><tbody>
       ${lista.map(c => `<tr class="clic ${c.anulada ? 'anulada' : ''}" data-id="${c.id}"><td>${c.fecha_factura ? dia(c.fecha_factura) : `${fecha(c.fecha)}<div class="muted chico">${c.factura_pendiente ? 'sin factura' : 'registrada'}</div>`}</td>
-        <td>${esc(c.proveedor || c.recepcion?.proveedor || '—')}${marcasRecepcion(c)}</td>
+        <td>${esc(c.proveedor || c.recepcion?.proveedor || '—')}${marcasRecepcion(c)}${c.reclamo && !c.anulada ? `<div class="chico"><span class="etiqueta pendiente">reclamo ${plata(c.reclamo)}</span></div>` : ''}</td>
         <td>${c.factura_pendiente && !c.anulada ? `<span class="etiqueta pendiente">Factura pendiente</span>${c.remito ? `<div class="muted chico">Remito ${esc(c.remito)}</div>` : ''}` : esc(c.comprobante)}</td>
         <td class="num">${c.items}</td><td class="num">${+c.devuelto && !c.anulada ? `${plata(c.total - c.devuelto)}<div class="aviso-chico"><s>${plata(c.total)}</s> · devuelto ${plata(c.devuelto)}</div>` : plata(c.total)}</td>
         <td>${c.anulada ? '<span class="etiqueta">anulada</span>' : c.pagada_caja ? `De la caja (${esc(c.forma)})` : c.proveedor ? `<span class="muted">A cuenta</span>${c.vencimiento ? `<div class="muted chico">vence ${dia(c.vencimiento)}</div>` : ''}` : '<span class="muted">Aparte</span>'}</td></tr>`).join('')}</tbody>`
@@ -83,14 +86,14 @@ export async function pantallaCompras(vista, ctx) {
   };
   $('#buscar').oninput = e => { buscar = e.target.value; pintar(); };
   $('#pdf').onclick = () => {
-    const lista = (soloPendientes ? pendientes : todas).filter(coincide);
+    const lista = elegidas();
     if (!lista.length) return aviso('No hay compras con estos filtros');
-    const filtros = [soloPendientes ? 'con factura pendiente' : 'todas', buscar.trim() && `búsqueda "${buscar.trim()}"`].filter(Boolean).join(' · ');
+    const filtros = [soloReclamos ? 'con reclamo pendiente' : soloPendientes ? 'con factura pendiente' : 'todas', buscar.trim() && `búsqueda "${buscar.trim()}"`].filter(Boolean).join(' · ');
     pdfComprasModal({ ctx, compras: lista, filtros, diaDe, completa: todas.length < 300 });
   };
   $('#nueva').onclick = () => { borrador ??= vacio(); correr(() => nuevaCompra(vista, ctx)); };
   $('#factura-ia').onclick = () => { enFactura = true; ctx.recargar(); };
-  if ($('#ver-pendientes')) $('#ver-pendientes').onclick = () => { soloPendientes = true; buscar = ''; $('#buscar').value = ''; pintar(); };
+  if ($('#ver-pendientes')) $('#ver-pendientes').onclick = () => { soloPendientes = true; soloReclamos = false; buscar = ''; $('#buscar').value = ''; pintar(); };
   if ($('#ver-venc')) $('#ver-venc').onclick = () => vencimientosModal(() => ctx.ir('#/proveedores'), ctx);   // "Pagar" lleva a Proveedores
   pintar();
 }
@@ -118,23 +121,36 @@ export function verCompra(id, ctx) {
         ${rec?.corregida ? `<dt>Corregida</dt><dd>${fecha(rec.corregida.fecha)} · ${esc(rec.corregida.usuario)}<div class="muted chico">Se había contado: ${rec.corregida.contado.map(x => `${cant(x.cantidad)} ${esc(x.nombre)}`).join(', ') || 'nada'}</div></dd>` : ''}</dl>
       ${rec ? htmlDiferencias(rec) : ''}${rec && pendiente ? '<p class="muted chico">Los costos son estimados (los últimos que se conocen) hasta que cargues la factura.</p>' : ''}
       <div class="tabla-caja"><table class="tabla"><thead><tr><th>Producto</th><th class="num">Cant.</th><th class="num">Costo</th><th class="num">Precio nuevo</th><th class="num">Importe</th></tr></thead><tbody>
-        ${c.items.map(i => `<tr><td>${esc(i.nombre)}</td><td class="num">${cant(i.cantidad)}${+i.devuelto ? `<div class="aviso-chico">devuelto ${cant(i.devuelto)}</div>` : ''}</td>
+        ${c.items.map(i => `<tr><td>${esc(i.nombre)}</td><td class="num">${cant(i.cantidad)}${i.facturado != null ? `<div class="aviso-chico">facturado ${cant(i.facturado)}</div>` : ''}${+i.devuelto ? `<div class="aviso-chico">devuelto ${cant(i.devuelto)}</div>` : ''}</td>
           <td class="num">${plata(i.costo)}${+i.costo_anterior !== +i.costo ? `<div class="muted chico">antes ${plata(i.costo_anterior)}</div>` : ''}</td>
           <td class="num">${i.precio_nuevo != null ? `${plata(i.precio_nuevo)}<div class="muted chico">antes ${plata(i.precio_anterior)}</div>` : '—'}</td>
-          <td class="num">${plata(i.cantidad * i.costo)}</td></tr>`).join('')}</tbody>
+          <td class="num">${plata((i.facturado ?? i.cantidad) * i.costo)}</td></tr>`).join('')}
+        ${c.factura_extra.map(x => `<tr><td>${esc(x.nombre)}<div class="aviso-chico">facturado, no llegó</div></td><td class="num">${cant(x.cantidad)}</td><td class="num">${plata(x.costo)}</td><td class="num">—</td><td class="num">${plata(x.cantidad * x.costo)}</td></tr>`).join('')}</tbody>
         <tfoot><tr><th colspan="4">Total</th><th class="num">${plata(c.total)}</th></tr>
           ${+c.devuelto ? `<tr><td colspan="4" class="aviso-chico">Devuelto al proveedor</td><td class="num aviso-chico">−${plata(c.devuelto)}</td></tr>` : ''}</tfoot></table></div>
       <p>${c.pagada_caja ? `Pagada con la caja (${esc(c.forma)})` : c.proveedor ? 'A cuenta del proveedor' : 'Pagada aparte'}</p>
       ${c.notas ? `<p class="muted">${esc(c.notas)}</p>` : ''}
+      ${c.anulada ? '' : c.reclamos.map(htmlReclamo).join('')}
       ${c.devoluciones.length ? `<h3>Devoluciones al proveedor</h3><table class="tabla"><tbody>${c.devoluciones.map(d => `<tr><td><b>${esc(d.etiqueta)}</b> · ${fecha(d.fecha)} · ${esc(d.usuario)}
           <div class="muted chico">${d.items.map(x => `${cant(x.cantidad)} ${esc(x.nombre)}`).join(', ')}${d.motivo ? ' · ' + esc(d.motivo) : ''}</div></td>
         <td>${d.forma === 'Cuenta' ? 'a su cuenta' : d.forma === 'Sin reintegro' ? 'sin reintegro' : 'devolvió ' + esc(d.forma)}</td><td class="num">${plata(d.total)}</td></tr>`).join('')}</tbody></table>` : ''}
       <div class="fila fin">${c.anulada ? '' : '<button class="btn peligro izq" id="anular">Anular compra</button>'}
         ${!c.anulada && c.items.some(i => +i.cantidad - +i.devuelto > 0.0005) ? '<button class="btn" id="devolver">Devolver al proveedor</button>' : ''}
+        ${!c.anulada && !pendiente && c.proveedor_id && !c.reclamos.some(q => q.estado === 'pendiente') ? '<button class="btn" id="reclamar">Anotar un reclamo</button>' : ''}
         ${pendiente && rec && !c.devoluciones.length ? '<button class="btn" id="corregir">Corregir lo recibido</button>' : ''}
         ${pendiente ? '<button class="btn primario" id="factura">Agregar factura</button>' : ''}<button class="btn ${pendiente ? '' : 'primario'}" data-cerrar>Cerrar</button></div>`, { ancho: true });
     if ($('#ver-pedido', m.el)) $('#ver-pedido', m.el).onclick = () => { m.cerrar(); verPedidoEnviado(c.pedido.id, ctx); };
     if ($('#vincular', m.el)) $('#vincular', m.el).onclick = () => vincularPedido(c, ctx, m);
+    const reabrirDetalle = () => { m.cerrar(); ctx.recargar(); };
+    if ($('#reclamar', m.el)) $('#reclamar', m.el).onclick = () => { m.cerrar(); editarReclamo(c, null, ctx); };
+    $$('[data-reclamo]', m.el).forEach(b => b.onclick = async () => {
+      const q = c.reclamos.find(x => x.id === +b.dataset.id), que = b.dataset.reclamo;
+      if (que === 'cambiar') { m.cerrar(); return editarReclamo(c, q, ctx); }
+      if (que === 'nota') { m.cerrar(); return cargarNotaCredito(c, q, ctx); }
+      if (que === 'no' && !await confirmar('Cerrar el reclamo', `El proveedor no reconoce los ${plata(q.monto)}. El reclamo se cierra y lo que le debés no cambia.`, 'Cerrar reclamo')) return;
+      if (que === 'deshacer' && !await confirmar('Deshacer', +q.acreditado ? `El reclamo vuelve a quedar pendiente y se suman otra vez ${plata(q.acreditado)} a lo que le debés.` : 'El reclamo vuelve a quedar pendiente.', 'Deshacer')) return;
+      correr(async () => { await (que === 'no' ? llamar('resolver_reclamo', { p_id: q.id, p_acreditado: 0 }) : llamar('reabrir_reclamo', { p_id: q.id })); aviso('Listo', 'ok'); reabrirDetalle(); });
+    });
     if ($('#factura', m.el)) $('#factura', m.el).onclick = () => { m.cerrar(); agregarFactura(c, ctx); };
     if ($('#corregir', m.el)) $('#corregir', m.el).onclick = () => { m.cerrar(); corregirRecepcion(c, ctx); };
     if ($('#devolver', m.el)) $('#devolver', m.el).onclick = () => { m.cerrar(); devolverAlProveedor(c, ctx); };
@@ -143,6 +159,42 @@ export function verCompra(id, ctx) {
       correr(async () => { await llamar('anular_compra', { p_id: c.id }); m.cerrar(); aviso('Compra anulada', 'ok'); await cat.actualizar(); ctx.recargar(); });
     };
   });
+}
+
+// ---------- Reclamos al proveedor: lo facturado de más, hasta que llega la nota de crédito ----------
+function htmlReclamo(q) {
+  const boton = (que, texto, clase = 'btn chico') => `<button class="${clase}" data-reclamo="${que}" data-id="${q.id}">${texto}</button>`;
+  const motivo = q.motivo ? `<div class="chico">${esc(q.motivo)}</div>` : '';
+  if (q.estado === 'pendiente') return `<div class="p-aviso"><b>Reclamo pendiente: ${plata(q.monto)}</b>${motivo}
+    <div class="fila">${boton('nota', 'Llegó la nota de crédito', 'btn chico primario')}${boton('no', 'No lo reconocen')}${boton('cambiar', 'Cambiar')}</div></div>`;
+  return `<p class="chico"><b>${q.estado === 'acreditado' ? `Nota de crédito${q.nota_credito ? ' ' + esc(q.nota_credito) : ''}: ${plata(q.acreditado)}` : 'Reclamo cerrado sin acreditar'}</b>
+    <span class="muted">(se reclamaron ${plata(q.monto)}${q.motivo ? ': ' + esc(q.motivo) : ''}) · ${fecha(q.resuelto_fecha)} · ${esc(q.resuelto_por)}</span> ${boton('deshacer', 'Deshacer', 'link')}</p>`;
+}
+
+function editarReclamo(c, q, ctx) {
+  const m = modal(q ? 'Cambiar el reclamo' : `Reclamo a ${c.proveedor}`, `<form class="form" id="f-rc"><p class="muted">Queda anotado en la compra. Lo que le debés baja recién cuando cargues la nota de crédito.</p>
+    <label>Importe<input class="input" name="monto" inputmode="decimal" required value="${q ? String(q.monto).replace('.', ',') : ''}"></label>
+    <label>Qué se reclama<input class="input" name="motivo" maxlength="300" value="${esc(q?.motivo || '')}" placeholder="ej: cobraron un precio distinto del acordado"></label>
+    <div class="fila fin"><button type="button" class="btn" data-cerrar>Cancelar</button><button class="btn primario">Guardar</button></div></form>`);
+  $('#f-rc', m.el).onsubmit = e => {
+    e.preventDefault();
+    const f = new FormData(e.target), monto = numero(f.get('monto'));
+    if (!(monto > 0)) return aviso('Revisá el importe');
+    correr(async () => { await llamar('guardar_reclamo', { p_compra_id: c.id, p_monto: monto, p_motivo: f.get('motivo') }); m.cerrar(); aviso('Reclamo anotado', 'ok'); ctx.recargar(); });
+  };
+}
+
+function cargarNotaCredito(c, q, ctx) {
+  const m = modal('Llegó la nota de crédito', `<form class="form" id="f-nc"><p class="muted">Baja lo que le debés a ${esc(c.proveedor)} por esta compra. Si ya estaba pagada, queda a tu favor en su cuenta.</p>
+    <label>Número <span class="muted">(opcional)</span><input class="input" name="nota" maxlength="60" placeholder="ej: A 0003-00000123" autofocus></label>
+    <label>Importe <span class="muted">(se reclamaron ${plata(q.monto)})</span><input class="input" name="monto" inputmode="decimal" required value="${String(q.monto).replace('.', ',')}"></label>
+    <div class="fila fin"><button type="button" class="btn" data-cerrar>Cancelar</button><button class="btn primario">Guardar</button></div></form>`);
+  $('#f-nc', m.el).onsubmit = e => {
+    e.preventDefault();
+    const f = new FormData(e.target), monto = numero(f.get('monto'));
+    if (!(monto > 0)) return aviso('Revisá el importe');
+    correr(async () => { await llamar('resolver_reclamo', { p_id: q.id, p_acreditado: monto, p_nota: f.get('nota') }); m.cerrar(); aviso('Nota de crédito cargada', 'ok'); ctx.recargar(); });
+  };
 }
 
 // De qué pedido es la compra (si no se eligió al recibir), o sacarle el vínculo. No cambia el stock ni la cuenta.
@@ -210,36 +262,87 @@ function devolverAlProveedor(c, ctx) {
   });
 }
 
-// La factura de una compra que llegó sin ella: número, fechas, costos y precios. El stock no cambia.
+// La factura de una compra que llegó sin ella: número, fechas, costos y precios. Se compara lo que facturan con lo que entró; lo
+// facturado de más queda como reclamo al proveedor hasta que llegue la nota de crédito. El stock no cambia.
 function agregarFactura(c, ctx) {
   correr(async () => {
     const provs = c.proveedor_id ? await llamar('proveedores') : [];
     const plazo = provs.find(p => p.id === c.proveedor_id)?.plazo || 0;
+    const rotos = c.recepcion?.rotos || [], coma = n => String(+n).replace('.', ',');
+    // lo que vino todo roto no es un renglón de la compra: si lo facturan, se completa la cantidad
+    const extras = rotos.filter(r => !c.items.some(i => i.producto_id === r.producto_id)).map(r => ({ nombre: r.nombre, cantidad: '', costo: '', roto: r.cantidad }));
     const m = modal(`Agregar factura · compra a ${c.proveedor || 'sin proveedor'}`, `<form class="form ancho" id="f-fac">
-      <p class="muted">La mercadería ya sumó al stock cuando se cargó la compra: acá va el número de la factura y, si vino con otros precios, los costos. <b>El stock no cambia.</b></p>
-      ${c.recepcion ? `<p class="chico">Compará las cantidades con las de la factura: es lo que se contó al recibir.</p>${htmlDiferencias(c.recepcion)}${c.recepcion.rotos?.length ? '<p class="chico">Si te facturan lo roto, pedí la nota de crédito.</p>' : ''}` : ''}
+      <p class="muted">Poné las cantidades y los costos como están en la factura: se comparan con lo que entró. <b>El stock no cambia.</b></p>
+      ${c.recepcion ? htmlDiferencias(c.recepcion) : ''}
+      ${c.recepcion?.no_cargados?.length ? '<p class="chico">Eso sí llegó: antes de cargar la factura, sumalo con <b>Corregir lo recibido</b>.</p>' : ''}
       <div class="fila"><label class="crece">Número de factura<input class="input" name="comprobante" required autofocus placeholder="ej: A 0003-00012345"></label>
         <label class="crece">Fecha de la factura<input class="input" type="date" name="fecha_factura" value="${hoyDia()}"></label>
         <label class="crece">Vence<input class="input" type="date" name="vencimiento" value="${sumarDias(hoyDia(), plazo)}"></label></div>
-      <div class="tabla-caja"><table class="tabla"><thead><tr><th>Producto</th><th class="num">Cant.</th><th class="num">${c.recepcion ? 'Costo estimado' : 'Costo del remito'}</th><th class="num">Costo de la factura</th><th class="num">Precio nuevo</th></tr></thead><tbody>
-        ${c.items.map((i, k) => `<tr><td>${esc(i.nombre)}</td><td class="num">${cant(i.cantidad)}</td><td class="num">${plata(i.costo)}</td>
-          <td class="num"><input class="input corto" data-costo="${k}" value="${i.costo}" inputmode="decimal"></td>
-          <td class="num"><input class="input corto" data-precio="${k}" inputmode="decimal" placeholder="no cambia"></td></tr>`).join('')}</tbody></table></div>
-      <label>Total de la factura <span class="muted">(vacío = la suma)</span><input class="input" name="total" inputmode="decimal"></label>
+      <div class="tabla-caja"><table class="tabla"><thead><tr><th>Producto</th><th class="num">Entró</th><th class="num">Facturado</th><th class="num">Costo de la factura</th><th class="num">Precio nuevo</th></tr></thead><tbody>
+        ${c.items.map((i, k) => { const r = rotos.find(x => x.producto_id === i.producto_id); return `<tr><td>${esc(i.nombre)}${r ? `<div class="muted chico">además vino roto: ${cant(r.cantidad)}</div>` : ''}<div data-dif="${k}"></div></td><td class="num">${cant(i.cantidad)}</td>
+          <td class="num"><input class="input corto" data-fact="${k}" value="${coma(i.cantidad)}" inputmode="decimal"></td>
+          <td class="num"><input class="input corto" data-costo="${k}" value="${coma(i.costo)}" inputmode="decimal"><div class="chico" data-cambio="${k}"></div></td>
+          <td class="num"><input class="input corto" data-precio="${k}" inputmode="decimal" placeholder="no cambia"></td></tr>`; }).join('')}</tbody></table></div>
+      <div id="extras"></div>
+      <div><button type="button" class="btn chico" id="mas-extra">＋ Me facturan algo que no llegó</button></div>
+      <label>Total de la factura <span class="muted" id="suma"></span><input class="input" name="total" inputmode="decimal"></label>
+      <div class="p-aviso" id="reclamo" hidden>${c.proveedor_id ? `<label class="check"><input type="checkbox" id="rc-si" checked> <b>Anotar un reclamo al proveedor</b></label>
+          <div class="fila"><label>Importe<input class="input corto" id="rc-monto" inputmode="decimal"></label><label class="crece">Qué se reclama<input class="input" id="rc-motivo" maxlength="300"></label></div>
+          <p class="chico">Queda pendiente hasta que llegue la nota de crédito; mientras tanto se debe la factura completa. Si la factura tiene IVA aparte, sumalo al importe.</p>`
+        : '<b>Te facturan más de lo que entró.</b> Para anotar el reclamo, primero asigná el proveedor.'}</div>
       <div class="fila fin"><button type="button" class="btn" data-cerrar>Cancelar</button><button class="btn primario">Guardar factura</button></div></form>`, { ancho: true });
-    let venceAMano = false;
+    let venceAMano = false, montoAMano = false, motivoAMano = false;
     $('[name=vencimiento]', m.el).onchange = () => { venceAMano = true; };
     $('[name=fecha_factura]', m.el).onchange = e => { if (!venceAMano && e.target.value) $('[name=vencimiento]', m.el).value = sumarDias(e.target.value, plazo); };
+    const val = (que, k) => numero($(`[data-${que}="${k}"]`, m.el).value), r2 = n => Math.round(n * 100) / 100, r3 = n => Math.round(n * 1000) / 1000;
+    const conDatos = x => x.cantidad.trim() !== '' || (x.nombre.trim() !== '' && !x.roto);
+
+    // la diferencia de cada renglón, la suma y lo que habría que reclamar
+    const calcular = () => {
+      let suma = 0, demas = 0; const motivos = [];
+      c.items.forEach((i, k) => {
+        const n = val('fact', k), costo = val('costo', k), dif = r3(n - +i.cantidad), pct = +i.costo > 0 && costo >= 0 ? (costo / +i.costo - 1) * 100 : 0;
+        $(`[data-dif="${k}"]`, m.el).innerHTML = dif > 0 ? `<span class="etiqueta alerta">facturan ${cant(dif)} de más</span>` : dif < 0 ? `<span class="etiqueta info">facturan ${cant(-dif)} de menos</span>` : '';
+        $(`[data-cambio="${k}"]`, m.el).innerHTML = Math.abs(pct) >= 0.05 ? `<span class="${pct > 0 ? 'mal' : 'bien'}">${pct > 0 ? '▲' : '▼'} ${Math.abs(pct).toLocaleString('es-AR', { maximumFractionDigits: 1 })} %</span> <span class="muted">antes ${plata(i.costo)}</span>` : '';
+        if (n >= 0 && costo >= 0) suma += r2(n * costo);
+        if (dif > 0) { if (costo >= 0) demas += r2(dif * costo); motivos.push(`${cant(dif)} ${i.nombre} de más`); }
+      });
+      extras.filter(conDatos).forEach(x => { const n = numero(x.cantidad), costo = numero(x.costo); if (n > 0 && costo >= 0) { suma += r2(n * costo); demas += r2(n * costo); motivos.push(`${cant(n)} ${x.nombre.trim()} que ${x.roto ? 'vino roto' : 'no llegó'}`); } });
+      $('#suma', m.el).textContent = `(vacío = la suma: ${plata(suma)})`;
+      $('#reclamo', m.el).hidden = !(demas > 0);
+      if (c.proveedor_id) {
+        if (!montoAMano) $('#rc-monto', m.el).value = coma(r2(demas));
+        if (!motivoAMano) $('#rc-motivo', m.el).value = motivos.join(', ').slice(0, 300);
+      }
+    };
+    const pintarExtras = () => {
+      $('#extras', m.el).innerHTML = extras.map((x, k) => `<div class="fila"><label class="crece">${x.roto ? `Vino todo roto (${cant(x.roto)})` : 'No llegó'}<input class="input" data-x="nombre" data-n="${k}" maxlength="120" value="${esc(x.nombre)}" ${x.roto ? 'readonly' : ''}></label>
+        <label>Facturado<input class="input corto" data-x="cantidad" data-n="${k}" inputmode="decimal" value="${esc(x.cantidad)}" placeholder="0"></label>
+        <label>Costo<input class="input corto" data-x="costo" data-n="${k}" inputmode="decimal" value="${esc(x.costo)}"></label>
+        ${x.roto ? '' : `<button type="button" class="btn chico peligro" data-sacar="${k}" aria-label="Sacar">✕</button>`}</div>`).join('');
+      $$('[data-x]', m.el).forEach(i => i.oninput = () => { extras[+i.dataset.n][i.dataset.x] = i.value; calcular(); });
+      $$('[data-sacar]', m.el).forEach(b => b.onclick = () => { extras.splice(+b.dataset.sacar, 1); pintarExtras(); calcular(); });
+    };
+    $('#mas-extra', m.el).onclick = () => { extras.push({ nombre: '', cantidad: '', costo: '' }); pintarExtras(); $(`[data-x="nombre"][data-n="${extras.length - 1}"]`, m.el).focus(); };
+    $$('[data-fact], [data-costo]', m.el).forEach(i => { i.oninput = calcular; i.onfocus = () => i.select(); });
+    if (c.proveedor_id) { $('#rc-monto', m.el).oninput = () => { montoAMano = true; }; $('#rc-motivo', m.el).oninput = () => { motivoAMano = true; }; }
+    pintarExtras(); calcular();
+
     $('#f-fac', m.el).onsubmit = e => {
       e.preventDefault();
       const f = new FormData(e.target);
-      const items = c.items.map((i, k) => ({ id: i.id, costo: numero($(`[data-costo="${k}"]`, m.el).value), precio_nuevo: numero($(`[data-precio="${k}"]`, m.el).value) > 0 ? numero($(`[data-precio="${k}"]`, m.el).value) : null }));
+      const items = c.items.map((i, k) => ({ id: i.id, facturado: val('fact', k), costo: val('costo', k), precio_nuevo: val('precio', k) > 0 ? val('precio', k) : null }));
+      if (items.some(i => !(i.facturado >= 0))) return aviso('Revisá las cantidades facturadas');
       if (items.some(i => !(i.costo >= 0))) return aviso('Revisá los costos');
+      const noLlego = extras.filter(conDatos).map(x => ({ nombre: x.nombre.trim(), cantidad: numero(x.cantidad), costo: numero(x.costo) }));
+      if (noLlego.some(x => !x.nombre || !(x.cantidad > 0) || !(x.costo >= 0))) return aviso('Completá lo que te facturan y no llegó');
+      const reclama = c.proveedor_id && !$('#reclamo', m.el).hidden && $('#rc-si', m.el).checked, monto = reclama ? numero($('#rc-monto', m.el).value) : 0;
+      if (reclama && !(monto > 0)) return aviso('Revisá el importe del reclamo');
       correr(async () => {
         const r = await llamar('cargar_factura_compra', { p: { id: c.id, comprobante: f.get('comprobante'), fecha_factura: f.get('fecha_factura'), vencimiento: f.get('vencimiento'),
-          total: f.get('total') === '' ? null : numero(f.get('total')), items } });
+          total: f.get('total') === '' ? null : numero(f.get('total')), items, extras: noLlego, ...(reclama ? { reclamo: { monto, motivo: $('#rc-motivo', m.el).value } } : {}) } });
         m.cerrar();
-        aviso(Math.abs(+r.diferencia) > 0.004 ? `Factura cargada. El total cambió en ${plata(r.diferencia)}${c.pagada_caja ? ': la caja no se toca sola, registralo en Caja si corresponde' : c.proveedor ? ' y quedó en la cuenta del proveedor' : ''}` : 'Factura cargada', 'ok');
+        aviso(`Factura cargada.${Math.abs(+r.diferencia) > 0.004 ? ` El total cambió en ${plata(r.diferencia)}${c.pagada_caja ? ': la caja no se toca sola, registralo en Caja si corresponde' : c.proveedor ? ' y quedó en la cuenta del proveedor' : ''}.` : ''}${reclama ? ` Reclamo anotado: ${plata(monto)}.` : ''}`, 'ok');
         await cat.actualizar(); ctx.recargar();
       });
     };
