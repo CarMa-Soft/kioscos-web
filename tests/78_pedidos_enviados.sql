@@ -55,8 +55,8 @@ select pruebas.ok(public.pedido_enviado((current_setting('prueba.pe_1')::jsonb -
 select pruebas.ok(not exists (select 1 from jsonb_array_elements(public.recepciones() -> 'pedidos') x where x ->> 'id' = current_setting('prueba.pe_1')::jsonb ->> 'id'), 'y ya no se espera');
 select public.anular_compra(current_setting('prueba.pe_c2')::bigint);
 select pruebas.ok(public.pedido_enviado((current_setting('prueba.pe_1')::jsonb ->> 'id')::bigint) ->> 'estado' = 'abierto', 'si esa compra se anula, vuelve a faltar');
-select pruebas.ok(public.vincular_pedido(current_setting('prueba.pe_r')::bigint, null) -> 'pedido' = 'null'
-  and (public.pedido_enviado((current_setting('prueba.pe_1')::jsonb ->> 'id')::bigint) #>> '{items,0,recibido}')::numeric = 0, 'se puede sacar el vínculo');
+select pruebas.ok(public.vincular_pedido(current_setting('prueba.pe_r')::bigint, null) -> 'pedido' = 'null', 'se puede sacar el vínculo');
+select pruebas.ok((public.pedido_enviado((current_setting('prueba.pe_1')::jsonb ->> 'id')::bigint) #>> '{items,0,recibido}')::numeric = 0, 'y deja de contar como recibido');
 select public.vincular_pedido(current_setting('prueba.pe_r')::bigint, (current_setting('prueba.pe_1')::jsonb ->> 'id')::bigint);
 
 \echo == Cerrar: lo que falta no va a venir
