@@ -775,3 +775,10 @@ details.pagadas summary h3 { display: inline-block; }
 .form label.check.alta-varios { align-items: flex-start; } .alta-varios input { margin-top: .25rem; }
 .rp-periodo { margin-bottom: .6rem; }
 .rp-fila-hoja { cursor: pointer; } .rp-fila-hoja:hover, .rp-fila-hoja:focus { background: #f0f4ff; outline: none; }
+/* Recibir mercadería: un renglón por producto, cómodo con el dedo */
+.rec-lista { display: grid; gap: .6rem; margin: .8rem 0; max-width: 46rem; }
+.rec-item { display: grid; grid-template-columns: 1fr 1fr auto; gap: .4rem .8rem; align-items: end; background: #fff; border: 1px solid var(--borde); border-radius: 12px; padding: .7rem .9rem; }
+.rec-nombre { grid-column: 1 / 3; align-self: start; } .rec-item > [data-quitar], .rec-item > [data-quitar-nc] { align-self: start; }
+.rec-item label { grid-row: 2; } .rec-item .input { width: 100%; font-size: 1.15rem; text-align: right; }
+.rec-bulto { grid-column: 1 / -1; }
+.rp-tarjeta[role=button] { cursor: pointer; }

@@ -19,6 +19,7 @@ import { pantallaCompras } from './compras.js';
 import { pantallaPedidos } from './pedidos.js';
 import { pantallaProveedores } from './proveedores.js';
 import { pantallaRemitos } from './remitos.js';
+import { pantallaRecepcion, puedeRecibir } from './recepcion.js';
 import { pantallaEnvases } from './envases.js';
 import { pantallaReparto, prepararReparto } from './reparto.js';
 import { VERSION } from './version.js';
@@ -42,6 +43,7 @@ const SECCIONES = [
   { ruta: '#/clientes', nombre: 'Clientes', ico: '👥', grupo: 'dia', fn: pantallaClientes },
   { ruta: '#/reparto', nombre: 'Reparto', ico: '🛻', grupo: 'dia', fn: pantallaReparto, modulo: 'reparto' },
   { ruta: '#/productos', nombre: 'Productos', ico: '🏷️', grupo: 'mercaderia', fn: pantallaProductos, admin: true },
+  { ruta: '#/recepcion', nombre: 'Recibir mercadería', ico: '📥', grupo: 'mercaderia', fn: pantallaRecepcion, si: () => puedeRecibir(datos?.yo, datos?.config, datos?.negocio) },
   { ruta: '#/remitos', nombre: 'Entradas y salidas', ico: '🔄', grupo: 'mercaderia', fn: pantallaRemitos, admin: true },
   { ruta: '#/pedidos', nombre: 'Pedidos', ico: '📝', grupo: 'mercaderia', fn: pantallaPedidos, admin: true },
   { ruta: '#/compras', nombre: 'Compras', ico: '🧾', grupo: 'mercaderia', fn: pantallaCompras, admin: true },
@@ -53,7 +55,7 @@ const SECCIONES = [
   { ruta: '#/ayuda', nombre: 'Ayuda', fn: pantallaAyuda, aparte: true },   // en el bloque del usuario (no es un bloque del menú)
 ];
 // Una sección con modulo: solo para los negocios que tienen ese módulo (los activa CarMa-Soft: negocios.modulos)
-const seVe = (s, yo) => (!s.admin || yo.rol === 'admin') && (!s.modulo || (datos?.negocio?.modulos || []).includes(s.modulo));
+const seVe = (s, yo) => (!s.admin || yo.rol === 'admin') && (!s.si || s.si()) && (!s.modulo || (datos?.negocio?.modulos || []).includes(s.modulo));
 const GRUPOS = ['dia', 'mercaderia', 'numeros', 'admin'];   // admin (Usuarios y Ajustes) va abajo, pegado al bloque del usuario
 const CLAVE_COLAPSADO = 'menu-colapsado';                   // cada PC recuerda si el menú de la izquierda está colapsado
 
