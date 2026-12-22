@@ -231,8 +231,8 @@ function htmlComparacion(ped, bien) {
     ...bien.filter(b => !ped.items.some(i => i.producto_id === b.producto_id)).map(b => ({ producto_id: b.producto_id, nombre: cat.producto(b.producto_id).nombre, falta: 0, llego: b.cantidad }))];
   const dif = f => { const n = r3(f.llego - f.falta); return +f.falta === 0 ? '<span class="etiqueta pendiente">no se esperaba</span>' : n < 0 ? `<span class="etiqueta alerta">faltan ${cant(-n)}</span>` : n > 0 ? `<span class="etiqueta pendiente">${cant(n)} de más</span>` : '<span class="etiqueta bien">bien</span>'; };
   const faltan = filas.some(f => r3(f.llego - f.falta) < 0);
-  return `<p class="chico">Contra el <b>pedido N.º ${ped.numero}</b>:</p><div class="tabla-caja"><table class="tabla"><thead><tr><th>Producto</th><th class="num">Se esperaba</th><th class="num">Llegó bien</th><th></th></tr></thead><tbody>
-    ${filas.map(f => `<tr><td>${esc(f.nombre)}</td><td class="num">${+f.falta ? cant(f.falta) : '—'}</td><td class="num">${texto(f.llego, f.producto_id)}</td><td>${dif(f)}</td></tr>`).join('')}</tbody></table></div>
+  return `<p class="chico">Contra el <b>pedido N.º ${ped.numero}</b>:</p><div class="tabla-caja"><table class="tabla"><thead><tr><th>Producto</th><th class="num">Se esperaba</th><th class="num">Llegó bien</th></tr></thead><tbody>
+    ${filas.map(f => `<tr><td>${esc(f.nombre)}<div>${dif(f)}</div></td><td class="num">${+f.falta ? cant(f.falta) : '—'}</td><td class="num">${cant(f.llego)}</td></tr>`).join('')}</tbody></table></div>
     ${faltan ? '<p class="muted chico">Si algo no coincide, volvé a contarlo. Lo que falta queda esperándose en el pedido.</p>' : ''}`;
 }
 
