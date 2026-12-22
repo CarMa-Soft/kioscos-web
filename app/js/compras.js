@@ -106,7 +106,7 @@ const marcasRecepcion = c => !c.recepcion || c.anulada ? '' : `<div class="chico
 // Detalle de una compra. Lo usan Compras y la ficha del proveedor (que pasa un ctx cuyo recargar vuelve a armar la ficha).
 export function verCompra(id, ctx) {
   correr(async () => {
-    const c = await llamar('compra', { p_id: id });
+    const c = { factura_extra: [], reclamos: [], ...await llamar('compra', { p_id: id }) };
     const pendiente = c.factura_pendiente && !c.anulada, rec = c.recepcion;
     const m = modal(`Compra${c.proveedor ? ' a ' + c.proveedor : ''}`, `<dl class="kv">
         ${c.fecha_factura ? `<dt>Fecha de la factura</dt><dd>${dia(c.fecha_factura)}</dd>` : ''}
@@ -125,7 +125,7 @@ export function verCompra(id, ctx) {
           <td class="num">${plata(i.costo)}${+i.costo_anterior !== +i.costo ? `<div class="muted chico">antes ${plata(i.costo_anterior)}</div>` : ''}</td>
           <td class="num">${i.precio_nuevo != null ? `${plata(i.precio_nuevo)}<div class="muted chico">antes ${plata(i.precio_anterior)}</div>` : '—'}</td>
           <td class="num">${plata((i.facturado ?? i.cantidad) * i.costo)}</td></tr>`).join('')}
-        ${c.factura_extra.map(x => `<tr><td>${esc(x.nombre)}<div class="aviso-chico">facturado, no llegó</div></td><td class="num">${cant(x.cantidad)}</td><td class="num">${plata(x.costo)}</td><td class="num">—</td><td class="num">${plata(x.cantidad * x.costo)}</td></tr>`).join('')}</tbody>
+        ${c.factura_extra.map(x => `<tr><td>${esc(x.nombre)}<div class="aviso-chico">facturado, no entró</div></td><td class="num">${cant(x.cantidad)}</td><td class="num">${plata(x.costo)}</td><td class="num">—</td><td class="num">${plata(x.cantidad * x.costo)}</td></tr>`).join('')}</tbody>
         <tfoot><tr><th colspan="4">Total</th><th class="num">${plata(c.total)}</th></tr>
           ${+c.devuelto ? `<tr><td colspan="4" class="aviso-chico">Devuelto al proveedor</td><td class="num aviso-chico">−${plata(c.devuelto)}</td></tr>` : ''}</tfoot></table></div>
       <p>${c.pagada_caja ? `Pagada con la caja (${esc(c.forma)})` : c.proveedor ? 'A cuenta del proveedor' : 'Pagada aparte'}</p>
@@ -289,7 +289,7 @@ function agregarFactura(c, ctx) {
       <div class="p-aviso" id="reclamo" hidden>${c.proveedor_id ? `<label class="check"><input type="checkbox" id="rc-si" checked> <b>Anotar un reclamo al proveedor</b></label>
           <div class="fila"><label>Importe<input class="input corto" id="rc-monto" inputmode="decimal"></label><label class="crece">Qué se reclama<input class="input" id="rc-motivo" maxlength="300"></label></div>
           <p class="chico">Queda pendiente hasta que llegue la nota de crédito; mientras tanto se debe la factura completa. Si la factura tiene IVA aparte, sumalo al importe.</p>`
-        : '<b>Te facturan más de lo que entró.</b> Para anotar el reclamo, primero asigná el proveedor.'}</div>
+        : '<b>Te facturan más de lo que entró.</b> Para anotar el reclamo, primero asigná el proveedor con <b>Corregir lo recibido</b>.'}</div>
       <div class="fila fin"><button type="button" class="btn" data-cerrar>Cancelar</button><button class="btn primario">Guardar factura</button></div></form>`, { ancho: true });
     let venceAMano = false, montoAMano = false, motivoAMano = false;
     $('[name=vencimiento]', m.el).onchange = () => { venceAMano = true; };
@@ -303,7 +303,7 @@ function agregarFactura(c, ctx) {
       c.items.forEach((i, k) => {
         const n = val('fact', k), costo = val('costo', k), dif = r3(n - +i.cantidad), pct = +i.costo > 0 && costo >= 0 ? (costo / +i.costo - 1) * 100 : 0;
         $(`[data-dif="${k}"]`, m.el).innerHTML = dif > 0 ? `<span class="etiqueta alerta">facturan ${cant(dif)} de más</span>` : dif < 0 ? `<span class="etiqueta info">facturan ${cant(-dif)} de menos</span>` : '';
-        $(`[data-cambio="${k}"]`, m.el).innerHTML = Math.abs(pct) >= 0.05 ? `<span class="${pct > 0 ? 'mal' : 'bien'}">${pct > 0 ? '▲' : '▼'} ${Math.abs(pct).toLocaleString('es-AR', { maximumFractionDigits: 1 })} %</span> <span class="muted">antes ${plata(i.costo)}</span>` : '';
+        $(`[data-cambio="${k}"]`, m.el).innerHTML = Math.abs(pct) >= 0.05 ? `<span class="${pct > 0 ? 'mal' : 'ok'}">${pct > 0 ? '▲' : '▼'} ${Math.abs(pct).toLocaleString('es-AR', { maximumFractionDigits: 1 })} %</span> <span class="muted">antes ${plata(i.costo)}</span>` : '';
         if (n >= 0 && costo >= 0) suma += r2(n * costo);
         if (dif > 0) { if (costo >= 0) demas += r2(dif * costo); motivos.push(`${cant(dif)} ${i.nombre} de más`); }
       });

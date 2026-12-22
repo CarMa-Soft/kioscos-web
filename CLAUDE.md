@@ -406,7 +406,13 @@ cada función y sus decisiones. Se migra por etapas (el plan está en los issues
 - Lo que se está contando queda en el aparato (localStorage `kioscos.recepcion.<negocio>.<usuario>`) hasta confirmar; confirmar necesita internet.
 - **Contra el pedido** (base 77, tests/78): si ese proveedor tiene pedidos esperando, hay que elegir cuál es o "Ninguno: vino sin pedido".
   `recepciones()` dice qué pedidos hay, sin cantidades; `comparar_pedido` las da (sin costos) y la pantalla la llama recién al terminar de contar.
-- Pendiente: etapa 3, comparar con la factura; vencimientos, solo si hace falta.
+- **Contra la factura** (base 78, tests/79): "Agregar factura" (`agregarFactura`) pide lo facturado y el costo de cada renglón, y muestra la diferencia
+  con lo que entró y cuánto cambió el costo. `compra_items.facturado` (null = lo mismo que entró) y `compras.factura_extra` (lo que facturan y no
+  entró: no es un renglón de la compra). El stock no cambia. **La deuda es el total de la factura.**
+- **Reclamos** (`reclamos_compra`, uno pendiente por compra): `guardar_reclamo` lo anota sin tocar la cuenta; `resolver_reclamo` con la nota de
+  crédito agrega un `ajuste` negativo con `compra_id` (y `recortar_aplicaciones`: si ya estaba pagada, queda a favor), o con 0 lo cierra sin acreditar;
+  `reabrir_reclamo` lo deshace. En Compras, el filtro "Reclamos" aparece si hay alguno pendiente. El total de la compra y los reportes no descuentan la nota.
+- Pendiente: vencimientos de la mercadería, solo si hace falta.
 
 ## Pedidos a proveedores
 - Sección "Pedidos" (después de Compras, solo dueño, `pedidos.js`). `pedidos()` arma un pedido por proveedor con los
