@@ -264,7 +264,7 @@ export async function pantallaVender(vista, ctx) {
     if (!p.por_peso) n = Math.max(1, Math.round(n));
     const ya = venta.items.find(i => i.producto_id === p.id && i.precio == null && !i.encargo);
     if (ya) { ya.cantidad += n; nuevo = ya; } else venta.items.push(nuevo = { producto_id: p.id, nombre: p.nombre, cantidad: n, precio: null });
-    bip(); pintar(); escaner.focus();
+    bip(); pintar(); enfocar();
   }
   // Alta rápida desde la caja: nombre (opcional), código y precio. El producto queda "a revisar": el dueño completa
   // después en Productos el costo, la categoría y el stock real. La puede usar también el empleado.

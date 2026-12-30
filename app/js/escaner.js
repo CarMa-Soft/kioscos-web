@@ -4,6 +4,8 @@
 // así la pantalla lo procesa igual que con el lector de la PC (agrega el producto, avisa si no existe, etc.).
 // El mismo código dos veces seguidas NUNCA se suma solo (con el pulso la cámara lo pierde y lo vuelve a ver, y antes se
 // contaba de nuevo): para otra unidad de lo mismo está el botón "+1"; un código distinto se suma al leerlo.
+// Si lo leído abre una ventana (no está cargado, se vende por peso…), la cámara se cierra: al terminar ahí se vuelve a la
+// pantalla, sin otro paso. Para seguir escaneando se toca 📷.
 import { $, esc, aviso, modal } from './ui.js';
 
 const FORMATOS = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'code_93', 'itf', 'codabar', 'qr_code'];
@@ -66,8 +68,9 @@ export async function escanearConCamara(alLeer, { continuo = true, describir = n
     veces = codigo === ultimo ? veces + 1 : 1;
     ultimo = codigo; leidos++;
     navigator.vibrate?.(60);
+    const ventanas = document.querySelectorAll('.modal-fondo').length;
     alLeer(codigo);
-    if (!continuo) return m.cerrar();
+    if (!continuo || document.querySelectorAll('.modal-fondo').length > ventanas) return m.cerrar();
     mostrar();
   };
   try {
