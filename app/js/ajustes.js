@@ -5,6 +5,7 @@ import { llamar } from './base.js';
 import { $, $$, esc, numero, aviso, correr } from './ui.js';
 import { imprimir, ticketVenta } from './impresion.js';
 import { pantallaFacturaConfig } from './factura_config.js';
+import { activo as controlaFacturas } from './control_facturas.js';
 import { empleadoRecibe } from './recepcion.js';
 
 // Los módulos que puede tener un negocio (negocios.modulos; los activa CarMa-Soft, acá solo se muestran)
@@ -68,6 +69,11 @@ export async function pantallaAjustes(vista, ctx) {
       <label class="check"><input type="checkbox" id="recibe-empleado" ${empleadoRecibe(ctx.config, ctx.negocio) ? 'checked' : ''}> Los empleados pueden recibir mercadería</label>
       <p class="muted chico">Cuentan lo que llega y entra al stock. No ven costos ni la cuenta del proveedor. Lo recibido queda en Compras, con la factura pendiente.</p>
     </div>
+    <div class="form ancho recuadro-blanco"><h3>Facturas al vender</h3>
+      <label class="check"><input type="checkbox" id="control-facturas" ${controlaFacturas(ctx) ? 'checked' : ''}> Elegir en cada venta si se factura</label>
+      <p class="muted chico">En Vender aparece <b>Factura</b>: No se factura (viene marcado siempre), Pendiente de emitir o Emitida${(ctx.negocio.modulos || []).includes('factura_electronica') ? ', y Emitir en ARCA si la factura electrónica está activa' : ''}.
+        Lo elige quien vende. La sección <b>Facturas</b> del menú muestra lo que falta emitir. Es un registro para controlar: no hace falta tener ARCA.</p>
+    </div>
     <form class="form ancho recuadro-blanco" id="f-caja">
       <div id="balanza-box" ${(ctx.negocio.modulos || []).includes('balanza') ? '' : 'hidden'}><h3>Balanza</h3>
       <p class="muted">Las etiquetas de la balanza (EAN-13) traen el código de balanza (PLU) del producto y el peso o el importe.
@@ -121,6 +127,10 @@ export async function pantallaAjustes(vista, ctx) {
   };
   $('#logo-quitar').onclick = () => guardarLogo('');
   pintarLogo();
+  $('#control-facturas').onchange = e => { const si = e.target.checked; correr(async () => {
+    try { ctx.config.control_facturas = await llamar('activar_control_facturas', { p_activo: si }); } catch (x) { e.target.checked = !si; throw x; }
+    ctx.actualizarMenu(); aviso(si ? 'Activado: ya aparece en Vender' : 'Desactivado: lo que estaba marcado queda guardado', 'ok');
+  }); };
   $('#recibe-empleado').onchange = e => { const si = e.target.checked; correr(async () => {
     try { await llamar('guardar_config', { p_clave: 'recibe_empleado', p_valor: si }); } catch (x) { e.target.checked = !si; throw x; }
     ctx.config.recibe_empleado = si; aviso('Guardado', 'ok');

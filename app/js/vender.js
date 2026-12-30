@@ -7,6 +7,7 @@ import { botonCamara } from './escaner.js';
 import { formCliente, textoSaldo } from './clientes.js';
 import { imprimir, ticketVenta } from './impresion.js';
 import * as fe from './factura.js';
+import * as control from './control_facturas.js';
 import { abrirCaja } from './caja.js';
 import { nuevoEncargo, verEncargos } from './encargos.js';
 import { calcularPromos, sugerencias, textoPromo } from './promos.js';
@@ -98,7 +99,7 @@ const r3 = n => Math.round((+n || 0) * 1000) / 1000;
 // La venta en curso sobrevive a cambiar de sección. 'clave' identifica el intento de cobro: si se corta internet
 // y se vuelve a cobrar, la base reconoce la misma venta y no la registra dos veces.
 // sinPromos: las promociones que el cajero quitó de esta venta
-const vacia = () => ({ items: [], clave: crypto.randomUUID(), cliente: null, forma: 'Efectivo', dos: null, desc: '', descPct: true, pagaCon: '', sinPromos: [] });   // el descuento arranca en %
+const vacia = () => ({ items: [], clave: crypto.randomUUID(), cliente: null, forma: 'Efectivo', dos: null, desc: '', descPct: true, pagaCon: '', sinPromos: [], factura: { estado: 'no', numero: '' } });   // el descuento arranca en %
 let venta = vacia();
 cargaSinGuardar(() => venta.items.length);
 
@@ -115,7 +116,8 @@ export async function pantallaVender(vista, ctx) {
     } catch (e) { if (e.codigo !== 'red') throw e; ({ caja, promos: promosHoy } = guardada()); }
   }
   let promos = promosHoy;   // las de hoy (se vuelven a pedir si la base avisa que cambiaron)
-  fe.preparar(ctx);   // factura electrónica: sin el módulo no hace nada, y no espera a internet
+  fe.preparar(ctx, () => { if (control.activo(ctx) && $('#cf-venta')) pintarPanel(); });   // factura electrónica: sin el módulo no hace nada, y no espera a internet
+  control.preparar(ctx);
   let pedidoFactura = null;   // lo elegido en la ventana de cobro (null = ticket)
   cargarParaVender(ctx).catch(() => {});   // módulo envases: qué producto va en qué envase
   venta.sinPromos ??= [];
@@ -563,10 +565,15 @@ export async function pantallaVender(vista, ctx) {
           <input class="v-campo" id="paga-con" inputmode="decimal" placeholder="Monto que entrega" value="${esc(venta.pagaCon)}">
           <div class="billetes">${[1000, 2000, 10000, 20000].filter(b => b >= efectivo / 20).slice(0, 4).map(b => `<button class="btn chico" data-billete="${b}">${plata(b).replace(/,00$/, '')}</button>`).join('')}</div>
           <p class="v-vuelto">${(() => { const pc = numero(venta.pagaCon); return pc > 0 ? (pc >= efectivo ? `Vuelto: ${plata(pc - efectivo)}` : `<span class="mal">Faltan ${plata(efectivo - pc)}</span>`) : ''; })()}</p></div>` : ''}
+        ${control.activo(ctx) ? '<div class="v-sec"><b>Factura</b></div><div id="cf-venta"></div>' : ''}
         <button class="v-cobrar" id="cobrar" ${venta.items.length ? '' : 'disabled'}><span>Cobrar${venta.items.length ? ' ' + plata(tt.total) : ''}</span><kbd>F2</kbd></button>
         <p class="v-turno">Turno: ${caja.turno ? esc(caja.turno.usuario) : 'cerrado'}</p>
       </div>`;
     // eventos del panel
+    if ($('#cf-venta')) {
+      if (venta.factura.estado === 'arca' && !fe.activa(ctx)) venta.factura.estado = 'pendiente';
+      control.elegirEstado($('#cf-venta'), venta.factura, { arca: fe.activa(ctx), alCambiar: x => { if (x.estado !== 'emitida') enfocar(); } });
+    }
     $('#elegir-cliente').onclick = () => elegirCliente();
     if (c) $('#quitar-cliente').onclick = () => { ponerCliente(null); if (!formas().includes(venta.forma)) venta.forma = 'Efectivo'; if (d && (d.forma1 === 'Fiado' || d.forma2 === 'Fiado')) venta.dos = null; pintar(); enfocar(); };
     else $('#nuevo-cliente').onclick = () => formCliente(null, false, nuevo => { ponerCliente(nuevo); pintar(); });
@@ -661,11 +668,12 @@ export async function pantallaVender(vista, ctx) {
     return new Promise(listo => {
       let eleccion = null;
       const conTicket = ctx.config.ticket === 'siempre';
-      const bloque = fe.enCobro(ctx, { total: tt.total, pagos: tt.pagos, cliente: venta.cliente });   // null: factura apagada
+      const conControl = control.activo(ctx), arca = conControl && venta.factura.estado === 'arca';
+      const bloque = conControl && !arca ? null : fe.enCobro(ctx, { total: tt.total, pagos: tt.pagos, cliente: venta.cliente, fija: arca });   // null: factura apagada
       pedidoFactura = null;
       const m = modal(`Cobrar ${plata(tt.total)}`, `
         <dl class="kv">${tt.sena ? `<dt>Seña (ya pagada)</dt><dd>${plata(tt.sena)}</dd>` : ''}${tt.pagos.filter(p => p.monto > 0 || (tt.pagos.length === 1 && !tt.sena)).map(p => `<dt>${esc(formaVisible(p.forma))}</dt><dd>${plata(p.monto)}</dd>`).join('')}
-          ${pc > 0 && efectivo > 0 ? `<dt>Paga con</dt><dd>${plata(pc)}</dd><dt>Vuelto</dt><dd class="ok">${plata(pc - efectivo)}</dd>` : ''}</dl>${bloque ? bloque.html : ''}
+          ${pc > 0 && efectivo > 0 ? `<dt>Paga con</dt><dd>${plata(pc)}</dd><dt>Vuelto</dt><dd class="ok">${plata(pc - efectivo)}</dd>` : ''}${conControl && !bloque && venta.factura.estado !== 'no' ? `<dt>Factura</dt><dd>${esc(control.ESTADOS[arca ? 'pendiente' : venta.factura.estado])}${venta.factura.estado === 'emitida' && venta.factura.numero.trim() ? ` · ${esc(venta.factura.numero.trim())}` : ''}</dd>` : ''}</dl>${bloque ? bloque.html : ''}
         <div class="fila fin"><button class="btn izq" data-cerrar>Seguir cargando <kbd>Esc</kbd></button>
           <button class="btn ${conTicket ? '' : 'primario'}" id="no-imp">No imprimir <kbd>${conTicket ? 'N' : 'Enter'}</kbd></button>
           <button class="btn ${conTicket ? 'primario' : ''}" id="imp">Imprimir <kbd>${conTicket ? 'Enter' : 'P'}</kbd></button></div>`,
@@ -830,6 +838,7 @@ export async function pantallaVender(vista, ctx) {
       const eleccion = await confirmarCobro(tt, efectivo, pc);
       if (!eleccion) return enfocar();   // Esc: sigue cargando, no se grabó nada
       const factura = pedidoFactura, clave = args.p_clave;
+      control.anotar(ctx, clave, venta.factura);
       fe.anotar(ctx, clave, factura);   // en esta PC: se pide cuando la venta esté en la base
       await correr(async () => {
         let r;
@@ -857,6 +866,7 @@ export async function pantallaVender(vista, ctx) {
           if (r.pendientes?.length) aviso(`Para entregar después: ${r.pendientes.map(e => `${cant(e.cantidad)} ${e.nombre}`).join(', ')} (${r.pendientes[0].a_nombre})`, 'info');
         }
         cargarEntregas();
+        control.enviar(ctx, clave).catch(() => {});   // no se espera; si falla, se reintenta solo
         if (factura) fe.facturar(ctx, clave, r, eleccion === 'imprimir').catch(() => {});   // no se espera: la venta ya está
         else if (eleccion === 'imprimir') imprimir(ticketVenta(r, ctx.config));
         cat.actualizar().then(pintar).catch(() => {});

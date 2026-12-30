@@ -22,7 +22,8 @@ set local role authenticated;
 select pruebas.como('d0000000-0000-4000-8000-0000000000c3', current_setting('prueba.t_cami'));
 select pruebas.falla('select public.activar_control_facturas(true)', 'dueño|permiso', 'el empleado no lo activa');
 select pruebas.como('d0000000-0000-4000-8000-0000000000c3', current_setting('prueba.t_carla'));
-select pruebas.ok(public.activar_control_facturas(true) @> '{"activo": true}' and public.datos_inicio() -> 'config' -> 'control_facturas' @> '{"activo": true}', 'activado');
+select pruebas.ok(public.activar_control_facturas(true) @> '{"activo": true}', 'se activa');
+select pruebas.ok(public.datos_inicio() -> 'config' -> 'control_facturas' @> '{"activo": true}', 'activado');
 reset role;
 -- todo corre en una sola transacción (now() no avanza): la venta de antes se corre a ayer
 update public.ventas set fecha = fecha - interval '1 day' where id = current_setting('prueba.cf_v1')::bigint;

@@ -6,6 +6,7 @@ import { $, $$, esc, plata, cant, hora, fecha, numero, aviso, correr, modal, con
 import { imprimir, ticketVenta, ticketDevolucion, ticketCierre } from './impresion.js';
 import { pdfCierre } from './informes_pdf.js';
 import * as fe from './factura.js';
+import * as facturas from './facturas_venta.js';
 
 // Íconos (trazos SVG, toman el color del texto). Los estilos son los de Hoy, Clientes y Proveedores (clases c- en app.css).
 const svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
@@ -247,7 +248,7 @@ export function verVenta(id, ctx, alCambiar = () => ctx.recargar()) {
       <div class="fila fin">${puedeDevolver ? '<button class="btn izq" id="devolver">Devolver productos</button>' : ''}
         <button class="btn" id="reimprimir">Imprimir ticket</button>
         ${admin && !v.anulada ? '<button class="btn peligro" id="anular">Anular venta</button>' : ''}<button class="btn primario" data-cerrar>Cerrar</button></div>`, { ancho: true });
-    fe.enVenta(v, ctx, $('#fe-venta', m.el));   // factura electrónica: sin el módulo queda vacío
+    facturas.enVenta(v, ctx, $('#fe-venta', m.el));   // control de facturas y factura electrónica: sin ninguno queda vacío
     if ($('#devolver', m.el)) $('#devolver', m.el).onclick = () => { m.cerrar(); correr(async () => devolver(v, (await llamar('estado_caja')).formas_pago, ctx, alCambiar)); };
     $('#reimprimir', m.el).onclick = () => imprimir(ticketVenta(v, ctx.config));
     $$('[data-imp-dev]', m.el).forEach(b => b.onclick = () => imprimir(ticketDevolucion(v.devoluciones.find(d => d.id === +b.dataset.impDev), v, ctx.config)));

@@ -794,6 +794,18 @@ Solapa de Reportes con el mismo período: la plata que entró y salió, por grup
   (`PANTALLAS_DE_CARGA`), ni en ningún lado con algo sin guardar, y avisa por qué. Con algo sin guardar, `beforeunload` hace
   que el navegador pregunte "¿Salir del sitio?" (botón recargar, cerrar la pestaña, "Actualizar").
 
+## Facturas al vender (control de facturas, base 80; como en GScom)
+- Opcional, del dueño (Ajustes → Facturas al vender; config `control_facturas` = {activo, desde}, con `activar_control_facturas`), **apagado de fábrica
+  y sin depender del módulo factura_electronica**. Apagado, todo queda como antes.
+- En Vender (`control_facturas.js`): No se factura (**siempre viene marcado, sin ajuste**), Pendiente de emitir, Emitida (por fuera, con número opcional) y,
+  con ARCA activa, Emitir en ARCA (reemplaza al Ticket / Factura de la ventana de cobro; lo que `fe_config.modo` marca de entrada no cuenta). Lo elige cualquier usuario.
+- **Nunca frena el cobro y `registrar_venta` no se tocó:** un trigger deja toda venta como "no se factura" y lo elegido se manda después con
+  `facturacion_ventas` (cola en localStorage `kioscos.cf-cola.<negocio>` por clave de venta: sirve sin conexión). `fe_pedir` va siempre después de esa marca.
+- Se guarda en `fe_descartes`: sin fila = pendiente; con fila = no se factura, o `emitida` (con `numero`). Es lo mismo que "no facturable" de ARCA, así que
+  lo que no está pendiente no aparece en Pendientes de facturar ni se puede emitir. Si hay factura de ARCA, manda esa.
+- Sección **Facturas** (`facturas_venta.js`, `control_facturas`): pendientes (todas, sin mirar fechas), emitidas y no se facturan; se marcan varias juntas. También en el
+  detalle de la venta y el aviso de Hoy. Los importes totales, solo el dueño. Pruebas: `tests/81_control_facturas.sql` y `tests/99_fe_zz_control.sql`.
+
 ## Módulos por negocio (negocios.modulos)
 - La misma app se entrega según el tipo de negocio. **Lo de siempre** (mostrador: vender, caja, stock, clientes, compras…) lo tienen
   todos; los **módulos** suman secciones y funciones solo a quien los tiene: `reparto` (recorridos, pedidos fijos, rendición de
