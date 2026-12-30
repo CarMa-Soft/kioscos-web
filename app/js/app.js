@@ -8,6 +8,8 @@ const aparato = () => tactil() ? 'este celular' : 'esta PC';
 import { pantallaVender } from './vender.js';
 import { pantallaCaja } from './caja.js';
 import { pantallaComprobantes } from './comprobantes.js';
+import { pantallaFacturasVenta } from './facturas_venta.js';
+import { activo as controlaFacturas } from './control_facturas.js';
 import { pantallaProductos } from './productos.js';
 import { pantallaUsuarios, cambiarMiPin } from './usuarios.js';
 import { pantallaClientes } from './clientes.js';
@@ -39,6 +41,7 @@ const SECCIONES = [
   { ruta: '#/inicio', nombre: 'Hoy', ico: '🏠', grupo: 'dia', fn: pantallaInicio },
   { ruta: '#/vender', nombre: 'Vender', ico: '🛒', grupo: 'dia', fn: pantallaVender },
   { ruta: '#/caja', nombre: 'Caja', ico: '💵', grupo: 'dia', fn: pantallaCaja },
+  { ruta: '#/facturas', nombre: 'Facturas', ico: '🗂️', grupo: 'dia', fn: pantallaFacturasVenta, si: () => controlaFacturas({ config: datos?.config }) },
   { ruta: '#/comprobantes', nombre: 'Comprobantes', ico: '📄', grupo: 'dia', fn: pantallaComprobantes, modulo: 'factura_electronica' },
   { ruta: '#/clientes', nombre: 'Clientes', ico: '👥', grupo: 'dia', fn: pantallaClientes },
   { ruta: '#/reparto', nombre: 'Reparto', ico: '🛻', grupo: 'dia', fn: pantallaReparto, modulo: 'reparto' },
@@ -351,12 +354,21 @@ function armarMarco() {
     <main id="vista" class="vista"></main>`;
   colapsar(leerColapsado());
   $('#colapsar').onclick = () => { const si = !raiz.classList.contains('colapsada'); colapsar(si); guardarColapsado(si); };
-  $('#cambiar').onclick = () => cambiarDeUsuario();
-  $('#instalar').onclick = instalar;
-  if ($('#mi-pin-menu')) $('#mi-pin-menu').onclick = () => { abrirMenu(false); cambiarMiPin(); };
+  botonesDelMenu();
   $('#menu').onclick = () => abrirMenu(!$('#barra').classList.contains('abierto'));
   $('#menu-nav').onkeydown = teclasDelMenu;
   seguirAltoBarra();
+}
+function botonesDelMenu() {
+  $('#cambiar').onclick = () => cambiarDeUsuario();
+  $('#instalar').onclick = instalar;
+  if ($('#mi-pin-menu')) $('#mi-pin-menu').onclick = () => { abrirMenu(false); cambiarMiPin(); };
+}
+// Un ajuste sumó o sacó una sección (ctx.actualizarMenu)
+function actualizarMenu() {
+  $('#menu-nav').innerHTML = menuPorGrupos(datos.yo);
+  botonesDelMenu();
+  $$('nav a').forEach(a => a.classList.toggle('activa', a.dataset.ruta === location.hash));
 }
 
 // Con el foco en el menú: ↑ ↓ pasan a la anterior o la siguiente (dando la vuelta) y la van mostrando, Inicio y Fin a la
@@ -432,7 +444,7 @@ async function mostrarSeccion() {
     config: datos.config,          // configuración del negocio (datos para el ticket, cuándo imprimir); Ajustes la actualiza
     ir: ruta => { location.replace(ruta); },   // sin sumar al historial (ver ui.js: botón atrás)
     recargar: () => mostrarSeccion(),
-    cambiarLogo,
+    cambiarLogo, actualizarMenu,
     alTeclear: fn => { teclas = fn; },
   };
   let ok = false;

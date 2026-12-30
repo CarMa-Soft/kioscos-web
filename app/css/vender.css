@@ -120,6 +120,11 @@
 .v-forma.elegida { background: var(--primario); border-color: var(--primario); color: #fff; }
 .v-forma.elegida svg, .v-forma.elegida small { color: #fff; }
 .v-forma.elegida kbd { background: transparent; color: #fff; border-color: rgba(255, 255, 255, .6); }
+/* Control de facturas: los estados de la factura de la venta */
+.cf-estados { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem; }
+.cf-estados .chip { border-radius: 10px; padding: .55rem .5rem; }
+#cf-venta .v-campo, #cf-elegir .v-campo { margin-top: .5rem; }
+#cf-venta p, #cf-elegir p { margin: .5rem 0 0; }
 .v-opciones { border: 1px solid var(--borde); border-radius: 12px; background: #fafbfc; padding: .6rem; display: grid; gap: .5rem; }
 .v-opc { display: grid; grid-template-columns: 6.2rem minmax(0, 1fr) auto; gap: .5rem; align-items: center; }
 .v-opc-etq { display: flex; align-items: center; gap: .45rem; font-weight: 600; font-size: .92rem; padding-left: .3rem; }

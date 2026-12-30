@@ -102,7 +102,7 @@ export function accionesNota(c, ctx, alTerminar) {
 }
 
 // ---------- Reporte ----------
-const GRUPOS = { facturado: ['Con factura', 'verde'], pendiente: ['Pendiente de facturar', 'naranja'], sin_salir: ['Factura pedida, sin salir', 'azul'], no_facturable: ['No facturable', 'gris'], antes: ['De antes de activar la factura', 'gris'] };
+const GRUPOS = { facturado: ['Con factura', 'verde'], pendiente: ['Pendiente de facturar', 'naranja'], sin_salir: ['Factura pedida, sin salir', 'azul'], aparte: ['Emitida por fuera de la app', 'verde'], no_facturable: ['No facturable', 'gris'], antes: ['De antes de activar la factura', 'gris'] };
 const ICO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>';
 const f = { desde: '', hasta: '' };
 export async function reporteFactura(el) {

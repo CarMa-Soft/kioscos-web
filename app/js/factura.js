@@ -6,6 +6,7 @@
 import { llamar, funcion } from './base.js';
 import { $, $$, esc, plata, aviso, correr, modal } from './ui.js';
 import { imprimir, ticketVenta } from './impresion.js';
+import * as control from './control_facturas.js';
 import { CONDICION_RECEPTOR, esNota, imprimirFactura, numeroFactura } from './impresion_fe.js';
 
 const MODULO = 'factura_electronica';
@@ -26,12 +27,14 @@ export async function cargarEstado(ctx) {
 }
 // Por el importe hay que identificar al cliente
 export const pasaTope = total => total >= +estado?.tope;
-const activa = ctx => tieneModulo(ctx) && !!estado?.activa;
+export const activa = ctx => tieneModulo(ctx) && !!estado?.activa;
 
-// Vender la llama al entrar. No espera nada: sin el módulo no hace nada.
-export function preparar(ctx) {
+export async function cargarSiHace(ctx) { if (tieneModulo(ctx) && (ctxActual?.negocio.id !== ctx.negocio.id || !estado)) await cargarEstado(ctx); }
+
+// Vender la llama al entrar (alListo: ya se sabe si está activa). No espera nada: sin el módulo no hace nada.
+export function preparar(ctx, alListo) {
   if (!tieneModulo(ctx)) return;
-  cargarEstado(ctx).then(() => trabajar());
+  cargarEstado(ctx).then(() => { alListo?.(); trabajar(); });
   reloj ??= setInterval(() => trabajar(), REINTENTO_MS);
 }
 
@@ -93,17 +96,18 @@ export function receptor(caja, { datos = null, obligatorio = false }) {
 }
 
 // El bloque de la ventana de cobro. null si la factura está apagada: la ventana queda como siempre.
-// Sin campos de entrada, para no sacarle el foco al botón de la ventana.
-export function enCobro(ctx, { total, pagos, cliente }) {
+// Sin campos de entrada, para no sacarle el foco al botón de la ventana. fija: ya se eligió Emitir en ARCA (control de facturas), sin Ticket / Factura.
+export function enCobro(ctx, { total, pagos, cliente, fija = false }) {
   if (!activa(ctx) || !(total > 0)) return null;
-  let factura = estado.modo === 'factura' || (estado.modo === 'forma' && pagos.some(p => p.base > 0 && estado.formas_factura.includes(p.forma)));
+  let factura = fija || estado.modo === 'factura' || (estado.modo === 'forma' && pagos.some(p => p.base > 0 && estado.formas_factura.includes(p.forma)));
   let caja, rec = null;
   const pintar = () => {
     $$('[data-fe-elegir]', caja).forEach(b => { b.classList.toggle('primario', (b.dataset.feElegir === '1') === factura); b.setAttribute('aria-pressed', String((b.dataset.feElegir === '1') === factura)); });
     $('#fe-receptor', caja).hidden = !factura;
   };
   return {
-    html: `<div id="fe-cobro"><div class="fila"><span>Comprobante</span><button type="button" class="btn chico" data-fe-elegir="0">Ticket</button>
+    html: fija ? `<div id="fe-cobro"><p><b>Factura ${estado.ri ? '' : esc(estado.letra)}</b> · se pide a ARCA al cobrar</p><div id="fe-receptor"></div></div>`
+      : `<div id="fe-cobro"><div class="fila"><span>Comprobante</span><button type="button" class="btn chico" data-fe-elegir="0">Ticket</button>
       <button type="button" class="btn chico" data-fe-elegir="1">Factura ${estado.ri ? '' : esc(estado.letra)} <kbd>F</kbd></button></div><div id="fe-receptor" hidden></div></div>`,
     activar(el) {
       caja = $('#fe-cobro', el);
@@ -118,7 +122,7 @@ export function enCobro(ctx, { total, pagos, cliente }) {
     tecla(e) {
       if (e.ctrlKey || e.altKey || e.metaKey) return false;
       if (caja?.contains(e.target) && /^(INPUT|SELECT)$/.test(e.target.tagName)) return !['Enter', 'Escape', 'F2'].includes(e.key);
-      if (e.key.toLowerCase() !== 'f') return false;
+      if (fija || e.key.toLowerCase() !== 'f') return false;
       e.preventDefault(); e.stopPropagation();
       factura = !factura; pintar();
       return true;
@@ -148,6 +152,7 @@ const pedidosEnCurso = new Map();
 function pedirAnotada(ctx, x) {
   if (!pedidosEnCurso.has(x.clave)) {
     pedidosEnCurso.set(x.clave, (async () => {
+      if (!await control.enviar(ctx, x.clave)) return null;   // primero queda pendiente: la que "no se factura" no se pide
       let c;
       try { c = await llamar('fe_pedir', { p_clave: x.clave, p: x.pedido }); } catch (e) {
         // datos que no sirven o venta anulada: no se arregla solo. Lo demás (internet, sesión, apagada) se reintenta.
@@ -350,7 +355,7 @@ export function enVenta(v, ctx, el) {
   })().catch(() => { /* sin conexión: el detalle de la venta queda como siempre */ });
 }
 
-function pedirDesdeVenta(v, ctx, anterior, alTerminar) {
+export function pedirDesdeVenta(v, ctx, anterior, alTerminar) {
   const importe = +v.total - +v.devuelto;
   const m = modal(`Facturar la venta #${v.numero}`, `<form id="fe-form"><p>Factura ${estado.ri ? '' : esc(estado.letra)} por <b>${plata(importe)}</b>, con fecha de hoy.</p><div id="fe-receptor-venta"></div>
     <div class="fila fin"><button type="button" class="btn" data-cerrar>Cancelar</button><button class="btn primario">Pedir la factura</button></div></form>`);
