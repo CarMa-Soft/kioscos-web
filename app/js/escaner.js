@@ -4,6 +4,8 @@
 // así la pantalla lo procesa igual que con el lector de la PC (agrega el producto, avisa si no existe, etc.).
 // El mismo código dos veces seguidas NUNCA se suma solo (con el pulso la cámara lo pierde y lo vuelve a ver, y antes se
 // contaba de nuevo): para otra unidad de lo mismo está el botón "+1"; un código distinto se suma al leerlo.
+// Un código vale recién cuando se lee igual en dos cuadros seguidos (con la imagen movida puede salir otro número). 🔦 prende la luz
+// del celular, si la tiene.
 // Si lo leído abre una ventana (no está cargado, se vende por peso…), la cámara se cierra: al terminar ahí se vuelve a la
 // pantalla, sin otro paso. Para seguir escaneando se toca 📷.
 import { $, esc, aviso, modal } from './ui.js';
@@ -49,10 +51,10 @@ export async function escanearConCamara(alLeer, { continuo = true, describir = n
   let formatos = FORMATOS;
   try { const s = await window.BarcodeDetector.getSupportedFormats(); formatos = FORMATOS.filter(f => s.includes(f)); } catch { /* se usan todos */ }
   const detector = new window.BarcodeDetector({ formats: formatos });
-  let stream = null, activo = true, leidos = 0, ultimo = '', veces = 0;
+  let stream = null, activo = true, leidos = 0, ultimo = '', veces = 0, candidato = '';
   const m = modal('Escanear con la cámara', `<div class="camara"><video playsinline muted></video><div class="camara-guia"></div></div>
     <div id="cam-estado" class="cam-estado"><span class="muted">Apuntá al código de barras, derecho y con buena luz.</span></div>
-    <div class="fila fin"><button class="btn primario" data-cerrar>${continuo ? 'Listo' : 'Cancelar'}</button></div>`,
+    <div class="fila fin"><button type="button" class="btn" id="cam-luz" aria-pressed="false" hidden>🔦 Prender la luz</button><button class="btn primario" data-cerrar>${continuo ? 'Listo' : 'Cancelar'}</button></div>`,
     { alCerrar: () => { activo = false; stream?.getTracks().forEach(t => t.stop()); } });
   const video = $('video', m.el);
   // Lo último leído: el producto, cuántas unidades se sumaron de él y el botón para sumar otra
@@ -83,12 +85,21 @@ export async function escanearConCamara(alLeer, { continuo = true, describir = n
   if (!activo) return stream.getTracks().forEach(t => t.stop());   // se cerró mientras pedía permiso
   video.srcObject = stream;
   await video.play().catch(() => {});
+  const pista = stream.getVideoTracks()[0], luz = $('#cam-luz', m.el);
+  if (pista?.getCapabilities?.().torch) {
+    let prendida = false;
+    luz.hidden = false;
+    luz.onclick = () => pista.applyConstraints({ advanced: [{ torch: !prendida }] }).then(() => {
+      prendida = !prendida; luz.textContent = prendida ? '🔦 Apagar la luz' : '🔦 Prender la luz'; luz.setAttribute('aria-pressed', prendida);
+    }).catch(() => aviso('No se pudo prender la luz del celular'));
+  }
   const ciclo = async () => {
     if (!activo) return;
     try {
       const r = video.readyState >= 2 ? await detector.detect(video) : [];
-      const codigo = r[0]?.rawValue?.trim();
-      if (codigo && codigo !== ultimo) sumar(codigo);   // el mismo de recién se ignora: para otra unidad, +1
+      const codigo = r[0]?.rawValue?.trim() || '';
+      if (codigo === ultimo || codigo !== candidato) candidato = codigo;   // el mismo de recién se ignora (para otra unidad, +1); uno nuevo espera la segunda lectura
+      else if (codigo) { candidato = ''; sumar(codigo); }
     } catch { /* un cuadro que no se pudo leer: se sigue */ }
     if (activo) setTimeout(ciclo, 120);
   };
