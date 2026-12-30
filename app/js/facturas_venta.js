@@ -51,7 +51,7 @@ export async function pantallaFacturasVenta(vista, ctx) {
     elegidas.clear();
     $$('[data-fv]', vista).forEach(b => b.classList.toggle('elegido', b.dataset.fv === f.estado));
     $('#fv-totales', vista).innerHTML = `<div class="c-tarjetas">${FILTROS.filter(([k]) => k).map(([k, t]) => { const g = r.grupos[k], c = g?.cantidad || 0;
-      return `<div class="c-tarjeta ${c ? COLOR[k] : 'gris'}"><span class="c-ico">${RECIBO}</span><div><div class="etq">${t}</div><div class="valor">${g?.importe != null ? plata(g.importe) : c}</div><div class="c-sub">${c} venta${c === 1 ? '' : 's'}</div></div></div>`; }).join('')}</div>`;
+      return `<div class="c-tarjeta ${c ? COLOR[k] : 'gris'}"><span class="c-ico">${RECIBO}</span><div><div class="etq">${t}</div><div class="valor">${ctx.yo.rol === 'admin' ? plata(g?.importe || 0) : c}</div><div class="c-sub">${c} venta${c === 1 ? '' : 's'}</div></div></div>`; }).join('')}</div>`;
     $('#fv-nota', vista).textContent = `Ventas desde el ${fecha(r.desde)}, cuando se activó. Las pendientes se muestran todas, sin importar las fechas.${r.cantidad > r.ventas.length ? ` Se ven ${r.ventas.length} de ${r.cantidad}: buscá o achicá las fechas.` : ''}`;
     $('#fv-tabla', vista).innerHTML = r.ventas.length ? `<thead><tr><th><input type="checkbox" id="fv-todas" aria-label="Elegir todas las de la lista"></th><th>Venta</th><th>Fecha</th><th>Cliente</th><th>Factura</th><th class="num">Total</th></tr></thead><tbody>
       ${r.ventas.map(v => `<tr><td>${v.arca ? '' : `<input type="checkbox" data-fv-id="${v.id}" aria-label="Venta ${v.numero}">`}</td><td><button type="button" class="link" data-fv-ver="${v.id}">#${v.numero}</button></td><td>${fecha(v.fecha)}</td>
@@ -65,6 +65,9 @@ export async function pantallaFacturasVenta(vista, ctx) {
     contar();
   }
   const recargar = () => correr(cargar);
+  // cambiada desde el detalle de la venta: se ve en la lista
+  const alCambiarUna = () => { if ($('#fv-tabla', vista)) recargar(); else document.removeEventListener('factura-cambiada', alCambiarUna); };
+  document.addEventListener('factura-cambiada', alCambiarUna);
   $$('[data-fv-pasar]', vista).forEach(b => b.onclick = () => {
     const ids = [...elegidas.keys()], estado = b.dataset.fvPasar;
     if (estado === 'emitida') return pedirNumero(ids, recargar);
@@ -108,7 +111,7 @@ export function enVenta(v, ctx, el) {
     if (!viva && x.estado !== 'emitida') { el.innerHTML = ''; return; }
     el.innerHTML = `<p>Factura: <b>${esc(ESTADOS[x.estado])}</b>${x.factura ? ` · ${esc(x.factura)}` : ''}${viva ? ' · <button type="button" class="btn chico" id="cf-cambiar">Cambiar</button>' : ''}</p>
       ${x.estado === 'emitida' && (v.anulada || +v.devuelto > 0) ? `<p class="aviso-chico">Se facturó por fuera de la app y ${v.anulada ? 'está anulada' : 'tiene una devolución'}: revisá si hay que hacer la nota de crédito.</p>` : ''}`;
-    if ($('#cf-cambiar', el)) $('#cf-cambiar', el).onclick = () => cambiar(v, x, ctx, () => enVenta(v, ctx, el));
+    if ($('#cf-cambiar', el)) $('#cf-cambiar', el).onclick = () => cambiar(v, x, ctx, () => { document.dispatchEvent(new Event('factura-cambiada')); enVenta(v, ctx, el); });
   })().catch(() => { /* sin conexión: el detalle de la venta queda como siempre */ });
 }
 
